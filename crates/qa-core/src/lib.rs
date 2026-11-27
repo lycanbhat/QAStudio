@@ -10,5 +10,5 @@ pub mod rpc_client;
 pub mod sidecar;
 
 pub use error::CoreError;
-pub use frames::{Frame, FrameFlow};
+pub use frames::{Frame, FrameFlow, Sink, pump};
 pub use sidecar::{CoreEvent, Sidecar, SidecarConfig, SidecarStatus, StatusInfo};

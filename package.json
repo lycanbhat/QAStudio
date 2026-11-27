@@ -7,13 +7,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --filter @qastudio/desktop tauri dev",
+    "dev": "node scripts/dev.ts",
     "demo": "pnpm --filter @qastudio/demo-app start",
     "gen:protocol": "pnpm --filter @qastudio/protocol gen",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && tsc -p scripts",
     "test": "pnpm -r test",
     "test:rust": "cargo test --workspace",
     "clippy": "cargo clippy --workspace --all-targets -- -D warnings"

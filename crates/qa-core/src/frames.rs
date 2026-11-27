@@ -70,11 +70,22 @@ impl FrameFlow {
     }
 }
 
+/// What the sink did with a frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sink {
+    /// Delivered; the credit is returned later via [`FrameFlow::release`].
+    Sent,
+    /// Not for this consumer (e.g. another session); credit returned immediately.
+    Skipped,
+    /// Consumer is gone; stop pumping.
+    Stop,
+}
+
 /// Forward frames from `rx` to `sink` under `flow` control until the channel closes
-/// or `sink` returns `false`.
+/// or `sink` returns [`Sink::Stop`].
 pub async fn pump<F>(mut rx: FrameReceiver, flow: Arc<FrameFlow>, mut sink: F)
 where
-    F: FnMut(&Frame) -> bool,
+    F: FnMut(&Frame) -> Sink,
 {
     loop {
         if rx.changed().await.is_err() {
@@ -84,12 +95,14 @@ where
         // Take whatever is newest *after* waiting for credit.
         let frame = rx.borrow_and_update().clone();
         match frame {
-            Some(f) => {
-                if !sink(&f) {
+            Some(f) => match sink(&f) {
+                Sink::Sent => {}
+                Sink::Skipped => flow.release(),
+                Sink::Stop => {
                     flow.release();
                     return;
                 }
-            }
+            },
             None => flow.release(),
         }
     }
@@ -136,7 +149,7 @@ mod tests {
         let seen2 = seen.clone();
         let task = tokio::spawn(pump(rx, flow.clone(), move |f| {
             seen2.lock().unwrap().push(f.header.seq);
-            true
+            Sink::Sent
         }));
 
         tx.send_replace(Some(frame(1)));
@@ -161,10 +174,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sink_returning_false_stops_pump() {
+    async fn skipped_frames_do_not_consume_credit() {
+        let (tx, rx) = watch::channel(None);
+        let flow = Arc::new(FrameFlow::new(1));
+        let task = tokio::spawn(pump(rx, flow.clone(), |f| {
+            if f.header.seq % 2 == 0 { Sink::Skipped } else { Sink::Sent }
+        }));
+        tx.send_replace(Some(frame(2)));
+        settle().await;
+        assert_eq!(flow.in_flight(), 0);
+        tx.send_replace(Some(frame(3)));
+        settle().await;
+        assert_eq!(flow.in_flight(), 1);
+        drop(tx);
+        flow.release();
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn sink_stop_ends_pump() {
         let (tx, rx) = watch::channel(None);
         let flow = Arc::new(FrameFlow::new(2));
-        let task = tokio::spawn(pump(rx, flow.clone(), |_| false));
+        let task = tokio::spawn(pump(rx, flow.clone(), |_| Sink::Stop));
         tx.send_replace(Some(frame(1)));
         task.await.unwrap();
         assert_eq!(flow.in_flight(), 0);

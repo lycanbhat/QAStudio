@@ -36,6 +36,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/desktop/src/components/ui/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
     files: ['**/test/**', '**/*.test.{ts,tsx}'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
