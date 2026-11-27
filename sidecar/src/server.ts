@@ -7,6 +7,9 @@ import { BrowserManager, SUPPORTED_BROWSERS } from './manager.ts';
 import { PeerRef, type Peer } from './peer.ts';
 import { Logger, errMessage } from './logger.ts';
 import { executeStep } from './executor/execute.ts';
+import { countLocator, inspectAt, suggestAt } from './authoring.ts';
+import { importSpec } from './spec/import.ts';
+import { toSpec } from '@qastudio/codegen';
 import { PLAYWRIGHT_VERSION, SIDECAR_VERSION } from './version.ts';
 
 export const TOKEN_HEADER = 'x-qastudio-token';
@@ -124,6 +127,13 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
         ),
         'screencast.start': (p) => manager.startScreencast(p),
         'screencast.stop': async (p) => (await manager.stopScreencast(p.streamId), {}),
+        'locator.suggest': (p) => suggestAt(manager.session(p.sessionId).page, p.x, p.y),
+        'locator.inspect': (p) => inspectAt(manager.session(p.sessionId).page, p.x, p.y),
+        'locator.count': (p) => countLocator(manager.session(p.sessionId).page, p.locator),
+        'recorder.start': (p) => (manager.session(p.sessionId).recorder.start(), {}),
+        'recorder.stop': (p) => (manager.session(p.sessionId).recorder.stop(), {}),
+        'spec.export': (p) => ({ code: toSpec(p.tests, { baseUrl: p.baseUrl }) }),
+        'spec.import': (p) => importSpec(p.source, p.fileName),
         'step.execute': (p) => {
           const session = manager.session(p.sessionId);
           return executeStep({

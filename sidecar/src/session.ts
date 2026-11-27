@@ -8,6 +8,7 @@ import {
 import { ErrorCode, type ParamsOf, type ResultOf, type Viewport } from '@qastudio/protocol';
 import { RpcError } from './rpc.ts';
 import { CdpScreencast, type ScreencastOptions } from './screencast.ts';
+import { Recorder, installPageScript } from './authoring.ts';
 import { InputQueue } from './input.ts';
 import type { Peer } from './peer.ts';
 import { errMessage, type Logger } from './logger.ts';
@@ -30,6 +31,7 @@ export class Session {
   readonly page: Page;
   readonly cdp: CDPSession;
   readonly input: InputQueue;
+  readonly recorder: Recorder;
   private screencast: CdpScreencast | null = null;
   private readonly peer: Peer;
   private readonly log: Logger;
@@ -49,6 +51,7 @@ export class Session {
     this.peer = peer;
     this.log = log;
     this.input = new InputQueue(this.cdp, this.page, log);
+    this.recorder = new Recorder(ids.id, peer, log);
   }
 
   static async create(
@@ -62,9 +65,13 @@ export class Session {
       viewport: opts.viewport,
       deviceScaleFactor: opts.deviceScaleFactor ?? 1,
     });
+    // Install before the first page exists so every document gets it.
+    let session: Session | null = null;
+    await installPageScript(context, (_page, payload) => session?.recorder.onPayload(payload));
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     const s = new Session(ids, { context, page, cdp }, peer, log);
+    session = s;
     await s.wireEvents();
     return s;
   }
@@ -118,6 +125,7 @@ export class Session {
   }
 
   async navigate(p: ParamsOf<'page.navigate'>): Promise<ResultOf<'page.navigate'>> {
+    if (this.recorder.active) this.recorder.navigation('navigate', p.url);
     try {
       const res = await this.page.goto(p.url, {
         waitUntil: p.waitUntil ?? 'load',
@@ -131,6 +139,10 @@ export class Session {
 
   async history(kind: 'reload' | 'back' | 'forward', timeoutMs?: number): Promise<{ url: string }> {
     const opts = timeoutMs !== undefined ? { timeout: timeoutMs } : {};
+    if (this.recorder.active)
+      this.recorder.navigation(
+        kind === 'back' ? 'goBack' : kind === 'forward' ? 'goForward' : 'reload',
+      );
     try {
       if (kind === 'reload') await this.page.reload(opts);
       else if (kind === 'back') await this.page.goBack(opts);

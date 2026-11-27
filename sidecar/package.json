@@ -10,13 +10,16 @@
     "install-browsers": "playwright-core install chromium"
   },
   "dependencies": {
+    "@qastudio/codegen": "workspace:*",
     "@qastudio/protocol": "workspace:*",
     "@sinclair/typebox": "^0.34.52",
     "playwright-core": "^1.65.1",
+    "typescript": "~6.0.3",
     "ws": "^8.23.0"
   },
   "devDependencies": {
     "@qastudio/demo-app": "workspace:*",
-    "@types/ws": "^8.18.2"
+    "@types/ws": "^8.18.2",
+    "yaml": "^2.9.1"
   }
 }

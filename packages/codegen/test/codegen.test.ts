@@ -1,0 +1,111 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import type { Locator, Step, TestCase } from '@qastudio/protocol';
+import { locatorCode, stepCode, stepLabel, toSpec } from '../src/index.ts';
+
+const here = new URL('.', import.meta.url).pathname;
+
+describe('locatorCode', () => {
+  it.each<[Locator, string]>([
+    [
+      { by: 'role', role: 'button', name: 'Sign in' },
+      `page.getByRole('button', { name: 'Sign in' })`,
+    ],
+    [
+      { by: 'role', role: 'heading', exact: true, name: "Ada's" },
+      `page.getByRole('heading', { name: 'Ada\\'s', exact: true })`,
+    ],
+    [{ by: 'label', text: 'Email' }, `page.getByLabel('Email')`],
+    [{ by: 'testId', testId: 'x', nth: 2 }, `page.getByTestId('x').nth(2)`],
+    [{ by: 'css', selector: 'tbody tr' }, `page.locator('tbody tr')`],
+    [{ by: 'xpath', selector: '//a' }, `page.locator('xpath=//a')`],
+    [{ by: 'text', text: 'Hi', exact: true }, `page.getByText('Hi', { exact: true })`],
+  ])('%j', (l, code) => expect(locatorCode(l)).toBe(code));
+});
+
+describe('stepCode', () => {
+  const s = (step: Omit<Step, 'id'>) => stepCode({ id: 'x', ...step } as Step);
+  it('maps actions and assertions', () => {
+    expect(s({ action: 'navigate', value: '/a' })).toEqual([`await page.goto('/a');`]);
+    expect(
+      s({
+        action: 'click',
+        target: { by: 'role', role: 'button', name: 'Go' },
+        options: { modifiers: ['Shift'] },
+        timeoutMs: 500,
+      }),
+    ).toEqual([
+      `await page.getByRole('button', { name: 'Go' }).click({ modifiers: ['Shift'], timeout: 500 });`,
+    ]);
+    expect(s({ action: 'rightClick', target: { by: 'css', selector: '#m' } })).toEqual([
+      `await page.locator('#m').click({ button: 'right' });`,
+    ]);
+    expect(s({ action: 'press', value: 'Enter' })).toEqual([`await page.keyboard.press('Enter');`]);
+    expect(s({ action: 'waitForUrl', value: 'dashboard.html' })).toEqual([
+      `await page.waitForURL(/dashboard\\.html/);`,
+    ]);
+    expect(s({ action: 'assert', assert: { type: 'urlContains', value: '/login.html' } })).toEqual([
+      `await expect(page).toHaveURL(/\\/login\\.html/);`,
+    ]);
+    expect(
+      s({
+        action: 'assert',
+        target: { by: 'role', role: 'alert' },
+        assert: { type: 'textContains', value: 'invalid', ignoreCase: true, not: true },
+      }),
+    ).toEqual([
+      `await expect(page.getByRole('alert')).not.toContainText('invalid', { ignoreCase: true });`,
+    ]);
+    expect(
+      s({ action: 'assert', target: { by: 'css', selector: 'x' }, assert: { type: 'unchecked' } }),
+    ).toEqual([`await expect(page.locator('x')).not.toBeChecked();`]);
+    expect(
+      s({
+        action: 'assert',
+        target: { by: 'css', selector: 'x' },
+        assert: { type: 'textMatches', value: '/^Ada/i' },
+      }),
+    ).toEqual([`await expect(page.locator('x')).toHaveText(/^Ada/i);`]);
+    expect(
+      s({
+        action: 'fill',
+        target: { by: 'label', text: 'Email' },
+        value: 'a',
+        assert: { type: 'valueEquals', value: 'a' },
+      }),
+    ).toEqual([
+      `await page.getByLabel('Email').fill('a');`,
+      `await expect(page.getByLabel('Email')).toHaveValue('a');`,
+    ]);
+    expect(() => s({ action: 'click' })).toThrow('needs a target');
+  });
+});
+
+describe('stepLabel', () => {
+  const cases = JSON.parse(readFileSync(join(here, 'labels.json'), 'utf8')) as {
+    step: Step;
+    label: string;
+  }[];
+  it.each(cases)('$label', ({ step, label }) => expect(stepLabel(step)).toBe(label));
+});
+
+describe('toSpec', () => {
+  it('generates a readable spec for the demo project', () => {
+    const dir = join(here, '../../../examples/demo-project/tests/auth');
+    const tests = readdirSync(dir).map(
+      (f) => parse(readFileSync(join(dir, f), 'utf8')) as TestCase,
+    );
+    const code = toSpec(tests, { baseUrl: 'http://127.0.0.1:4400' });
+    expect(code).toContain(`import { test, expect } from '@playwright/test';`);
+    expect(code).toContain(`test.use({ baseURL: 'http://127.0.0.1:4400' });`);
+    expect(code).toContain(
+      `test('Sign in with valid credentials', { tag: ['@smoke', '@auth'] }, async ({ page }) => {`,
+    );
+    expect(code).toContain(
+      `  await expect(page.getByRole('button', { name: 'Sign in' })).toBeDisabled();`,
+    );
+    expect(code).toContain(`  // fallbacks: page.locator('#submit')`);
+  });
+});

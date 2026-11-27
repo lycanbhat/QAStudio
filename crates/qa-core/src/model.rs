@@ -131,6 +131,7 @@ pub fn step_label(step: &Step) -> String {
             Some(a) => format!("Assert {}", describe_assertion(a, step.target.as_ref())),
             None => "Assert".into(),
         },
+        StepAction::Playwright => "Run Playwright code".into(),
         StepAction::Manual => {
             format!("Manual: {}", step.expected.clone().unwrap_or_else(|| "check by hand".into()))
         }
@@ -143,6 +144,18 @@ mod tests {
 
     fn step(json: serde_json::Value) -> Step {
         serde_json::from_value(json).unwrap()
+    }
+
+    /// Same fixture as packages/codegen/test/labels.json: Rust and TS labels must agree.
+    #[test]
+    fn labels_match_typescript() {
+        let cases: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../packages/codegen/test/labels.json")).unwrap();
+        assert!(cases.len() > 10);
+        for c in cases {
+            let s: Step = serde_json::from_value(c["step"].clone()).unwrap();
+            assert_eq!(step_label(&s), c["label"].as_str().unwrap());
+        }
     }
 
     #[test]

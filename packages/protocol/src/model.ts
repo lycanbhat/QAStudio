@@ -64,8 +64,12 @@ export const StepAction = StringEnum(
     'evaluate',
     'assert',
     'manual',
+    'playwright',
   ],
-  { $id: 'StepAction' },
+  {
+    $id: 'StepAction',
+    description: '`playwright` runs raw Playwright code (fallback for imported code)',
+  },
 );
 
 export const AssertionType = StringEnum(
@@ -296,4 +300,38 @@ export type StepContext = Static<typeof StepContext>;
 export type ScreenshotMode = Static<typeof ScreenshotMode>;
 
 /** Top-level documents emitted to the schema even if no message references them. */
+// ---------------------------------------------------------------- authoring
+
+export const ElementInfo = Obj(
+  {
+    tag: Type.String(),
+    role: Type.Optional(Type.String()),
+    name: Type.Optional(Type.String()),
+    text: Type.Optional(Type.String({ description: 'Visible text, truncated' })),
+    value: Type.Optional(Type.String({ description: 'Current value of form fields' })),
+    checked: Type.Optional(Type.Boolean()),
+    box: Type.Optional(Box),
+  },
+  { $id: 'ElementInfo' },
+);
+
+export const LocatorSuggestion = Obj(
+  {
+    locator: Locator,
+    count: Type.Integer({ minimum: 0, description: 'Elements matched (with nth applied)' }),
+    score: Type.Number({ description: 'Higher is better' }),
+    validated: Type.Boolean({ description: 'Verified with Playwright against the live page' }),
+  },
+  { $id: 'LocatorSuggestion' },
+);
+
+export const ImportedTest = Obj(
+  { title: Type.String(), steps: Type.Array(Step) },
+  { $id: 'ImportedTest' },
+);
+
+export type ElementInfo = Static<typeof ElementInfo>;
+export type LocatorSuggestion = Static<typeof LocatorSuggestion>;
+export type ImportedTest = Static<typeof ImportedTest>;
+
 export const MODEL_ROOTS: TSchema[] = [TestCase, ProjectManifest, StepResult];

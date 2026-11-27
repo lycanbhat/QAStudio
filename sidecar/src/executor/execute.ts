@@ -31,7 +31,11 @@ const NEEDS_VALUE = new Set<Step['action']>([
   'wait',
   'waitForUrl',
   'evaluate',
+  'playwright',
 ]);
+const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor as new (
+  ...args: string[]
+) => (...a: unknown[]) => Promise<unknown>;
 
 export interface ExecuteEnv {
   page: Page;
@@ -241,6 +245,14 @@ async function perform(
       try {
         const out: unknown = await page.evaluate(value);
         return out === undefined ? undefined : JSON.stringify(out);
+      } catch (e) {
+        throw new StepFailure('script', shortMessage(e));
+      }
+    case 'playwright':
+      // Raw Playwright code (e.g. imported from a .spec.ts). `page` and `context` are in scope.
+      try {
+        await new AsyncFunction('page', 'context', value)(page, page.context());
+        return;
       } catch (e) {
         throw new StepFailure('script', shortMessage(e));
       }

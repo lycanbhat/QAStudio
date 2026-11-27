@@ -1,0 +1,21 @@
+{
+  "name": "@qastudio/codegen",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qastudio/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@qastudio/demo-app": "workspace:*",
+    "yaml": "^2.9.1"
+  }
+}

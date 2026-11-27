@@ -11,9 +11,20 @@
  */
 import { Type, type Static } from '@sinclair/typebox';
 import { Obj, StringEnum } from './schemaUtil.ts';
-import { Box, Step, StepAction, StepContext, StepResult } from './model.ts';
+import {
+  Box,
+  ElementInfo,
+  ImportedTest,
+  Locator,
+  LocatorSuggestion,
+  Step,
+  StepAction,
+  StepContext,
+  StepResult,
+  TestCase,
+} from './model.ts';
 
-export const PROTOCOL_VERSION = '1.1';
+export const PROTOCOL_VERSION = '1.2';
 
 const Empty = () => Obj({});
 
@@ -162,6 +173,40 @@ export const Requests = {
     }),
     result: StepResult,
   },
+
+  /** Element at a viewport point, with ranked locator suggestions validated on the live page. */
+  'locator.suggest': {
+    params: Obj({ sessionId: SessionId, x: Type.Number(), y: Type.Number() }),
+    result: Obj({
+      element: Type.Optional(ElementInfo),
+      suggestions: Type.Array(LocatorSuggestion),
+    }),
+  },
+  /** Cheap hover probe for the element picker (no validation). */
+  'locator.inspect': {
+    params: Obj({ sessionId: SessionId, x: Type.Number(), y: Type.Number() }),
+    result: Obj({ element: Type.Optional(ElementInfo), best: Type.Optional(Locator) }),
+  },
+  /** Live match count and boxes for a locator (locator editor, overlay). */
+  'locator.count': {
+    params: Obj({ sessionId: SessionId, locator: Locator }),
+    result: Obj({
+      count: Type.Integer({ minimum: 0 }),
+      boxes: Type.Array(Box, { description: 'Up to 20' }),
+    }),
+  },
+  'recorder.start': { params: Obj({ sessionId: SessionId }), result: Empty() },
+  'recorder.stop': { params: Obj({ sessionId: SessionId }), result: Empty() },
+  /** Generate a Playwright `.spec.ts` file. */
+  'spec.export': {
+    params: Obj({ tests: Type.Array(TestCase), baseUrl: Type.Optional(Type.String()) }),
+    result: Obj({ code: Type.String() }),
+  },
+  /** Best-effort conversion of a `.spec.ts` file into tests. */
+  'spec.import': {
+    params: Obj({ source: Type.String(), fileName: Type.Optional(Type.String()) }),
+    result: Obj({ tests: Type.Array(ImportedTest), warnings: Type.Array(Type.String()) }),
+  },
 } as const;
 
 // ---------------------------------------------------------------- notifications
@@ -214,6 +259,18 @@ export const SidecarNotifications = {
   'page.crashed': { params: Obj({ sessionId: Type.String() }) },
   'page.closed': { params: Obj({ sessionId: Type.String() }) },
   'browser.disconnected': { params: Obj({ browserId: Type.String() }) },
+  /** A user action captured by the recorder, as a step (without a stable id). */
+  'recorder.step': {
+    params: Obj({
+      sessionId: Type.String(),
+      step: Step,
+      replaceCount: Type.Integer({
+        minimum: 0,
+        description:
+          'Remove this many previously recorded steps first (typing coalescing, dblclick)',
+      }),
+    }),
+  },
   /** The executor located the step target; draw it in the overlay. */
   'step.highlight': {
     params: Obj({
