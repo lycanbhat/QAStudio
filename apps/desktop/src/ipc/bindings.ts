@@ -20,6 +20,17 @@ export const commands = {
 	previewKey: (input: KeyInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_key", { input }, options),
 	previewInsertText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_insert_text", { text }, options),
 	previewFrameAck: (options?: InvokeOptions) => __TAURI_INVOKE<void>("preview_frame_ack", undefined, options),
+	projectOpen: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("project_open", { path }, options),
+	/**  Open the sample project that ships with QA Studio. */
+	projectOpenDemo: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("project_open_demo", undefined, options),
+	/**  Re-open the last project, if it still exists. */
+	projectRestore: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize | null>("project_restore", undefined, options),
+	projectReload: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("project_reload", undefined, options),
+	testGet: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<TestDetail_Serialize>("test_get", { id }, options),
+	runStart: (req: RunStartRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("run_start", { req }, options),
+	runStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("run_stop", undefined, options),
+	runsList: (limit: number, options?: InvokeOptions) => __TAURI_INVOKE<RunSummary_Serialize[]>("runs_list", { limit }, options),
+	runDetail: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<RunDetail_Serialize>("run_detail", { runId }, options),
 };
 
 /** Events */
@@ -27,11 +38,21 @@ export const events = {
 	previewClosedEvent: makeEvent<PreviewClosedEvent, PreviewClosedEvent>("preview-closed-event"),
 	previewLoadEvent: makeEvent<PreviewLoadEvent, PreviewLoadEvent>("preview-load-event"),
 	previewNavigatedEvent: makeEvent<PreviewNavigatedEvent, PreviewNavigatedEvent>("preview-navigated-event"),
+	previewOpenedEvent: makeEvent<PreviewOpenedEvent, PreviewOpenedEvent>("preview-opened-event"),
+	runProgressEvent: makeEvent<RunProgressEvent_Serialize, RunProgressEvent_Deserialize>("run-progress-event"),
 	sidecarLogEvent: makeEvent<SidecarLogEvent_Serialize, SidecarLogEvent_Deserialize>("sidecar-log-event"),
 	sidecarStatusEvent: makeEvent<SidecarStatusEvent_Serialize, SidecarStatusEvent_Deserialize>("sidecar-status-event"),
+	stepHighlightEvent: makeEvent<StepHighlightEvent, StepHighlightEvent>("step-highlight-event"),
 };
 
 /* Types */
+export type BoxRect = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
 /**  Error returned by every command. */
 export type CommandError = CommandError_Serialize | CommandError_Deserialize;
 
@@ -113,6 +134,130 @@ export type PreviewNavigatedEvent = {
 	canGoForward: boolean,
 };
 
+/**  The preview now shows a session the app opened (e.g. for a test run). */
+export type PreviewOpenedEvent = {
+	sessionId: string,
+	browserVersion: string,
+};
+
+export type ProjectInfo = ProjectInfo_Serialize | ProjectInfo_Deserialize;
+
+export type ProjectInfo_Deserialize = {
+	root: string,
+	name: string,
+	baseUrl?: string | null,
+	tests: TestEntry_Deserialize[],
+};
+
+export type ProjectInfo_Serialize = {
+	root: string,
+	name: string,
+	baseUrl: string | null,
+	tests: TestEntry_Serialize[],
+};
+
+export type RunDetail = RunDetail_Serialize | RunDetail_Deserialize;
+
+export type RunDetail_Deserialize = {
+	run: RunSummary_Deserialize,
+	tests: TestResultDetail_Deserialize[],
+};
+
+export type RunDetail_Serialize = {
+	run: RunSummary_Serialize,
+	tests: TestResultDetail_Serialize[],
+};
+
+/**  Progress of a run, in order. Persisted state is in the store; these drive the live UI. */
+export type RunEvent = RunEvent_Serialize | RunEvent_Deserialize;
+
+/**  Progress of a run, in order. Persisted state is in the store; these drive the live UI. */
+export type RunEvent_Deserialize = { type: "runStarted"; runId: string; name: string; tests: RunTestInfo[] } | { type: "testStarted"; runId: string; testResultId: string; sessionId?: string | null } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Deserialize } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error?: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
+
+/**  Progress of a run, in order. Persisted state is in the store; these drive the live UI. */
+export type RunEvent_Serialize = { type: "runStarted"; runId: string; name: string; tests: RunTestInfo[] } | { type: "testStarted"; runId: string; testResultId: string; sessionId: string | null } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Serialize } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
+
+/**  Live progress of a test run. */
+export type RunProgressEvent = RunProgressEvent_Serialize | RunProgressEvent_Deserialize;
+
+/**  Live progress of a test run. */
+export type RunProgressEvent_Deserialize = RunEvent_Deserialize;
+
+/**  Live progress of a test run. */
+export type RunProgressEvent_Serialize = RunEvent_Serialize;
+
+export type RunStartRequest = RunStartRequest_Serialize | RunStartRequest_Deserialize;
+
+export type RunStartRequest_Deserialize = {
+	testIds: string[],
+	browser: PreviewBrowser,
+	viewport: ViewportSize,
+	name?: string | null,
+};
+
+export type RunStartRequest_Serialize = {
+	testIds: string[],
+	browser: PreviewBrowser,
+	viewport: ViewportSize,
+	name: string | null,
+};
+
+export type RunStepInfo = {
+	index: number,
+	stepId: string,
+	action: string,
+	label: string,
+	enabled: boolean,
+};
+
+export type RunSummary = RunSummary_Serialize | RunSummary_Deserialize;
+
+export type RunSummary_Deserialize = {
+	id: string,
+	name: string,
+	status: Status,
+	trigger: string,
+	browser: string,
+	viewportWidth: number,
+	viewportHeight: number,
+	baseUrl?: string | null,
+	total: number,
+	passed: number,
+	failed: number,
+	skipped: number,
+	startedAt: number | null,
+	finishedAt?: number | null,
+	durationMs?: number | null,
+	createdBy: string,
+};
+
+export type RunSummary_Serialize = {
+	id: string,
+	name: string,
+	status: Status,
+	trigger: string,
+	browser: string,
+	viewportWidth: number,
+	viewportHeight: number,
+	baseUrl: string | null,
+	total: number,
+	passed: number,
+	failed: number,
+	skipped: number,
+	startedAt: number | null,
+	finishedAt: number | null,
+	durationMs: number | null,
+	createdBy: string,
+};
+
+export type RunTestInfo = {
+	testResultId: string,
+	testId: string,
+	title: string,
+	path: string,
+	steps: RunStepInfo[],
+};
+
 export type SidecarLogEvent = SidecarLogEvent_Serialize | SidecarLogEvent_Deserialize;
 
 export type SidecarLogEvent_Deserialize = {
@@ -151,6 +296,143 @@ export type SidecarStatusEvent_Serialize = {
 	sidecarVersion: string | null,
 	playwrightVersion: string | null,
 	nodeVersion: string | null,
+};
+
+/**  Status of a run, a test result or a step result (each uses a subset). */
+export type Status = "queued" | "running" | "passed" | "failed" | "skipped" | "stopped" | "error" | "interrupted";
+
+/**  The executor located a step's target: draw it in the preview overlay. */
+export type StepHighlightEvent = {
+	sessionId: string,
+	stepIndex: number,
+	action: string,
+	rect: BoxRect,
+};
+
+/**  A finished (or stopped/skipped) step. */
+export type StepRecord = StepRecord_Serialize | StepRecord_Deserialize;
+
+/**  A finished (or stopped/skipped) step. */
+export type StepRecord_Deserialize = {
+	stepIndex: number,
+	stepId: string,
+	action: string,
+	label: string,
+	status: Status,
+	startedAt: number | null,
+	durationMs: number | null,
+	errorKind?: string | null,
+	errorMessage?: string | null,
+	expected?: string | null,
+	actual?: string | null,
+	skipReason?: string | null,
+	screenshotPath?: string | null,
+	healedWith?: number | null,
+	url?: string | null,
+};
+
+/**  A finished (or stopped/skipped) step. */
+export type StepRecord_Serialize = {
+	stepIndex: number,
+	stepId: string,
+	action: string,
+	label: string,
+	status: Status,
+	startedAt: number | null,
+	durationMs: number | null,
+	errorKind: string | null,
+	errorMessage: string | null,
+	expected: string | null,
+	actual: string | null,
+	skipReason: string | null,
+	screenshotPath: string | null,
+	healedWith: number | null,
+	url: string | null,
+};
+
+export type TestDetail = TestDetail_Serialize | TestDetail_Deserialize;
+
+export type TestDetail_Deserialize = {
+	entry: TestEntry_Deserialize,
+	/**  Step labels as shown in the step log. */
+	steps: RunStepInfo[],
+	/**  The full test case as JSON (parse into `TestCase` from @qastudio/protocol). */
+	documentJson: string,
+};
+
+export type TestDetail_Serialize = {
+	entry: TestEntry_Serialize,
+	/**  Step labels as shown in the step log. */
+	steps: RunStepInfo[],
+	/**  The full test case as JSON (parse into `TestCase` from @qastudio/protocol). */
+	documentJson: string,
+};
+
+/**  A test as listed in the project tree (cheap to send to the UI). */
+export type TestEntry = TestEntry_Serialize | TestEntry_Deserialize;
+
+/**  A test as listed in the project tree (cheap to send to the UI). */
+export type TestEntry_Deserialize = {
+	id: string,
+	title: string,
+	/**  Path relative to the project root, `/`-separated. */
+	path: string,
+	/**  Folders between `tests/` and the file (first one is the suite). */
+	folders: string[],
+	tags: string[],
+	priority?: string | null,
+	kind: string,
+	stepCount: number,
+	/**  Set when the file could not be loaded; the entry is then not runnable. */
+	error?: string | null,
+};
+
+/**  A test as listed in the project tree (cheap to send to the UI). */
+export type TestEntry_Serialize = {
+	id: string,
+	title: string,
+	/**  Path relative to the project root, `/`-separated. */
+	path: string,
+	/**  Folders between `tests/` and the file (first one is the suite). */
+	folders: string[],
+	tags: string[],
+	priority: string | null,
+	kind: string,
+	stepCount: number,
+	/**  Set when the file could not be loaded; the entry is then not runnable. */
+	error: string | null,
+};
+
+export type TestResultDetail = TestResultDetail_Serialize | TestResultDetail_Deserialize;
+
+export type TestResultDetail_Deserialize = {
+	id: string,
+	ordinal: number,
+	testId: string,
+	testPath: string,
+	title: string,
+	status: Status,
+	attempt: number,
+	startedAt?: number | null,
+	durationMs?: number | null,
+	errorMessage?: string | null,
+	artifactDir?: string | null,
+	steps: StepRecord_Deserialize[],
+};
+
+export type TestResultDetail_Serialize = {
+	id: string,
+	ordinal: number,
+	testId: string,
+	testPath: string,
+	title: string,
+	status: Status,
+	attempt: number,
+	startedAt: number | null,
+	durationMs: number | null,
+	errorMessage: string | null,
+	artifactDir: string | null,
+	steps: StepRecord_Serialize[],
 };
 
 export type ViewportSize = {

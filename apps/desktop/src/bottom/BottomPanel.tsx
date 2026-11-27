@@ -1,12 +1,10 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useWorkspace, type BottomTab } from '@/stores/workspace';
 import { LogView } from './LogView';
+import { RunsView } from './RunsView';
+import { StepsView } from './StepsView';
 
-const PLACEHOLDERS = [
-  {
-    value: 'steps',
-    label: 'Steps',
-    text: 'The live step log appears here when tests run (Phase 2).',
-  },
+const PLACEHOLDERS: { value: BottomTab; label: string; text: string }[] = [
   { value: 'console', label: 'Console', text: 'Browser console output (Phase 6).' },
   { value: 'network', label: 'Network', text: 'Requests, timings and payloads (Phase 6).' },
   { value: 'errors', label: 'Errors', text: 'JavaScript errors from the page (Phase 6).' },
@@ -14,9 +12,21 @@ const PLACEHOLDERS = [
 ];
 
 export function BottomPanel() {
+  const tab = useWorkspace((s) => s.bottomTab);
+  const setTab = useWorkspace((s) => s.setBottomTab);
   return (
-    <Tabs defaultValue="log" className="flex h-full flex-col gap-0">
+    <Tabs
+      value={tab}
+      onValueChange={(v) => setTab(v as BottomTab)}
+      className="flex h-full flex-col gap-0"
+    >
       <TabsList variant="line" className="h-9 w-full justify-start rounded-none border-b px-2">
+        <TabsTrigger value="steps" className="flex-none text-xs">
+          Steps
+        </TabsTrigger>
+        <TabsTrigger value="runs" className="flex-none text-xs">
+          Runs
+        </TabsTrigger>
         {PLACEHOLDERS.map((p) => (
           <TabsTrigger key={p.value} value={p.value} className="flex-none text-xs">
             {p.label}
@@ -26,6 +36,12 @@ export function BottomPanel() {
           Engine log
         </TabsTrigger>
       </TabsList>
+      <TabsContent value="steps" className="min-h-0 flex-1">
+        <StepsView />
+      </TabsContent>
+      <TabsContent value="runs" className="min-h-0 flex-1">
+        <RunsView />
+      </TabsContent>
       {PLACEHOLDERS.map((p) => (
         <TabsContent key={p.value} value={p.value} className="p-3 text-sm text-muted-foreground">
           {p.text}

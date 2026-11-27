@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { FrameHeader } from '@qastudio/protocol';
 import { commands, subscribeFrames, type MouseInput, type MouseKind } from '@/ipc';
 import { useApp } from '@/stores/app';
-import { streamSize, toContainer, toPage, type Point, type Size } from './geometry';
+import { useWorkspace } from '@/stores/workspace';
+import { letterbox, streamSize, toContainer, toPage, type Point, type Size } from './geometry';
 import {
   ClickCounter,
   buttonOf,
@@ -13,6 +14,7 @@ import {
   wheelPixels,
 } from './input';
 import type { FromWorker, ToWorker } from './frameWorker';
+import { cn } from '@/lib/utils';
 
 const IS_MAC = isMacPlatform();
 const RESIZE_DEBOUNCE_MS = 200;
@@ -29,7 +31,53 @@ const send = (p: Promise<unknown>) => void p.catch(() => undefined);
  * Live preview surface. Frames are painted by a worker on an OffscreenCanvas; this
  * component only forwards input and keeps the geometry needed to map coordinates.
  */
-export function PreviewCanvas({ active }: { active: boolean }) {
+/** Box around the element the current step acts on, with an action label. */
+function HighlightBox({ container, page }: { container: Size; page: Size }) {
+  const h = useWorkspace((s) => s.highlight);
+  if (!h) return null;
+  const tl = toContainer({ x: h.rect.x, y: h.rect.y }, container, page);
+  const scale = letterbox(container, page).scale;
+  const color =
+    h.state === 'failed'
+      ? 'border-red-500 bg-red-500/10'
+      : h.state === 'passed'
+        ? 'border-emerald-500 bg-emerald-500/5'
+        : 'border-sky-500 bg-sky-500/10';
+  const chip =
+    h.state === 'failed' ? 'bg-red-500' : h.state === 'passed' ? 'bg-emerald-500' : 'bg-sky-500';
+  return (
+    <div
+      className={cn(
+        'pointer-events-none absolute rounded-sm border-2 transition-colors duration-150',
+        color,
+      )}
+      style={{
+        left: tl.x - 2,
+        top: tl.y - 2,
+        width: h.rect.width * scale + 4,
+        height: h.rect.height * scale + 4,
+      }}
+      data-testid="highlight-box"
+    >
+      <span
+        className={cn(
+          'absolute -top-5 left-0 rounded px-1.5 py-0.5 font-mono text-[10px] whitespace-nowrap text-white',
+          chip,
+        )}
+      >
+        {h.stepIndex + 1}. {h.action}
+      </span>
+    </div>
+  );
+}
+
+export function PreviewCanvas({
+  active,
+  interactive = true,
+}: {
+  active: boolean;
+  interactive?: boolean;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const keyTrapRef = useRef<HTMLTextAreaElement>(null);
@@ -142,7 +190,7 @@ export function PreviewCanvas({ active }: { active: boolean }) {
   useEffect(() => {
     const host = hostRef.current;
     const keyTrap = keyTrapRef.current;
-    if (!host || !keyTrap || !active) return;
+    if (!host || !keyTrap || !active || !interactive) return;
 
     const clicks = new ClickCounter();
     const heldKeys = new Map<string, { key: string; code: string }>();
@@ -323,7 +371,7 @@ export function PreviewCanvas({ active }: { active: boolean }) {
       keyTrap.removeEventListener('compositionend', onCompositionEnd);
       keyTrap.removeEventListener('blur', onBlur);
     };
-  }, [active]);
+  }, [active, interactive]);
 
   return (
     <div
@@ -332,6 +380,7 @@ export function PreviewCanvas({ active }: { active: boolean }) {
       className="relative h-full w-full touch-none overflow-hidden bg-muted select-none"
     >
       <div ref={canvasHostRef} className="absolute inset-0" />
+      {active && pageSize && <HighlightBox container={container} page={pageSize} />}
       {/* Overlay layer. Phase 2 draws step highlight boxes here with the same mapping. */}
       {active &&
         pageSize &&

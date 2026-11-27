@@ -4,10 +4,43 @@ import { TopBar } from '@/layout/TopBar';
 import { LeftPanel } from '@/layout/LeftPanel';
 import { BottomPanel } from '@/bottom/BottomPanel';
 import { PreviewPanel } from '@/preview/PreviewPanel';
+import { useEffect } from 'react';
 import { useBackendEvents } from './useBackendEvents';
+import { autoRun, startRun } from '@/run/actions';
+import { useApp } from '@/stores/app';
+import { useWorkspace } from '@/stores/workspace';
+
+/** ⌘/Ctrl+Enter runs the selection. */
+function useRunShortcut() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        const ws = useWorkspace.getState();
+        if (!ws.runActive && ws.selected.length > 0) {
+          e.preventDefault();
+          void startRun();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
+function useAutoRun() {
+  const ready = useApp((s) => s.sidecar?.state === 'ready');
+  useEffect(() => {
+    const target = import.meta.env.VITE_QASTUDIO_AUTO_RUN as string | undefined;
+    if (!target || !ready || sessionStorage.getItem('qas-auto-run')) return;
+    sessionStorage.setItem('qas-auto-run', '1');
+    void autoRun(target);
+  }, [ready]);
+}
 
 export function App() {
   useBackendEvents();
+  useRunShortcut();
+  useAutoRun();
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">

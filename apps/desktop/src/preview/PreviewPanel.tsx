@@ -7,6 +7,7 @@ import { commands, errorMessage, inTauri } from '@/ipc';
 import { useApp } from '@/stores/app';
 import { PreviewCanvas } from './PreviewCanvas';
 import { DEMO_URL, normalizeUrl } from './url';
+import { useWorkspace } from '@/stores/workspace';
 
 export function PreviewPanel() {
   const preview = useApp((s) => s.preview);
@@ -17,6 +18,8 @@ export function PreviewPanel() {
   const patch = useApp((s) => s.patchPreview);
   const [draft, setDraft] = useState('');
   const open = preview.status === 'open';
+  const runActive = useWorkspace((s) => s.runActive);
+  const runName = useWorkspace((s) => s.run?.name);
   const engineReady = sidecarState === 'ready' || sidecarState === 'degraded';
 
   const go = async (raw: string) => {
@@ -106,7 +109,11 @@ export function PreviewPanel() {
             spellCheck={false}
           />
         </div>
-        <Button type="submit" size="sm" disabled={!engineReady || !(draft || preview.url)}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={!engineReady || runActive || !(draft || preview.url)}
+        >
           {open ? 'Go' : 'Open'}
         </Button>
         {open && (
@@ -123,7 +130,12 @@ export function PreviewPanel() {
       </form>
 
       <div className="relative min-h-0 flex-1">
-        <PreviewCanvas active={open} />
+        <PreviewCanvas active={open} interactive={!runActive} />
+        {runActive && (
+          <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-sky-600/90 px-3 py-1 text-xs text-white shadow">
+            Running {runName} · input paused
+          </div>
+        )}
         {!open && (
           <div className="absolute inset-0 flex items-center justify-center p-6">
             <div className="max-w-sm rounded-xl border bg-background/95 p-6 text-center shadow-sm">

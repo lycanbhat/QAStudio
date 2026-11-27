@@ -1,4 +1,4 @@
-# Host ⇄ sidecar protocol (v1.0)
+# Host ⇄ sidecar protocol (v1.1)
 
 - **Source of truth:** `packages/protocol/src/schema.ts` (TypeBox).
 - **Generated:** `packages/protocol/schema/v1.json`, then the Rust types in `crates/qa-protocol`. A Rust unit test fails if the Rust method table drifts from the schema.
@@ -30,6 +30,8 @@
 | `page.setViewport`                               | `sessionId`, `viewport`                                                           | `{}`                                                                                                             |
 | `screencast.start`                               | `sessionId`, `quality?` (1–100), `maxWidth?`, `maxHeight?`                        | `streamId`, `mode` (cdp\|preview). Calling it again restarts with the same `streamId`.                           |
 | `screencast.stop`                                | `streamId`                                                                        | `{}`                                                                                                             |
+
+**`step.execute` notes.** A failing step is a _successful_ call: the failure is in `result.status`/`result.error`. JSON-RPC errors are only for problems such as an unknown session. `error.kind` is one of `timeout`, `notFound`, `ambiguous`, `assertion`, `navigation`, `script`, `invalidStep` or `internal`. The sidecar writes screenshots into `context.artifactDir`, which the host chooses.
 
 Phase 1 supports `chromium`, `chrome` and `msedge`. `firefox` and `webkit` return `Unsupported` until Phase 5.
 
@@ -75,6 +77,11 @@ Phase 1 supports `chromium`, `chrome` and `msedge`. `firefox` and `webkit` retur
 | -32006                                     | NavigationFailed                                                                       |
 | -32007                                     | Timeout                                                                                |
 | -32008                                     | Unsupported                                                                            |
+
+## Changelog
+
+- **1.1:** added `step.execute`, `step.highlight` and the test model definitions (`TestCase`, `Step`, `Locator`, `Assertion`, `ProjectManifest`, `StepResult`).
+- **1.0:** Phase 1: browsers, sessions, navigation, screencast and input.
 
 ## Changing the protocol
 

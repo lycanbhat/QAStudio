@@ -2,8 +2,8 @@
 
 ## Current status
 
-- **Phase 1 (Foundation): done.** Ready for the user's review and demo.
-- **Next:** Phase 2 (Run engine). Its plan needs approval first (see "Next" below).
+- **Phase 2 (Run engine): done.** Started without a separate proposal, at the user's request on 2026-11-28. The decisions made along the way are listed below for review.
+- **Next:** Phase 3 (Authoring).
 
 ## How to run
 
@@ -17,6 +17,7 @@ pnpm clippy && pnpm lint && pnpm typecheck
 ```
 
 - **Auto-open a URL:** set `VITE_QASTUDIO_AUTO_OPEN=<url>` and the app opens it as soon as the engine is ready. Used for smoke tests.
+- **Auto-run a project:** set `VITE_QASTUDIO_AUTO_RUN=demo` (or a project path) and the app opens it and runs every test once.
 - **Overrides:** `QASTUDIO_NODE` (path to the Node binary) and `QASTUDIO_SIDECAR_ENTRY` (path to the sidecar entry file).
 
 ## Decisions made (Phase 1, approved 2026-11-27)
@@ -27,6 +28,52 @@ pnpm clippy && pnpm lint && pnpm typecheck
 4. **Monorepo:** pnpm workspaces plus a Cargo workspace (`qa-protocol`, `qa-core`, `qa-studio`).
 5. **TypeScript is pinned to 6.0.x.** typescript-eslint doesn't support TS 7 (the native compiler) yet.
 6. **UI ↔ Rust commands are typed with tauri-specta** (`2.0.0-rc.29`). The raw frame channel (`preview_subscribe`) sits outside specta and is hand-wired in `src/ipc/frames.ts`.
+
+## Decisions made in Phase 2 (reversible, but they shape later phases)
+
+1. **Test files are YAML,** one test per `*.test.yaml` under `tests/`. Folders are suites, then folders. Unknown keys are rejected.
+2. **Locators are structured** (`{ by: role, role, name }`, etc.) and mirror Playwright's `getBy*` calls, so the Phase 3 `.spec.ts` export can generate clean code. Self-healing `fallbacks` sit on the step.
+3. **Steps have a flat shape** (`action`, `target`, `value`, `assert`, `options`, …) so they map one-to-one onto the Phase 3 visual editor form.
+4. **Rust orchestrates step by step** (`step.execute` per step), not "send the whole test to the sidecar". This is what makes stop, breakpoints, run-from-step and retries possible later.
+5. **Run history lives per project** in `.qastudio/qastudio.db` (SQLite) and is git-ignored. Tables: `runs`, `test_results`, `step_results`. Timestamps are milliseconds since the epoch. `created_by` comes from the OS user.
+6. **Each test gets a fresh browser context.** The last test's page stays in the preview after a run.
+7. **A failing step is a successful RPC call** with `status: failed`. RPC errors mean infrastructure problems, and the test is then marked `error`, not `failed`.
+8. **Assertions use our own retry loop** (100 ms polling) rather than `@playwright/test` `expect`, to get structured `expected`/`actual` values for the step log and future bug reports.
+9. **Protocol bumped to 1.1** (additive).
+
+## Done (Phase 2)
+
+- **Test model** in TypeBox, with Rust types generated from it: TestCase, Step, Locator (a tagged union), Assertion, StepOptions, ProjectManifest, StepResult. Documented in `docs/TEST_FORMAT.md`.
+- **Sidecar executor:**
+  - 21 actions and 20 retrying assertions.
+  - Self-healing fallback locators (reported as `healedWith`).
+  - Errors classified as `notFound`, `ambiguous`, `timeout`, `assertion`, `navigation`, `script` or `invalidStep`.
+  - Target highlighted before acting.
+  - Screenshots on failure, always, or per step.
+- **Bug fix:** Chrome stops sending screencast frames after a viewport change, so the screencast is now restarted after `setViewport`. Phase 1 only passed this by luck.
+- **qa-core:**
+  - Project loader: broken and duplicate-id files are shown with an error, and `.qastudio/` is git-ignored automatically.
+  - SQLite store with migrations; runs left `running` by a crash become `interrupted`.
+  - Runner with live events, stop, per-test artifacts, and readable step labels (passwords masked).
+- **Desktop app:**
+  - Project tree: suites and folders, search, multi-select, per-test status from the latest run.
+  - Open-project dialog, "Open demo project", and the last project restored on start.
+  - Run and Stop buttons, and ⌘/Ctrl+Enter to run.
+  - Live Steps tab: status, duration, failure details with expected/actual, screenshot thumbnail and viewer, "healed" badge.
+  - Runs history tab.
+  - Overlay highlight box with an action label (blue while active, then green or red).
+  - Input paused during runs.
+- **Demo app:** login, dashboard, form, table, and a modal with slow content. **Sample project** `examples/demo-project`: 7 tests, one of which fails on purpose and one of which is manual.
+- **Tests:**
+  - Sidecar: 32 tests, including 12 executor end-to-end tests.
+  - Rust: 26 tests, including running the whole sample project end to end and stopping a run.
+  - UI: 20 tests.
+
+## Verified manually (Phase 2)
+
+- `VITE_QASTUDIO_AUTO_RUN=demo pnpm dev`: the app opened the sample project and ran all 7 tests live in the preview: 5 passed, 1 failed (on purpose), 1 skipped (manual), in 14.7 s.
+- During the run: tree statuses updated, the Steps tab streamed results, the highlight box and action chip were drawn on the preview, a screenshot thumbnail appeared, and the "input paused" badge showed.
+- **Not checked by hand** (I can't click in the app): the Runs tab, opening a past run, the screenshot viewer dialog, the folder picker, and the Stop button. Their logic is covered by unit and end-to-end tests.
 
 ## Done (Phase 1)
 
@@ -76,12 +123,14 @@ pnpm clippy && pnpm lint && pnpm typecheck
 - **"fps" counts painted frames,** so it reads 0 on a static page. Chrome only sends frames on change. Could relabel this as "frames/s" or "idle".
 - **No app log file or "copy diagnostics" yet.** That's in the App-level backlog.
 
-## Next: Phase 2 (Run engine)
+## Known gaps (Phase 2)
 
-Before writing code, propose:
+- **Not implemented yet:** upload, drag & drop, tab/frame switching, dialogs, API calls, sub-flows, conditionals and loops (Phases 3, 5 and 7). Variables (`{{var}}`) come in Phase 5.
+- **Highlights are main-frame only.** No iframe support yet.
+- **Stopping mid-step lets the sidecar finish that step in the background.** That's harmless, because the next test closes the session.
+- **No retention policy for artifacts or run history yet.**
+- **`fps` counts painted frames,** so it reads 0 on a static page.
 
-- The test file format: YAML vs JSON (I lean YAML), its schema and its versioning.
-- Step executor design in the sidecar: `run.*` protocol methods and step events with bounding boxes for the overlay.
-- SQLite schema for runs and results (`sqlx` with migrations; user-aware `createdBy`/`updatedBy`).
-- Live step log UI and the highlight overlay.
-- Growing the demo app with login, forms, tables and modals.
+## Next: Phase 3 (Authoring)
+
+The recorder (actions in the preview become steps), the element picker with ranked locator suggestions and live match counts, the visual step editor (writes YAML back), the Monaco code view, and export to `.spec.ts`.

@@ -3,6 +3,7 @@
 mod commands;
 mod dto;
 mod preview;
+mod workspace;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -11,21 +12,22 @@ use std::sync::Arc;
 use qa_core::{CoreEvent, Sidecar, SidecarConfig, SidecarStatus};
 use qa_protocol::{
     BrowserDisconnectedParams, LoadState, LogLevel, LogParams, PageClosedParams, PageCrashedParams,
-    PageLoadStateParams, PageNavigatedParams,
+    PageLoadStateParams, PageNavigatedParams, StepHighlightParams,
 };
 use tauri::{AppHandle, Manager, RunEvent};
 use tauri_specta::{Event, collect_commands, collect_events};
 use tokio::sync::mpsc;
 
 use crate::dto::{
-    LoadPhase, LogLevelKind, PreviewClosedEvent, PreviewLoadEvent, PreviewNavigatedEvent, SidecarLogEvent,
-    SidecarStatusEvent,
+    BoxRect, LoadPhase, LogLevelKind, PreviewClosedEvent, PreviewLoadEvent, PreviewNavigatedEvent,
+    PreviewOpenedEvent, RunProgressEvent, SidecarLogEvent, SidecarStatusEvent, StepHighlightEvent,
 };
 use crate::preview::Preview;
 
 pub struct AppState {
     pub sidecar: Sidecar,
     pub preview: Arc<Preview>,
+    pub workspace: Arc<workspace::Workspace>,
 }
 
 fn init_tracing() {
@@ -62,13 +64,25 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::preview_key,
             commands::preview_insert_text,
             commands::preview_frame_ack,
+            commands::project_open,
+            commands::project_open_demo,
+            commands::project_restore,
+            commands::project_reload,
+            commands::test_get,
+            commands::run_start,
+            commands::run_stop,
+            commands::runs_list,
+            commands::run_detail,
         ])
         .events(collect_events![
             SidecarStatusEvent,
             SidecarLogEvent,
             PreviewNavigatedEvent,
             PreviewLoadEvent,
-            PreviewClosedEvent
+            PreviewClosedEvent,
+            PreviewOpenedEvent,
+            StepHighlightEvent,
+            RunProgressEvent
         ])
 }
 
@@ -152,6 +166,24 @@ async fn forward_events(app: AppHandle, mut rx: mpsc::UnboundedReceiver<CoreEven
                         closed(&app, "The browser closed").await;
                     }
                 }
+                "step.highlight" => {
+                    if let Some(p) = parse::<StepHighlightParams>(&n.method, n.params)
+                        && preview.is_session(&p.session_id)
+                    {
+                        let _ = StepHighlightEvent {
+                            session_id: p.session_id,
+                            step_index: u32::try_from(p.step_index).unwrap_or(u32::MAX),
+                            action: qa_core::model::wire_name(&p.action),
+                            rect: BoxRect {
+                                x: p.box_.x,
+                                y: p.box_.y,
+                                width: p.box_.width,
+                                height: p.box_.height,
+                            },
+                        }
+                        .emit(&app);
+                    }
+                }
                 "log" => {
                     if let Some(p) = parse::<LogParams>(&n.method, n.params) {
                         let _ = SidecarLogEvent {
@@ -191,6 +223,7 @@ pub fn run() -> ExitCode {
     let raw_handler = raw_handler();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(move |invoke| {
             if invoke.message.command() == "preview_subscribe" {
                 raw_handler(invoke)
@@ -205,7 +238,9 @@ pub fn run() -> ExitCode {
             let sidecar = Sidecar::start(sidecar_config(), tx, runtime.inner());
             let preview = Arc::new(Preview::new(sidecar.clone()));
             tauri::async_runtime::spawn(forward_events(app.handle().clone(), rx, preview.clone()));
-            app.manage(AppState { sidecar, preview });
+            let workspace =
+                Arc::new(workspace::Workspace::new(app.handle().clone(), sidecar.clone(), preview.clone()));
+            app.manage(AppState { sidecar, preview, workspace });
             Ok(())
         })
         .build(tauri::generate_context!());

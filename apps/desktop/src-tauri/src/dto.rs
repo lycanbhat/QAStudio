@@ -221,3 +221,63 @@ impl From<CoreError> for CommandError {
 }
 
 pub type CmdResult<T> = Result<T, CommandError>;
+
+// ---------------------------------------------------------------- projects & runs
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectInfo {
+    pub root: String,
+    pub name: String,
+    pub base_url: Option<String>,
+    pub tests: Vec<qa_core::project::TestEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TestDetail {
+    pub entry: qa_core::project::TestEntry,
+    /// Step labels as shown in the step log.
+    pub steps: Vec<qa_core::runner::RunStepInfo>,
+    /// The full test case as JSON (parse into `TestCase` from @qastudio/protocol).
+    pub document_json: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RunStartRequest {
+    pub test_ids: Vec<String>,
+    pub browser: PreviewBrowser,
+    pub viewport: ViewportSize,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct BoxRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// The executor located a step's target: draw it in the preview overlay.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct StepHighlightEvent {
+    pub session_id: String,
+    pub step_index: u32,
+    pub action: String,
+    pub rect: BoxRect,
+}
+
+/// The preview now shows a session the app opened (e.g. for a test run).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewOpenedEvent {
+    pub session_id: String,
+    pub browser_version: String,
+}
+
+/// Live progress of a test run.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct RunProgressEvent(pub qa_core::runner::RunEvent);

@@ -12,6 +12,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { commands, errorMessage, type PreviewBrowser } from '@/ipc';
 import { VIEWPORT_PRESETS, useApp } from '@/stores/app';
+import { useWorkspace } from '@/stores/workspace';
+import { startRun, stopRun } from '@/run/actions';
 import { cn } from '@/lib/utils';
 
 function Hint({ label, children }: { label: string; children: ReactNode }) {
@@ -92,6 +94,20 @@ export function TopBar() {
   const previewOpen = useApp((s) => s.preview.status === 'open');
   const patchPreview = useApp((s) => s.patchPreview);
   const viewportKey = `${viewport.width}x${viewport.height}`;
+  const runActive = useWorkspace((s) => s.runActive);
+  const selected = useWorkspace((s) => s.selected.length);
+  const hasProject = useWorkspace((s) => s.project !== null);
+  const engineReady = useApp(
+    (s) => s.sidecar?.state === 'ready' || s.sidecar?.state === 'degraded',
+  );
+  const canRun = hasProject && selected > 0 && engineReady && !runActive;
+  const runHint = !hasProject
+    ? 'Open a project first'
+    : selected === 0
+      ? 'Select tests or a folder in the tree'
+      : !engineReady
+        ? 'Waiting for the automation engine'
+        : `Run ${selected} test${selected === 1 ? '' : 's'} (⌘/Ctrl+Enter)`;
 
   const onViewport = (key: string) => {
     const preset = VIEWPORT_PRESETS.find((p) => `${p.size.width}x${p.size.height}` === key);
@@ -145,7 +161,7 @@ export function TopBar() {
         </SelectContent>
       </Select>
 
-      <Select value={viewportKey} onValueChange={onViewport}>
+      <Select value={viewportKey} onValueChange={onViewport} disabled={runActive}>
         <SelectTrigger size="sm" className="w-44" aria-label="Viewport">
           <SelectValue />
         </SelectTrigger>
@@ -159,9 +175,14 @@ export function TopBar() {
       </Select>
 
       <div className="mx-auto flex items-center gap-1">
-        <Hint label="Run (Phase 2)">
-          <Button size="sm" disabled>
-            <Play /> Run
+        <Hint label={runActive ? 'A run is in progress' : runHint}>
+          <Button
+            size="sm"
+            disabled={!canRun}
+            onClick={() => void startRun()}
+            data-testid="run-button"
+          >
+            <Play /> Run{selected > 1 ? ` ${selected}` : ''}
           </Button>
         </Hint>
         <Hint label="Pause (Phase 5)">
@@ -174,9 +195,15 @@ export function TopBar() {
             <SkipForward />
           </Button>
         </Hint>
-        <Hint label="Stop (Phase 2)">
-          <Button size="icon-sm" variant="ghost" disabled aria-label="Stop">
-            <Square />
+        <Hint label={runActive ? 'Stop the run' : 'Nothing running'}>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            disabled={!runActive}
+            aria-label="Stop"
+            onClick={stopRun}
+          >
+            <Square className={runActive ? 'fill-red-500 text-red-500' : undefined} />
           </Button>
         </Hint>
         <Separator orientation="vertical" className="mx-1 h-5" />

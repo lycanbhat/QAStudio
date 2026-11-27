@@ -80,6 +80,35 @@ Chrome ──CDP screencastFrame──► sidecar ──WS binary──► qa-co
 - **Reserved shortcuts:** ⌘/Ctrl + Q, W, `,` and Shift+I stay with the app and aren't forwarded.
 - **Ordering:** the sidecar serialises input per page and collapses runs of mouse moves into the newest one, without reordering them around clicks or keys (`InputQueue`).
 
+## Projects, runs and storage (Phase 2)
+
+- **Projects** are folders: `qastudio.yaml` plus `tests/**/*.test.yaml` (see [TEST_FORMAT.md](TEST_FORMAT.md)).
+  - `qa-core::project` scans and validates them.
+  - Broken files stay in the tree, marked with their error, instead of hiding.
+- **Run history** lives in `<project>/.qastudio/qastudio.db`:
+  - SQLite via `sqlx`, with migrations in `crates/qa-core/migrations/`.
+  - Runs left `running` by a crash are marked `interrupted` the next time the store opens.
+  - Artifacts go next to it under `.qastudio/artifacts/<run-id>/`.
+  - The directory contains a `.gitignore` of `*`, so it never reaches Git.
+- **Orchestration lives in Rust** (`qa-core::runner`):
+  - The core sends the sidecar one `step.execute` per step and records each result as it arrives.
+  - This keeps stop (and later pause, breakpoints, run-from-step and retries) in Rust. Each round trip costs about a millisecond.
+  - Stop takes effect mid-step: the core abandons the in-flight step, records it as `stopped`, and marks the rest `skipped` or `stopped`.
+- **Sessions come from a `SessionProvider`:**
+  - **Desktop:** the preview controller opens a fresh browser context per test and shows it live. The last test's page stays on screen after the run.
+  - **CLI (Phase 8):** will open headless sessions instead.
+- **Live UI path:**
+
+  ```
+  runner ──RunEvent──► shell ──RunProgressEvent──► UI reducer (run/runModel.ts) ─► Steps tab + tree status
+  sidecar ──step.highlight──► shell (if it's the previewed session) ──StepHighlightEvent──► overlay box on the preview
+  ```
+
+  History uses the same view model: a stored `RunDetail` is converted with `fromDetail()`.
+
+- **Pacing:** UI runs pause 250 ms after highlighting each target so people can follow along. Headless runs use 0.
+- **Input:** user input to the preview is paused while a run is active.
+
 ## Engineering conventions
 
 - **Rust:** `clippy -D warnings`. `unwrap`, `expect` and `panic` are denied outside tests. Errors use `thiserror`.

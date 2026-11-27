@@ -44,7 +44,7 @@ button {
 button:hover {
   background: #2c2fb0;
 }
-input,
+input:not([type='radio']):not([type='checkbox']),
 textarea {
   font: inherit;
   padding: 8px;

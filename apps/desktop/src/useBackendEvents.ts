@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { commands, events, inTauri } from '@/ipc';
 import { useApp } from '@/stores/app';
+import { useWorkspace } from '@/stores/workspace';
+import { refreshRuns, restoreProject } from '@/run/actions';
 
 /** Subscribe the store to backend events for the app's lifetime. */
 export function useBackendEvents(): void {
@@ -46,6 +48,38 @@ export function useBackendEvents(): void {
       events.previewLoadEvent.listen((e) =>
         s.patchPreview({ loading: e.payload.phase !== 'load' }),
       ),
+      events.previewOpenedEvent.listen((e) =>
+        s.patchPreview({ status: 'open', message: null, browserVersion: e.payload.browserVersion }),
+      ),
+      events.stepHighlightEvent.listen((e) =>
+        useWorkspace.getState().setHighlight({
+          stepIndex: e.payload.stepIndex,
+          action: e.payload.action,
+          rect: {
+            x: e.payload.rect.x ?? 0,
+            y: e.payload.rect.y ?? 0,
+            width: e.payload.rect.width ?? 0,
+            height: e.payload.rect.height ?? 0,
+          },
+          state: 'active',
+        }),
+      ),
+      events.runProgressEvent.listen((e) => {
+        const ws = useWorkspace.getState();
+        ws.onRunEvent(e.payload);
+        if (e.payload.type === 'runFinished') {
+          void refreshRuns();
+          const { passed, failed, skipped } = e.payload;
+          s.addLog({
+            level: failed ? 'warn' : 'info',
+            message: `Run ${e.payload.status}: ${passed} passed, ${failed} failed, ${skipped} skipped`,
+            timestamp: Date.now(),
+            source: 'runner',
+          });
+          // Keep the last highlight visible briefly, then clear it.
+          window.setTimeout(() => useWorkspace.getState().setHighlight(null), 1500);
+        }
+      }),
       events.previewClosedEvent.listen((e) =>
         s.patchPreview({
           status: 'closed',
@@ -57,6 +91,7 @@ export function useBackendEvents(): void {
       ),
     ];
     void commands.sidecarStatus().then((st) => useApp.getState().setSidecar(st as never));
+    void restoreProject();
     return () => unlisteners.forEach((p) => void p.then((u) => u()));
   }, []);
 }

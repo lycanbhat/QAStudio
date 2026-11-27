@@ -196,6 +196,48 @@ impl Preview {
         Ok(())
     }
 
+    /// A fresh session (new browser context) for a test run, shown in the preview.
+    /// Reuses the browser when it is the same kind; closes the previous session.
+    pub async fn open_run_session(
+        &self,
+        browser: PreviewBrowser,
+        size: ViewportSize,
+    ) -> CmdResult<(String, String)> {
+        let mut st = self.state.lock().await;
+        if st.browser.as_ref().is_none_or(|b| b.kind != browser) {
+            self.teardown(&mut st).await;
+            let launched = self
+                .sidecar
+                .call(&BrowserLaunchParams { browser: browser.into(), headless: Some(true) })
+                .await?;
+            st.browser = Some(BrowserSlot {
+                kind: browser,
+                headed: false,
+                id: launched.browser_id,
+                version: launched.version,
+            });
+        }
+        let browser = st.browser.clone().ok_or_else(|| CommandError::msg("browser missing"))?;
+        self.set_current(None);
+        if let Some(old) = st.session.take() {
+            let _ = self.sidecar.call(&SessionCloseParams { session_id: old }).await;
+        }
+        st.stream = None;
+        let created = self
+            .sidecar
+            .call(&SessionCreateParams {
+                browser_id: browser.id.clone(),
+                viewport: viewport(size)?,
+                device_scale_factor: None,
+            })
+            .await?;
+        st.session = Some(created.session_id.clone());
+        self.set_current(Some(created.session_id.clone()));
+        self.flow.reset();
+        self.start_stream(&mut st).await?;
+        Ok((created.session_id, browser.version))
+    }
+
     /// Close session and browser, ignoring errors (they may already be gone).
     async fn teardown(&self, st: &mut State) {
         self.set_current(None);
