@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QA Demo — Home</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header>
+      <strong>QA Demo</strong>
+      <a href="/second.html" data-testid="nav-second">Second page</a>
+    </header>
+    <main>
+      <section class="card">
+        <h1>Input playground</h1>
+        <p>Clicks: <span id="count" data-testid="count">0</span></p>
+        <button id="increment" data-testid="increment">Click me</button>
+        <button id="right-target" data-testid="right-target">Right-click me</button>
+        <p id="context-result" data-testid="context-result"></p>
+      </section>
+      <section class="card">
+        <label for="name">Your name</label>
+        <input id="name" data-testid="name" placeholder="Type here" autocomplete="off" />
+        <p>Hello, <span id="echo" data-testid="echo"></span></p>
+        <p>Last key: <code id="last-key" data-testid="last-key"></code></p>
+      </section>
+      <section class="card">
+        <p>Pointer: <code id="pointer" data-testid="pointer">-</code></p>
+        <div class="tall" id="tall" data-testid="tall">Bottom of the scroll area</div>
+      </section>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let n = 0;
+      $('increment').addEventListener('click', () => ($('count').textContent = String(++n)));
+      $('right-target').addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        $('context-result').textContent = 'context menu opened';
+      });
+      $('name').addEventListener('input', (e) => ($('echo').textContent = e.target.value));
+      document.addEventListener('keydown', (e) => ($('last-key').textContent = e.key));
+      document.addEventListener(
+        'mousemove',
+        (e) => ($('pointer').textContent = `${e.clientX},${e.clientY}`),
+      );
+    </script>
+  </body>
+</html>

@@ -1,0 +1,159 @@
+import { timingSafeEqual } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { ErrorCode, PROTOCOL_VERSION } from '@qastudio/protocol';
+import { Dispatcher, RpcError } from './rpc.ts';
+import { BrowserManager, SUPPORTED_BROWSERS } from './manager.ts';
+import { PeerRef, type Peer } from './peer.ts';
+import { Logger, errMessage } from './logger.ts';
+import { PLAYWRIGHT_VERSION, SIDECAR_VERSION } from './version.ts';
+
+export const TOKEN_HEADER = 'x-qastudio-token';
+
+export interface ServerOptions {
+  token: string;
+  host?: string;
+  port?: number;
+  /** Called after a `system.shutdown` response has been sent. */
+  onShutdown?: () => void;
+}
+
+export interface SidecarServer {
+  port: number;
+  manager: BrowserManager;
+  close(): Promise<void>;
+}
+
+const major = (v: string) => v.split('.')[0];
+
+function tokenMatches(expected: string, got: string | string[] | undefined): boolean {
+  if (typeof got !== 'string') return false;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(got);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function wsPeer(ws: WebSocket): Peer {
+  return {
+    notify: (method, params) => {
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ jsonrpc: '2.0', method, params }));
+    },
+    sendBinary: (data) => {
+      if (ws.readyState === ws.OPEN) ws.send(data, { binary: true });
+    },
+    bufferedAmount: () => ws.bufferedAmount,
+  };
+}
+
+export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
+  const startedAt = Date.now();
+  const peer = new PeerRef();
+  const log = new Logger(peer);
+  const manager = new BrowserManager(peer, log);
+  let client: WebSocket | null = null;
+
+  const wss = new WebSocketServer({
+    host: opts.host ?? '127.0.0.1',
+    port: opts.port ?? 0,
+    maxPayload: 16 * 1024 * 1024,
+    verifyClient: (info, cb) => {
+      if (!tokenMatches(opts.token, info.req.headers[TOKEN_HEADER]))
+        return cb(false, 401, 'Unauthorized');
+      if (client) return cb(false, 409, 'A host is already connected');
+      cb(true);
+    },
+  });
+  await new Promise<void>((resolve, reject) => {
+    wss.once('listening', resolve);
+    wss.once('error', reject);
+  });
+
+  wss.on('connection', (ws) => {
+    client = ws;
+    peer.current = wsPeer(ws);
+    let helloDone = false;
+
+    const dispatcher = new Dispatcher({
+      gate: (method) =>
+        helloDone || method === 'system.hello'
+          ? null
+          : new RpcError(ErrorCode.InvalidRequest, 'Call system.hello first'),
+      onNotificationError: (method, message) => log.warn(`notification ${method}: ${message}`),
+      notifications: {
+        'input.mouse': (p) => manager.trySession(p.sessionId)?.input.mouse(p),
+        'input.key': (p) => manager.trySession(p.sessionId)?.input.key(p),
+        'input.insertText': (p) => manager.trySession(p.sessionId)?.input.insertText(p.text),
+      },
+      requests: {
+        'system.hello': (p) => {
+          if (major(p.protocolVersion) !== major(PROTOCOL_VERSION)) {
+            throw new RpcError(
+              ErrorCode.ProtocolMismatch,
+              `Host speaks protocol ${p.protocolVersion}, sidecar speaks ${PROTOCOL_VERSION}`,
+            );
+          }
+          helloDone = true;
+          log.info(
+            `host connected: ${p.client.name} ${p.client.version} (protocol ${p.protocolVersion})`,
+          );
+          return {
+            protocolVersion: PROTOCOL_VERSION,
+            sidecarVersion: SIDECAR_VERSION,
+            playwrightVersion: PLAYWRIGHT_VERSION,
+            nodeVersion: process.versions.node,
+            capabilities: { browsers: SUPPORTED_BROWSERS, screencast: ['cdp'] },
+          };
+        },
+        'system.ping': () => ({ uptimeMs: Date.now() - startedAt, sessions: manager.sessionCount }),
+        'system.shutdown': () => {
+          setImmediate(() => opts.onShutdown?.());
+          return {};
+        },
+        'browser.launch': (p) => manager.launch(p),
+        'browser.close': async (p) => (await manager.closeBrowser(p.browserId), {}),
+        'session.create': (p) => manager.createSession(p),
+        'session.close': async (p) => (await manager.closeSession(p.sessionId), {}),
+        'page.navigate': (p) => manager.session(p.sessionId).navigate(p),
+        'page.reload': (p) => manager.session(p.sessionId).history('reload', p.timeoutMs),
+        'page.goBack': (p) => manager.session(p.sessionId).history('back', p.timeoutMs),
+        'page.goForward': (p) => manager.session(p.sessionId).history('forward', p.timeoutMs),
+        'page.setViewport': async (p) => (
+          await manager.session(p.sessionId).setViewport(p.viewport),
+          {}
+        ),
+        'screencast.start': (p) => manager.startScreencast(p),
+        'screencast.stop': async (p) => (await manager.stopScreencast(p.streamId), {}),
+      },
+    });
+
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) return log.warn('ignoring unexpected binary message from host');
+      const text = Array.isArray(data)
+        ? Buffer.concat(data).toString('utf8')
+        : data.toString('utf8');
+      dispatcher
+        .handle(text)
+        .then((res) => {
+          if (res && ws.readyState === ws.OPEN) ws.send(JSON.stringify(res));
+        })
+        .catch((e: unknown) => log.error(`dispatch failed: ${errMessage(e)}`));
+    });
+    ws.on('close', () => {
+      if (client !== ws) return;
+      client = null;
+      peer.current = null;
+      log.info('host disconnected; closing all browsers');
+      void manager.closeAll();
+    });
+  });
+
+  return {
+    port: (wss.address() as AddressInfo).port,
+    manager,
+    close: async () => {
+      await manager.closeAll();
+      for (const c of wss.clients) c.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+    },
+  };
+}

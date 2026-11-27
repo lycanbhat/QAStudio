@@ -1,0 +1,270 @@
+/**
+ * QA Studio host <-> sidecar protocol: the single source of truth.
+ *
+ * - Every schema here is emitted to `schema/v1.json` by `scripts/gen-schema.ts`.
+ * - Rust types are generated from that JSON file (crates/qa-protocol).
+ * - Shared schemas carry an `$id`; the emitter hoists them into `definitions` and
+ *   replaces each use with a `$ref`, so Rust gets one named type instead of copies.
+ *
+ * Versioning: bump MINOR for additive changes (new optional fields, new methods),
+ * MAJOR for anything breaking. `system.hello` rejects a MAJOR mismatch.
+ */
+import { Type, type Static, type TLiteral, type TSchema, type TUnion } from '@sinclair/typebox';
+
+export const PROTOCOL_VERSION = '1.0';
+
+/** String enum. Emitted as `anyOf` of consts; the emitter collapses it to `enum`. */
+function StringEnum<const T extends readonly [string, ...string[]]>(
+  values: T,
+  options: { $id?: string; description?: string } = {},
+): TUnion<TLiteral<T[number]>[]> {
+  return Type.Union(
+    values.map((v) => Type.Literal(v)),
+    options,
+  ) as TUnion<TLiteral<T[number]>[]>;
+}
+
+type ObjOptions = { $id?: string; description?: string };
+const Obj = <P extends Record<string, TSchema>>(props: P, options: ObjOptions | string = {}) =>
+  Type.Object(props, {
+    additionalProperties: false,
+    ...(typeof options === 'string' ? { description: options } : options),
+  });
+
+const Empty = () => Obj({});
+
+// ---------------------------------------------------------------- shared types
+
+export const BrowserName = StringEnum(['chromium', 'chrome', 'msedge', 'firefox', 'webkit'], {
+  $id: 'BrowserName',
+});
+export const Viewport = Obj(
+  { width: Type.Integer({ minimum: 1 }), height: Type.Integer({ minimum: 1 }) },
+  { $id: 'Viewport', description: 'Viewport size in CSS pixels.' },
+);
+
+export const ScreencastMode = StringEnum(['cdp', 'preview'], {
+  $id: 'ScreencastMode',
+  description: '`cdp` = Chromium Page.startScreencast; `preview` = periodic screenshots.',
+});
+export const WaitUntil = StringEnum(['commit', 'domcontentloaded', 'load', 'networkidle'], {
+  $id: 'WaitUntil',
+});
+export const LoadState = StringEnum(['loading', 'domcontentloaded', 'load'], { $id: 'LoadState' });
+export const MouseEventType = StringEnum(['move', 'down', 'up', 'wheel'], {
+  $id: 'MouseEventType',
+});
+export const MouseButton = StringEnum(['none', 'left', 'middle', 'right', 'back', 'forward'], {
+  $id: 'MouseButton',
+});
+export const KeyEventType = StringEnum(['down', 'up'], { $id: 'KeyEventType' });
+export const LogLevel = StringEnum(['debug', 'info', 'warn', 'error'], { $id: 'LogLevel' });
+
+/** Modifier bitmask, CDP convention: Alt=1, Ctrl=2, Meta=4, Shift=8. */
+export const Modifiers = Type.Integer({
+  minimum: 0,
+  maximum: 15,
+  description: 'Alt=1 Ctrl=2 Meta=4 Shift=8',
+});
+export const MODIFIER = { Alt: 1, Ctrl: 2, Meta: 4, Shift: 8 } as const;
+
+const Id = (description: string) => Type.String({ description });
+const SessionId = Id('Session id from session.create');
+const TimeoutMs = Type.Optional(Type.Integer({ minimum: 0, description: 'Override timeout (ms)' }));
+
+/** Header of a binary screencast frame message (see frame.ts for the wire layout). */
+export const FrameHeader = Obj(
+  {
+    streamId: Type.String(),
+    sessionId: Type.String(),
+    seq: Type.Integer({ minimum: 0, description: 'Monotonic per stream' }),
+    timestamp: Type.Number({ description: 'Capture time, ms since epoch' }),
+    mode: ScreencastMode,
+    deviceWidth: Type.Number({ description: 'Viewport width in CSS px that the image covers' }),
+    deviceHeight: Type.Number({ description: 'Viewport height in CSS px that the image covers' }),
+    pageScaleFactor: Type.Number(),
+    offsetTop: Type.Number(),
+    scrollOffsetX: Type.Number(),
+    scrollOffsetY: Type.Number(),
+  },
+  { $id: 'FrameHeader' },
+);
+
+// ---------------------------------------------------------------- requests
+
+export const Requests = {
+  'system.hello': {
+    params: Obj({
+      protocolVersion: Type.String(),
+      client: Obj({ name: Type.String(), version: Type.String() }),
+    }),
+    result: Obj({
+      protocolVersion: Type.String(),
+      sidecarVersion: Type.String(),
+      playwrightVersion: Type.String(),
+      nodeVersion: Type.String(),
+      capabilities: Obj({
+        browsers: Type.Array(BrowserName),
+        screencast: Type.Array(ScreencastMode),
+      }),
+    }),
+  },
+  'system.ping': {
+    params: Empty(),
+    result: Obj({ uptimeMs: Type.Integer({ minimum: 0 }), sessions: Type.Integer({ minimum: 0 }) }),
+  },
+  'system.shutdown': { params: Empty(), result: Empty() },
+
+  'browser.launch': {
+    params: Obj({ browser: BrowserName, headless: Type.Optional(Type.Boolean()) }),
+    result: Obj({ browserId: Type.String(), version: Type.String() }),
+  },
+  'browser.close': { params: Obj({ browserId: Id('Browser id') }), result: Empty() },
+
+  'session.create': {
+    params: Obj({
+      browserId: Id('Browser id'),
+      viewport: Viewport,
+      deviceScaleFactor: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+    }),
+    result: Obj({ sessionId: Type.String() }),
+  },
+  'session.close': { params: Obj({ sessionId: SessionId }), result: Empty() },
+
+  'page.navigate': {
+    params: Obj({
+      sessionId: SessionId,
+      url: Type.String(),
+      waitUntil: Type.Optional(WaitUntil),
+      timeoutMs: TimeoutMs,
+    }),
+    result: Obj({ url: Type.String(), status: Type.Optional(Type.Integer()) }),
+  },
+  'page.reload': {
+    params: Obj({ sessionId: SessionId, timeoutMs: TimeoutMs }),
+    result: Obj({ url: Type.String() }),
+  },
+  'page.goBack': {
+    params: Obj({ sessionId: SessionId, timeoutMs: TimeoutMs }),
+    result: Obj({ url: Type.String() }),
+  },
+  'page.goForward': {
+    params: Obj({ sessionId: SessionId, timeoutMs: TimeoutMs }),
+    result: Obj({ url: Type.String() }),
+  },
+  'page.setViewport': {
+    params: Obj({ sessionId: SessionId, viewport: Viewport }),
+    result: Empty(),
+  },
+
+  'screencast.start': {
+    params: Obj({
+      sessionId: SessionId,
+      quality: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+      maxWidth: Type.Optional(Type.Integer({ minimum: 1 })),
+      maxHeight: Type.Optional(Type.Integer({ minimum: 1 })),
+    }),
+    result: Obj({ streamId: Type.String(), mode: ScreencastMode }),
+  },
+  'screencast.stop': { params: Obj({ streamId: Id('Stream id') }), result: Empty() },
+} as const;
+
+// ---------------------------------------------------------------- notifications
+
+/** Fire-and-forget messages host -> sidecar. */
+export const HostNotifications = {
+  'input.mouse': {
+    params: Obj({
+      sessionId: SessionId,
+      type: MouseEventType,
+      x: Type.Number({ description: 'CSS px in page viewport' }),
+      y: Type.Number({ description: 'CSS px in page viewport' }),
+      button: Type.Optional(MouseButton),
+      buttons: Type.Optional(
+        Type.Integer({ minimum: 0, description: 'Pressed buttons bitmask (DOM)' }),
+      ),
+      clickCount: Type.Optional(Type.Integer({ minimum: 0 })),
+      modifiers: Type.Optional(Modifiers),
+      deltaX: Type.Optional(Type.Number()),
+      deltaY: Type.Optional(Type.Number()),
+    }),
+  },
+  'input.key': {
+    params: Obj({
+      sessionId: SessionId,
+      type: KeyEventType,
+      key: Type.String({ description: 'DOM KeyboardEvent.key' }),
+      code: Type.Optional(Type.String({ description: 'DOM KeyboardEvent.code' })),
+      modifiers: Type.Optional(Modifiers),
+    }),
+  },
+  'input.insertText': { params: Obj({ sessionId: SessionId, text: Type.String() }) },
+} as const;
+
+/** Events sidecar -> host. */
+export const SidecarNotifications = {
+  'page.navigated': {
+    params: Obj(
+      {
+        sessionId: Type.String(),
+        url: Type.String(),
+        title: Type.String(),
+        canGoBack: Type.Boolean(),
+        canGoForward: Type.Boolean(),
+      },
+      'Main frame navigated. May repeat once the title is known.',
+    ),
+  },
+  'page.loadState': { params: Obj({ sessionId: Type.String(), state: LoadState }) },
+  'page.crashed': { params: Obj({ sessionId: Type.String() }) },
+  'page.closed': { params: Obj({ sessionId: Type.String() }) },
+  'browser.disconnected': { params: Obj({ browserId: Type.String() }) },
+  log: {
+    params: Obj({
+      level: LogLevel,
+      message: Type.String(),
+      timestamp: Type.Number({ description: 'ms since epoch' }),
+      source: Type.Optional(Type.String()),
+    }),
+  },
+} as const;
+
+// ---------------------------------------------------------------- errors
+
+export const ErrorCode = {
+  ParseError: -32700,
+  InvalidRequest: -32600,
+  MethodNotFound: -32601,
+  InvalidParams: -32602,
+  Internal: -32603,
+  ProtocolMismatch: -32001,
+  BrowserNotFound: -32002,
+  SessionNotFound: -32003,
+  StreamNotFound: -32004,
+  BrowserLaunchFailed: -32005,
+  NavigationFailed: -32006,
+  Timeout: -32007,
+  Unsupported: -32008,
+} as const;
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+// ---------------------------------------------------------------- static types
+
+export type RequestMethod = keyof typeof Requests;
+export type ParamsOf<M extends RequestMethod> = Static<(typeof Requests)[M]['params']>;
+export type ResultOf<M extends RequestMethod> = Static<(typeof Requests)[M]['result']>;
+export type HostNotificationMethod = keyof typeof HostNotifications;
+export type HostNotificationParams<M extends HostNotificationMethod> = Static<
+  (typeof HostNotifications)[M]['params']
+>;
+export type SidecarNotificationMethod = keyof typeof SidecarNotifications;
+export type SidecarNotificationParams<M extends SidecarNotificationMethod> = Static<
+  (typeof SidecarNotifications)[M]['params']
+>;
+
+export type FrameHeader = Static<typeof FrameHeader>;
+export type Viewport = Static<typeof Viewport>;
+export type BrowserName = Static<typeof BrowserName>;
+export type ScreencastMode = Static<typeof ScreencastMode>;
+export type MouseButton = Static<typeof MouseButton>;
+export type LogLevel = Static<typeof LogLevel>;

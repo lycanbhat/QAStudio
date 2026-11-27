@@ -1,0 +1,16 @@
+[package]
+name = "qa-protocol"
+description = "Types for the QA Studio host <-> sidecar protocol, generated from packages/protocol/schema/v1.json"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+typify = "0.10"
+
+[lints]
+workspace = true

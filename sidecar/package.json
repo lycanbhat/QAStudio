@@ -1,0 +1,22 @@
+{
+  "name": "@qastudio/sidecar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "install-browsers": "playwright-core install chromium"
+  },
+  "dependencies": {
+    "@qastudio/protocol": "workspace:*",
+    "@sinclair/typebox": "^0.34.52",
+    "playwright-core": "^1.65.1",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@qastudio/demo-app": "workspace:*",
+    "@types/ws": "^8.18.2"
+  }
+}

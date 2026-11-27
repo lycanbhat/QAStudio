@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+target/
+dist/
+apps/desktop/src-tauri/gen/
+apps/desktop/src/ipc/bindings.ts
+packages/protocol/schema/
