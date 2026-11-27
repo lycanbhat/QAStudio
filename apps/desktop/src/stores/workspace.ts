@@ -4,12 +4,11 @@ import type {
   RunEvent_Serialize as RunEvent,
   RunSummary_Serialize as RunSummary,
   Status,
-  TestDetail_Serialize as TestDetail,
 } from '@/ipc/bindings';
-import type { TestCase } from '@qastudio/protocol';
 import { applyRunEvent, type RunView } from '@/run/runModel';
 
-export type BottomTab = 'steps' | 'runs' | 'console' | 'network' | 'errors' | 'data' | 'log';
+export type BottomTab =
+  'steps' | 'code' | 'runs' | 'console' | 'network' | 'errors' | 'data' | 'log';
 
 export interface Highlight {
   stepIndex: number;
@@ -25,7 +24,6 @@ interface WorkspaceStore {
   selected: string[];
   /** Test whose steps are shown when no run is displayed. */
   focused: string | null;
-  testDetail: (TestDetail & { document: TestCase }) | null;
   /** Run shown in the Steps tab: the live run, or one picked from history. */
   run: RunView | null;
   runActive: boolean;
@@ -40,7 +38,6 @@ interface WorkspaceStore {
   setQuery(q: string): void;
   select(ids: string[], focus?: string | null): void;
   toggle(id: string): void;
-  setTestDetail(d: (TestDetail & { document: TestCase }) | null): void;
   onRunEvent(e: RunEvent): void;
   showRun(run: RunView): void;
   setRuns(r: RunSummary[]): void;
@@ -54,7 +51,6 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   query: '',
   selected: [],
   focused: null,
-  testDetail: null,
   run: null,
   runActive: false,
   runs: [],
@@ -68,7 +64,6 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       project,
       selected: [],
       focused: null,
-      testDetail: null,
       run: null,
       runs: [],
       lastStatus: {},
@@ -85,7 +80,6 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     set((s) => ({
       selected: s.selected.includes(id) ? s.selected.filter((x) => x !== id) : [...s.selected, id],
     })),
-  setTestDetail: (testDetail) => set({ testDetail }),
   onRunEvent: (e) => {
     const s = get();
     const run = applyRunEvent(e.type === 'runStarted' ? null : s.run, e);

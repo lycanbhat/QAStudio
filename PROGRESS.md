@@ -2,8 +2,8 @@
 
 ## Current status
 
-- **Phase 2 (Run engine): done.** Started without a separate proposal, at the user's request on 2026-11-28. The decisions made along the way are listed below for review.
-- **Next:** Phase 3 (Authoring).
+- **Phase 3 (Authoring): done.** Built without a separate proposal, at the user's request. The decisions are listed below for review.
+- **Next:** Phase 4 (Test management and manual testing).
 
 ## How to run
 
@@ -17,6 +17,7 @@ pnpm clippy && pnpm lint && pnpm typecheck
 ```
 
 - **Auto-open a URL:** set `VITE_QASTUDIO_AUTO_OPEN=<url>` and the app opens it as soon as the engine is ready. Used for smoke tests.
+- **Auto-focus a test:** set `VITE_QASTUDIO_AUTO_FOCUS=<testId>[:<stepIndex>][:code]` to open a test in the editor, optionally with a step expanded or on the Code tab.
 - **Auto-run a project:** set `VITE_QASTUDIO_AUTO_RUN=demo` (or a project path) and the app opens it and runs every test once.
 - **Overrides:** `QASTUDIO_NODE` (path to the Node binary) and `QASTUDIO_SIDECAR_ENTRY` (path to the sidecar entry file).
 
@@ -28,6 +29,51 @@ pnpm clippy && pnpm lint && pnpm typecheck
 4. **Monorepo:** pnpm workspaces plus a Cargo workspace (`qa-protocol`, `qa-core`, `qa-studio`).
 5. **TypeScript is pinned to 6.0.x.** typescript-eslint doesn't support TS 7 (the native compiler) yet.
 6. **UI ↔ Rust commands are typed with tauri-specta** (`2.0.0-rc.29`). The raw frame channel (`preview_subscribe`) sits outside specta and is hand-wired in `src/ipc/frames.ts`.
+
+## Decisions made in Phase 3
+
+1. **Locator suggestions come from an in-page generator and are verified with Playwright.** The verified ones are marked with a "1 match" badge. Order: testId > role+name > label > placeholder > alt > text > title > css > xpath.
+2. **The recorder works from DOM events in the page**, not from our input forwarding. That means it also captures keyboard-driven changes, and it filters out non-user clicks.
+3. **New `playwright` step action** runs raw Playwright code. It's the import fallback for code that can't be mapped to steps.
+4. **Saving re-serialises YAML in a fixed key order and drops comments.** Saves are refused if the file changed on disk (revision hash) and are written atomically. `updatedBy`/`updatedAt` are stamped.
+5. **Switching tests auto-saves a valid draft** (files are under Git); an invalid draft blocks the switch. **Run also saves first,** so it always runs what is on screen.
+6. **New test ids** are the next free `TC-NNNN`, with file names slugged from the title.
+7. **Protocol 1.2** (additive).
+
+## Done (Phase 3)
+
+- **Recorder:**
+  - Records clicks, double- and right-clicks, typing (coalesced into one fill), selects, checkboxes, radios and special keys.
+  - Records navigation started from the app.
+  - Recorded steps get fallback locators.
+  - Starting a recording opens the preview and adds a starting navigate step to an empty test; if no test is focused, it creates a new one.
+- **Element picker:**
+  - Hover highlight with the best locator, then click for ranked, validated suggestions.
+  - "Pick" on a target, assertion or fallback field, and "Add from page" with quick actions (click, fill, check, assert visible/text/value, hover…).
+- **Visual step editor:**
+  - Add, edit, duplicate, delete, enable/disable and drag-reorder steps.
+  - Action-aware fields, an assertion section, options, and test metadata.
+  - Structured locator editor with a live match count and match boxes in the preview.
+  - Save (⌘S) and Revert, with validation.
+- **Code tab (Monaco):** editable YAML that stays in sync with the form, plus a read-only generated Playwright view.
+- **Export and import:**
+  - Export `.spec.ts` for the focused test or the selection.
+  - Import a `.spec.ts` into new test files (tagged `imported`), with warnings in the log.
+  - New tests can be created from the tree.
+- **Tests:**
+  - Sidecar: 41 tests, including the picker on real pages, recording and replaying a login in a fresh session, and the import round trip.
+  - Codegen: 23 tests, including running the exported demo project under real Playwright Test.
+  - Rust: 28 tests.
+  - UI: 28 tests.
+
+## Verified manually (Phase 3)
+
+- In the app: the tree's new New/Import/Export buttons and the enabled Record button.
+- The editor with title, id, path, Save/Revert/.spec.ts, steps and the add-step bar.
+- The step form with a structured target.
+- The Code tab with Monaco highlighting YAML in reading order.
+- **Found and fixed during this check:** Monaco worker imports that only resolved in production builds.
+- **Not checked by hand** (I can't click in the app): picking in the preview, recording through the UI, drag-reorder, saving through the UI, and the export/import dialogs. The underlying engine and helpers are covered by end-to-end and unit tests.
 
 ## Decisions made in Phase 2 (reversible, but they shape later phases)
 
@@ -131,6 +177,13 @@ pnpm clippy && pnpm lint && pnpm typecheck
 - **No retention policy for artifacts or run history yet.**
 - **`fps` counts painted frames,** so it reads 0 on a static page.
 
-## Next: Phase 3 (Authoring)
+## Known gaps (Phase 3)
 
-The recorder (actions in the preview become steps), the element picker with ranked locator suggestions and live match counts, the visual step editor (writes YAML back), the Monaco code view, and export to `.spec.ts`.
+- **Native `<select>` popups aren't drawn in the headless screencast.** Selects can be changed with the keyboard, or by setting the step value. A custom overlay picker is a follow-up.
+- **Reusable step groups ("components") aren't built yet.** They'll come with the "run another test" sub-flow action in Phase 5.
+- **The code view is read-only for Playwright.** Editing Playwright code and converting it back works through Import.
+- **The bundle includes the full Monaco** (several MB of workers). It's fine for a desktop app; trimming it is part of Phase 9.
+
+## Next: Phase 4 (Test management and manual testing)
+
+Suites, folders and tags management (drag to reorder, bulk edit, clone, archive), custom fields, the manual execution flow (pass/fail/blocked per step with notes and screenshots), screenshot annotation, and CSV/Excel import/export.

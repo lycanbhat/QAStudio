@@ -3,6 +3,10 @@ import { commands, events, inTauri } from '@/ipc';
 import { useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
 import { refreshRuns, restoreProject } from '@/run/actions';
+import { useEditor } from '@/editor/store';
+import { stopRecording } from '@/editor/actions';
+import { usePicker } from '@/editor/picker';
+import type { Step } from '@qastudio/protocol';
 
 /** Subscribe the store to backend events for the app's lifetime. */
 export function useBackendEvents(): void {
@@ -79,6 +83,19 @@ export function useBackendEvents(): void {
           // Keep the last highlight visible briefly, then clear it.
           window.setTimeout(() => useWorkspace.getState().setHighlight(null), 1500);
         }
+      }),
+      events.recorderStepEvent.listen((e) => {
+        const ed = useEditor.getState();
+        if (!ed.recording) return;
+        ed.applyRecorded(
+          JSON.parse(e.payload.stepJson) as Step,
+          e.payload.replaceCount,
+          useWorkspace.getState().project?.baseUrl,
+        );
+      }),
+      events.previewClosedEvent.listen(() => {
+        usePicker.getState().cancel();
+        if (useEditor.getState().recording) void stopRecording();
       }),
       events.previewClosedEvent.listen((e) =>
         s.patchPreview({

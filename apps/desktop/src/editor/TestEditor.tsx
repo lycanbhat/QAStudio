@@ -1,0 +1,341 @@
+import { useState, type DragEvent } from 'react';
+import {
+  AlertCircle,
+  Copy,
+  Crosshair,
+  FileDown,
+  GripVertical,
+  Plus,
+  RotateCcw,
+  Save,
+  Trash2,
+} from 'lucide-react';
+import type { StepAction, TestCase } from '@qastudio/protocol';
+import { stepLabel } from '@qastudio/codegen';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useWorkspace } from '@/stores/workspace';
+import { cn } from '@/lib/utils';
+import { exportSpec, revertDraft, saveDraft } from './actions';
+import { usePicker } from './picker';
+import { StepForm } from './StepForm';
+import { ACTIONS } from './actionList';
+import { useEditor } from './store';
+
+const list = (s: string) =>
+  s
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+function Meta() {
+  const draft = useEditor((s) => s.draft);
+  const edit = useEditor((s) => s.edit);
+  if (!draft) return null;
+  return (
+    <details className="border-b px-3 py-2 text-xs">
+      <summary className="cursor-pointer text-muted-foreground">
+        Details: priority, tags, requirements, description
+      </summary>
+      <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <label className="block">
+          <span className="mb-0.5 block text-[11px] text-muted-foreground">Priority</span>
+          <select
+            className="h-8 w-full rounded-md border bg-background px-2"
+            value={draft.priority ?? ''}
+            onChange={(e) =>
+              edit((t) => ({
+                ...t,
+                priority: (e.target.value || undefined) as TestCase['priority'],
+              }))
+            }
+          >
+            <option value="">—</option>
+            {['low', 'medium', 'high', 'critical'].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-0.5 block text-[11px] text-muted-foreground">Type</span>
+          <select
+            className="h-8 w-full rounded-md border bg-background px-2"
+            value={draft.type ?? 'automated'}
+            onChange={(e) => edit((t) => ({ ...t, type: e.target.value as TestCase['type'] }))}
+          >
+            {['automated', 'hybrid', 'manual'].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-0.5 block text-[11px] text-muted-foreground">
+            Tags (comma separated)
+          </span>
+          <Input
+            className="h-8"
+            defaultValue={(draft.tags ?? []).join(', ')}
+            onBlur={(e) => edit((t) => ({ ...t, tags: list(e.target.value) }))}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-0.5 block text-[11px] text-muted-foreground">
+            Requirements (comma separated)
+          </span>
+          <Input
+            className="h-8"
+            defaultValue={(draft.requirements ?? []).join(', ')}
+            onBlur={(e) => edit((t) => ({ ...t, requirements: list(e.target.value) }))}
+          />
+        </label>
+        <label className="col-span-full block">
+          <span className="mb-0.5 block text-[11px] text-muted-foreground">Description</span>
+          <textarea
+            className="min-h-12 w-full rounded-md border bg-background p-2"
+            value={draft.description ?? ''}
+            onChange={(e) => edit((t) => ({ ...t, description: e.target.value || undefined }))}
+          />
+        </label>
+        <label className="col-span-full block">
+          <span className="mb-0.5 block text-[11px] text-muted-foreground">Preconditions</span>
+          <Input
+            className="h-8"
+            value={draft.preconditions ?? ''}
+            onChange={(e) => edit((t) => ({ ...t, preconditions: e.target.value || undefined }))}
+          />
+        </label>
+      </div>
+    </details>
+  );
+}
+
+function AddStepBar() {
+  const [action, setAction] = useState<StepAction>('click');
+  const recording = useEditor((s) => s.recording);
+  const previewOpen = useWorkspace((s) => s.project !== null);
+  const insert = () => {
+    const defaults: Partial<Record<StepAction, object>> = {
+      navigate: { value: '/' },
+      assert: { assert: { type: 'visible' } },
+      wait: { value: '500' },
+      press: { value: 'Enter' },
+    };
+    useEditor.getState().insertStep({ action, ...(defaults[action] ?? {}) });
+  };
+  return (
+    <div className="flex items-center gap-1.5 border-t px-3 py-1.5">
+      <select
+        className="h-7 rounded-md border bg-background px-1.5 text-xs"
+        value={action}
+        onChange={(e) => setAction(e.target.value as StepAction)}
+        aria-label="New step action"
+      >
+        {ACTIONS.map((a) => (
+          <option key={a.value} value={a.value}>
+            {a.label}
+          </option>
+        ))}
+      </select>
+      <Button size="xs" variant="secondary" onClick={insert}>
+        <Plus /> Add step
+      </Button>
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={!previewOpen}
+        onClick={() => usePicker.getState().start({ kind: 'add' })}
+        title="Pick an element in the preview and choose what to do with it"
+      >
+        <Crosshair /> Add from page
+      </Button>
+      {recording && (
+        <span className="ml-auto text-xs text-red-600">● Recording: interact with the preview</span>
+      )}
+    </div>
+  );
+}
+
+export function TestEditor() {
+  const draft = useEditor((s) => s.draft);
+  const testId = useEditor((s) => s.testId);
+  const path = useEditor((s) => s.path);
+  const dirty = useEditor((s) => s.dirty);
+  const errors = useEditor((s) => s.errors);
+  const saving = useEditor((s) => s.saving);
+  const selected = useEditor((s) => s.selected);
+  const recordedIds = useEditor((s) => s.recordedIds);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dropAt, setDropAt] = useState<number | null>(null);
+
+  if (!draft || !testId)
+    return (
+      <p className="p-3 text-sm text-muted-foreground">
+        Select a test to edit it, or create one with + in the tree.
+      </p>
+    );
+  const ed = useEditor.getState();
+
+  const onDrop = (e: DragEvent, i: number) => {
+    e.preventDefault();
+    if (dragFrom !== null && dragFrom !== i) ed.moveStep(dragFrom, i);
+    setDragFrom(null);
+    setDropAt(null);
+  };
+
+  return (
+    <div className="flex h-full flex-col" data-testid="test-editor">
+      <div className="flex items-center gap-2 border-b px-3 py-1.5">
+        <Input
+          className="h-8 max-w-md min-w-40 flex-1 font-medium"
+          value={draft.title}
+          onChange={(e) => ed.edit((t) => ({ ...t, title: e.target.value }))}
+          aria-label="Test title"
+        />
+        <Badge variant="outline" className="font-mono text-[10px]">
+          {draft.id}
+        </Badge>
+        <span className="hidden truncate font-mono text-[10px] text-muted-foreground lg:inline">
+          {path}
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          {dirty && (
+            <span className="text-[11px] text-amber-600" title="Unsaved changes">
+              ● unsaved
+            </span>
+          )}
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={!dirty}
+            onClick={() => void revertDraft()}
+            title="Discard changes"
+          >
+            <RotateCcw /> Revert
+          </Button>
+          <Button
+            size="xs"
+            disabled={!dirty || errors.length > 0 || saving}
+            onClick={() => void saveDraft()}
+            title="Save (⌘/Ctrl+S)"
+          >
+            <Save /> {saving ? 'Saving…' : 'Save'}
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() =>
+              void exportSpec([testId], draft.title.replace(/[^\w-]+/g, '-').toLowerCase())
+            }
+            title="Export as Playwright .spec.ts"
+          >
+            <FileDown /> .spec.ts
+          </Button>
+        </div>
+      </div>
+      {errors.length > 0 && (
+        <div className="flex items-start gap-2 border-b bg-red-500/5 px-3 py-1.5 text-xs text-red-700 dark:text-red-300">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+          <span>{errors.slice(0, 3).join(' · ')}</span>
+        </div>
+      )}
+      <Meta />
+      <ol className="min-h-0 flex-1 overflow-auto px-2 py-1" aria-label="Steps">
+        {draft.steps.length === 0 && (
+          <li className="p-3 text-sm text-muted-foreground">
+            No steps yet. Press Record and use the page, or add steps below.
+          </li>
+        )}
+        {draft.steps.map((s, i) => (
+          <li
+            key={`${s.id}-${i}`}
+            ref={selected === i ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDropAt(i);
+            }}
+            onDrop={(e) => onDrop(e, i)}
+            className={cn(dropAt === i && dragFrom !== null && 'border-t-2 border-sky-500')}
+          >
+            <div
+              className={cn(
+                'group flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent/60',
+                selected === i && 'bg-accent',
+                recordedIds.includes(s.id) && 'border-l-2 border-red-500',
+              )}
+              onClick={() => ed.select(selected === i ? null : i)}
+              data-testid={`edit-step-${i}`}
+            >
+              <span
+                draggable
+                onDragStart={() => setDragFrom(i)}
+                onDragEnd={() => {
+                  setDragFrom(null);
+                  setDropAt(null);
+                }}
+                className="cursor-grab text-muted-foreground opacity-40 group-hover:opacity-100"
+                aria-label="Drag to reorder"
+              >
+                <GripVertical className="size-3.5" />
+              </span>
+              <span className="w-5 text-right font-mono text-[10px] text-muted-foreground">
+                {i + 1}
+              </span>
+              <span className="w-20 shrink-0 truncate font-mono text-[11px] text-muted-foreground">
+                {s.action}
+              </span>
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate',
+                  s.enabled === false && 'text-muted-foreground line-through',
+                )}
+              >
+                {stepLabel(s)}
+              </span>
+              <label
+                className="flex items-center gap-1 text-[10px] text-muted-foreground"
+                onClick={(e) => e.stopPropagation()}
+                title="Enabled"
+              >
+                <input
+                  type="checkbox"
+                  checked={s.enabled !== false}
+                  onChange={(e) =>
+                    ed.updateStep(i, (x) => ({
+                      ...x,
+                      enabled: e.target.checked ? undefined : false,
+                    }))
+                  }
+                />
+              </label>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="opacity-0 group-hover:opacity-100"
+                aria-label="Duplicate step"
+                onClick={(e) => (e.stopPropagation(), ed.duplicateStep(i))}
+              >
+                <Copy />
+              </Button>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="opacity-0 group-hover:opacity-100"
+                aria-label="Delete step"
+                onClick={(e) => (e.stopPropagation(), ed.removeStep(i))}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+            {selected === i && (
+              <div className="py-1.5 pl-8">
+                <StepForm index={i} step={s} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <AddStepBar />
+    </div>
+  );
+}

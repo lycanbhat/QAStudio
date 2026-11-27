@@ -14,6 +14,8 @@ import { commands, errorMessage, type PreviewBrowser } from '@/ipc';
 import { VIEWPORT_PRESETS, useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
 import { startRun, stopRun } from '@/run/actions';
+import { useEditor } from '@/editor/store';
+import { startRecording, stopRecording } from '@/editor/actions';
 import { cn } from '@/lib/utils';
 
 function Hint({ label, children }: { label: string; children: ReactNode }) {
@@ -100,7 +102,8 @@ export function TopBar() {
   const engineReady = useApp(
     (s) => s.sidecar?.state === 'ready' || s.sidecar?.state === 'degraded',
   );
-  const canRun = hasProject && selected > 0 && engineReady && !runActive;
+  const recording = useEditor((s) => s.recording);
+  const canRun = hasProject && selected > 0 && engineReady && !runActive && !recording;
   const runHint = !hasProject
     ? 'Open a project first'
     : selected === 0
@@ -207,9 +210,28 @@ export function TopBar() {
           </Button>
         </Hint>
         <Separator orientation="vertical" className="mx-1 h-5" />
-        <Hint label="Record (Phase 3)">
-          <Button size="sm" variant="outline" disabled>
-            <Circle className="fill-red-500 text-red-500" /> Record
+        <Hint
+          label={
+            recording
+              ? 'Stop recording'
+              : !hasProject
+                ? 'Open a project first'
+                : 'Record your actions in the preview as steps of the selected test (a new test if none)'
+          }
+        >
+          <Button
+            size="sm"
+            variant={recording ? 'destructive' : 'outline'}
+            disabled={!hasProject || !engineReady || runActive}
+            onClick={() => void (recording ? stopRecording() : startRecording())}
+            data-testid="record-button"
+          >
+            <Circle
+              className={
+                recording ? 'animate-pulse fill-white text-white' : 'fill-red-500 text-red-500'
+              }
+            />{' '}
+            {recording ? 'Stop recording' : 'Record'}
           </Button>
         </Hint>
       </div>

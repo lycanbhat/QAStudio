@@ -3,6 +3,7 @@ import { useWorkspace, type BottomTab } from '@/stores/workspace';
 import { LogView } from './LogView';
 import { RunsView } from './RunsView';
 import { StepsView } from './StepsView';
+import { CodeView } from '@/editor/CodeView';
 
 const PLACEHOLDERS: { value: BottomTab; label: string; text: string }[] = [
   { value: 'console', label: 'Console', text: 'Browser console output (Phase 6).' },
@@ -24,6 +25,9 @@ export function BottomPanel() {
         <TabsTrigger value="steps" className="flex-none text-xs">
           Steps
         </TabsTrigger>
+        <TabsTrigger value="code" className="flex-none text-xs">
+          Code
+        </TabsTrigger>
         <TabsTrigger value="runs" className="flex-none text-xs">
           Runs
         </TabsTrigger>
@@ -38,6 +42,9 @@ export function BottomPanel() {
       </TabsList>
       <TabsContent value="steps" className="min-h-0 flex-1">
         <StepsView />
+      </TabsContent>
+      <TabsContent value="code" className="min-h-0 flex-1">
+        <CodeView />
       </TabsContent>
       <TabsContent value="runs" className="min-h-0 flex-1">
         <RunsView />

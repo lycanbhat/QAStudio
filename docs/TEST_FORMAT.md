@@ -124,6 +124,12 @@ Screenshots are written to `.qastudio/artifacts/<run-id>/<NN>-<test-id>/<NNN>-<s
 - **Tests:** add `error` (the browser or engine failed, not the test).
 - **Steps:** `passed`, `failed`, `skipped` (disabled, manual, or after an earlier failure), `stopped`.
 
+## Editing in the app
+
+- **Saving:** the visual editor and the YAML code view both save through the Rust core. It validates the test, refuses the save if the file changed on disk since it was opened, writes atomically, and sets `updatedBy`/`updatedAt`.
+- **Key order:** saved files use a fixed key order (`id` and `title` first, `steps` last; within a step: `id`, `action`, `description`, `target`, …).
+- **Comments** in a YAML file are not preserved when the app saves it.
+
 ## Versioning
 
 `schemaVersion` is checked on load; files newer than the app supports are rejected with a clear error. A breaking change bumps the version and adds a migration in `crates/qa-core/src/project.rs`.

@@ -268,7 +268,15 @@ describe('spec import', () => {
   }
   const strip = (s: Step): Partial<Step> => {
     // Fields that are not expressed in generated code.
-    const { id: _id, description: _d, expected: _e, fallbacks: _f, screenshot: _s, enabled: _en, ...rest } = s;
+    const {
+      id: _id,
+      description: _d,
+      expected: _e,
+      fallbacks: _f,
+      screenshot: _s,
+      enabled: _en,
+      ...rest
+    } = s;
     return rest;
   };
 

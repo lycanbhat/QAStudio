@@ -109,6 +109,31 @@ Chrome ──CDP screencastFrame──► sidecar ──WS binary──► qa-co
 - **Pacing:** UI runs pause 250 ms after highlighting each target so people can follow along. Headless runs use 0.
 - **Input:** user input to the preview is paused while a run is active.
 
+## Authoring (Phase 3)
+
+- **Page script** (`sidecar/src/injected/pageScript.ts`):
+  - Installed with `addInitScript` on every session before the first page exists. It's a single self-contained function, serialised with `toString()`.
+  - Provides `window.__qas`: the element under a point, element info, and **locator candidates** ranked testId > role+name > label > placeholder > alt > text > title > css (id, attributes, classes, path) > xpath.
+  - Ambiguous candidates get an `nth`. Exact variants are added only when the loose one is ambiguous.
+- **Picker validation:** `locator.suggest` marks the element, then re-checks every candidate with real Playwright locators (the same engine that runs tests). Candidates the in-page approximation got wrong are dropped.
+- **Recorder:** capture-phase listeners in the page report _trusted_ user events to an exposed binding:
+  - Clicks with `detail === 0` are ignored. These come from implicit form submission and keyboard activation; the key press is recorded instead.
+  - Typing becomes a single `fill`, kept up to date via `replaceCount`.
+  - A double-click replaces its two clicks.
+  - Checkboxes, radios and selects are recorded from `change` events.
+  - Navigation the user starts from the app (URL bar, back/forward/reload) is recorded by the sidecar.
+  - Recorded steps get a primary locator plus up to two fallbacks of other kinds.
+- **Code:** `@qastudio/codegen` turns the model into Playwright Test code. It's used by the UI (live code view) and by the sidecar (`spec.export`).
+  - **Tests:** a test runs the exported demo project with real Playwright Test and expects the same outcome as QA Studio.
+  - **Labels:** Rust and TypeScript step labels share a fixture so they can't drift.
+- **Import:** `spec.import` parses with the TypeScript compiler API and maps recognised calls (locators, actions, web-first assertions) to steps. Anything else becomes a raw `playwright` step plus a warning. Exporting and then importing the demo project reproduces it exactly.
+- **UI** (`apps/desktop/src/editor/`):
+  - A zustand draft store holds the working copy; `draftModel.ts` has the pure, tested helpers.
+  - Form editor with drag-to-reorder.
+  - Structured locator field with a live match count and "show matches" boxes.
+  - Picker layer over the preview: hover box, ranked suggestions, quick actions.
+  - Monaco code view: editable YAML or read-only Playwright. Monaco and its workers are bundled locally because the CSP blocks CDNs.
+
 ## Engineering conventions
 
 - **Rust:** `clippy -D warnings`. `unwrap`, `expect` and `panic` are denied outside tests. Errors use `thiserror`.

@@ -31,6 +31,18 @@ export const commands = {
 	runStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("run_stop", undefined, options),
 	runsList: (limit: number, options?: InvokeOptions) => __TAURI_INVOKE<RunSummary_Serialize[]>("runs_list", { limit }, options),
 	runDetail: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<RunDetail_Serialize>("run_detail", { runId }, options),
+	testSave: (id: string, documentJson: string, revision: string | null, options?: InvokeOptions) => __TAURI_INVOKE<TestDetail_Serialize>("test_save", { id, documentJson, revision }, options),
+	testCreate: (folders: string[], title: string, options?: InvokeOptions) => __TAURI_INVOKE<TestEntry_Serialize>("test_create", { folders, title }, options),
+	specExport: (testIds: string[], path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("spec_export", { testIds, path }, options),
+	specImport: (path: string, folders: string[], options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary_Serialize>("spec_import", { path, folders }, options),
+	/**  Ranked locator suggestions for the element at a page point (JSON: `{ element?, suggestions }`). */
+	locatorSuggest: (x: number | null, y: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("locator_suggest", { x, y }, options),
+	/**  Hover probe for the picker (JSON: `{ element?, best? }`). */
+	locatorInspect: (x: number | null, y: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("locator_inspect", { x, y }, options),
+	/**  Live count + boxes for a locator given as JSON (returns `{ count, boxes }` as JSON). */
+	locatorCount: (locatorJson: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("locator_count", { locatorJson }, options),
+	recorderStart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("recorder_start", undefined, options),
+	recorderStop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("recorder_stop", undefined, options),
 };
 
 /** Events */
@@ -39,6 +51,7 @@ export const events = {
 	previewLoadEvent: makeEvent<PreviewLoadEvent, PreviewLoadEvent>("preview-load-event"),
 	previewNavigatedEvent: makeEvent<PreviewNavigatedEvent, PreviewNavigatedEvent>("preview-navigated-event"),
 	previewOpenedEvent: makeEvent<PreviewOpenedEvent, PreviewOpenedEvent>("preview-opened-event"),
+	recorderStepEvent: makeEvent<RecorderStepEvent, RecorderStepEvent>("recorder-step-event"),
 	runProgressEvent: makeEvent<RunProgressEvent_Serialize, RunProgressEvent_Deserialize>("run-progress-event"),
 	sidecarLogEvent: makeEvent<SidecarLogEvent_Serialize, SidecarLogEvent_Deserialize>("sidecar-log-event"),
 	sidecarStatusEvent: makeEvent<SidecarStatusEvent_Serialize, SidecarStatusEvent_Deserialize>("sidecar-status-event"),
@@ -71,6 +84,18 @@ export type CommandError_Serialize = {
 };
 
 export type HistoryAction = "back" | "forward" | "reload";
+
+export type ImportSummary = ImportSummary_Serialize | ImportSummary_Deserialize;
+
+export type ImportSummary_Deserialize = {
+	created: TestEntry_Deserialize[],
+	warnings: string[],
+};
+
+export type ImportSummary_Serialize = {
+	created: TestEntry_Serialize[],
+	warnings: string[],
+};
 
 export type KeyInput = {
 	down: boolean,
@@ -154,6 +179,14 @@ export type ProjectInfo_Serialize = {
 	name: string,
 	baseUrl: string | null,
 	tests: TestEntry_Serialize[],
+};
+
+/**  The recorder captured an action in the previewed page. */
+export type RecorderStepEvent = {
+	sessionId: string,
+	/**  A `Step` (from @qastudio/protocol) as JSON. */
+	stepJson: string,
+	replaceCount: number,
 };
 
 export type RunDetail = RunDetail_Serialize | RunDetail_Deserialize;
@@ -358,6 +391,8 @@ export type TestDetail_Deserialize = {
 	steps: RunStepInfo[],
 	/**  The full test case as JSON (parse into `TestCase` from @qastudio/protocol). */
 	documentJson: string,
+	/**  Revision of the file this was read from; pass it back when saving. */
+	revision: string,
 };
 
 export type TestDetail_Serialize = {
@@ -366,6 +401,8 @@ export type TestDetail_Serialize = {
 	steps: RunStepInfo[],
 	/**  The full test case as JSON (parse into `TestCase` from @qastudio/protocol). */
 	documentJson: string,
+	/**  Revision of the file this was read from; pass it back when saving. */
+	revision: string,
 };
 
 /**  A test as listed in the project tree (cheap to send to the UI). */

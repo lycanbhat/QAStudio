@@ -12,7 +12,7 @@ use std::sync::Arc;
 use qa_core::{CoreEvent, Sidecar, SidecarConfig, SidecarStatus};
 use qa_protocol::{
     BrowserDisconnectedParams, LoadState, LogLevel, LogParams, PageClosedParams, PageCrashedParams,
-    PageLoadStateParams, PageNavigatedParams, StepHighlightParams,
+    PageLoadStateParams, PageNavigatedParams, RecorderStepParams, StepHighlightParams,
 };
 use tauri::{AppHandle, Manager, RunEvent};
 use tauri_specta::{Event, collect_commands, collect_events};
@@ -20,7 +20,8 @@ use tokio::sync::mpsc;
 
 use crate::dto::{
     BoxRect, LoadPhase, LogLevelKind, PreviewClosedEvent, PreviewLoadEvent, PreviewNavigatedEvent,
-    PreviewOpenedEvent, RunProgressEvent, SidecarLogEvent, SidecarStatusEvent, StepHighlightEvent,
+    PreviewOpenedEvent, RecorderStepEvent, RunProgressEvent, SidecarLogEvent, SidecarStatusEvent,
+    StepHighlightEvent,
 };
 use crate::preview::Preview;
 
@@ -73,6 +74,15 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::run_stop,
             commands::runs_list,
             commands::run_detail,
+            commands::test_save,
+            commands::test_create,
+            commands::spec_export,
+            commands::spec_import,
+            commands::locator_suggest,
+            commands::locator_inspect,
+            commands::locator_count,
+            commands::recorder_start,
+            commands::recorder_stop,
         ])
         .events(collect_events![
             SidecarStatusEvent,
@@ -82,7 +92,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PreviewClosedEvent,
             PreviewOpenedEvent,
             StepHighlightEvent,
-            RunProgressEvent
+            RunProgressEvent,
+            RecorderStepEvent
         ])
 }
 
@@ -180,6 +191,19 @@ async fn forward_events(app: AppHandle, mut rx: mpsc::UnboundedReceiver<CoreEven
                                 width: p.box_.width,
                                 height: p.box_.height,
                             },
+                        }
+                        .emit(&app);
+                    }
+                }
+                "recorder.step" => {
+                    if let Some(p) = parse::<RecorderStepParams>(&n.method, n.params)
+                        && preview.is_session(&p.session_id)
+                        && let Ok(step_json) = serde_json::to_string(&p.step)
+                    {
+                        let _ = RecorderStepEvent {
+                            session_id: p.session_id,
+                            step_json,
+                            replace_count: u32::try_from(p.replace_count).unwrap_or(0),
                         }
                         .emit(&app);
                     }

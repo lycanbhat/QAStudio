@@ -241,6 +241,25 @@ pub struct TestDetail {
     pub steps: Vec<qa_core::runner::RunStepInfo>,
     /// The full test case as JSON (parse into `TestCase` from @qastudio/protocol).
     pub document_json: String,
+    /// Revision of the file this was read from; pass it back when saving.
+    pub revision: String,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSummary {
+    pub created: Vec<qa_core::project::TestEntry>,
+    pub warnings: Vec<String>,
+}
+
+/// The recorder captured an action in the previewed page.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct RecorderStepEvent {
+    pub session_id: String,
+    /// A `Step` (from @qastudio/protocol) as JSON.
+    pub step_json: String,
+    pub replace_count: u32,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]

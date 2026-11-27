@@ -149,3 +149,89 @@ pub async fn run_detail(state: State<'_, AppState>, run_id: String) -> CmdResult
     let store = state.workspace.store().await?;
     store.run_detail(&run_id).await.map_err(|e| CommandError::msg(e.to_string()))
 }
+
+// ---------------------------------------------------------------- authoring
+
+#[tauri::command]
+#[specta::specta]
+pub async fn test_save(
+    state: State<'_, AppState>,
+    id: String,
+    document_json: String,
+    revision: Option<String>,
+) -> CmdResult<TestDetail> {
+    state.workspace.save_test(&id, &document_json, revision.as_deref()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn test_create(
+    state: State<'_, AppState>,
+    folders: Vec<String>,
+    title: String,
+) -> CmdResult<qa_core::project::TestEntry> {
+    state.workspace.create_test(folders, &title).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn spec_export(state: State<'_, AppState>, test_ids: Vec<String>, path: String) -> CmdResult<()> {
+    state.workspace.export_spec(&test_ids, std::path::Path::new(&path)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn spec_import(
+    state: State<'_, AppState>,
+    path: String,
+    folders: Vec<String>,
+) -> CmdResult<crate::dto::ImportSummary> {
+    state.workspace.import_spec(std::path::Path::new(&path), folders).await
+}
+
+fn json<T: serde::Serialize>(v: &T) -> CmdResult<String> {
+    serde_json::to_string(v).map_err(|e| CommandError::msg(e.to_string()))
+}
+
+/// Ranked locator suggestions for the element at a page point (JSON: `{ element?, suggestions }`).
+#[tauri::command]
+#[specta::specta]
+pub async fn locator_suggest(state: State<'_, AppState>, x: f64, y: f64) -> CmdResult<String> {
+    let session_id = state.workspace.preview_session()?;
+    json(&state.workspace.sidecar().call(&qa_protocol::LocatorSuggestParams { session_id, x, y }).await?)
+}
+
+/// Hover probe for the picker (JSON: `{ element?, best? }`).
+#[tauri::command]
+#[specta::specta]
+pub async fn locator_inspect(state: State<'_, AppState>, x: f64, y: f64) -> CmdResult<String> {
+    let session_id = state.workspace.preview_session()?;
+    json(&state.workspace.sidecar().call(&qa_protocol::LocatorInspectParams { session_id, x, y }).await?)
+}
+
+/// Live count + boxes for a locator given as JSON (returns `{ count, boxes }` as JSON).
+#[tauri::command]
+#[specta::specta]
+pub async fn locator_count(state: State<'_, AppState>, locator_json: String) -> CmdResult<String> {
+    let session_id = state.workspace.preview_session()?;
+    let locator: qa_protocol::Locator = serde_json::from_str(&locator_json)
+        .map_err(|e| CommandError::msg(format!("Invalid locator: {e}")))?;
+    json(&state.workspace.sidecar().call(&qa_protocol::LocatorCountParams { session_id, locator }).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn recorder_start(state: State<'_, AppState>) -> CmdResult<()> {
+    let session_id = state.workspace.preview_session()?;
+    state.workspace.sidecar().call(&qa_protocol::RecorderStartParams { session_id }).await?;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn recorder_stop(state: State<'_, AppState>) -> CmdResult<()> {
+    if let Ok(session_id) = state.workspace.preview_session() {
+        let _ = state.workspace.sidecar().call(&qa_protocol::RecorderStopParams { session_id }).await;
+    }
+    Ok(())
+}

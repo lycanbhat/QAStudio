@@ -1,9 +1,10 @@
 /** UI-side workspace actions: call the backend and update the stores. */
 import { commands, errorMessage } from '@/ipc';
-import type { TestCase } from '@qastudio/protocol';
 import { useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
 import { fromDetail } from './runModel';
+import { useEditor } from '@/editor/store';
+import { loadTest, saveDraft, stopRecording } from '@/editor/actions';
 
 const log = (level: 'info' | 'warn' | 'error', message: string) =>
   useApp.getState().addLog({ level, message, timestamp: Date.now(), source: 'app' });
@@ -42,19 +43,27 @@ export async function reloadProject(): Promise<void> {
   }
 }
 
-export async function focusTest(id: string): Promise<void> {
-  try {
-    const d = await commands.testGet(id);
-    useWorkspace
-      .getState()
-      .setTestDetail({ ...d, document: JSON.parse(d.documentJson) as TestCase });
-  } catch (e) {
-    useWorkspace.getState().setTestDetail(null);
-    log('warn', errorMessage(e));
+/**
+ * Show a test in the editor. A valid unsaved draft is saved first (tests are
+ * plain files under version control); an invalid one keeps the editor where it is.
+ */
+export async function focusTest(id: string): Promise<boolean> {
+  const ed = useEditor.getState();
+  if (ed.testId && ed.testId !== id && ed.dirty) {
+    if (ed.recording) await stopRecording();
+    if (!(await saveDraft())) {
+      log('warn', 'Fix the current test before switching (or Revert it)');
+      return false;
+    }
   }
+  await loadTest(id);
+  return true;
 }
 
 export async function startRun(): Promise<void> {
+  if (useEditor.getState().recording) return;
+  // Run what is on screen: save a valid draft first.
+  if (useEditor.getState().dirty && !(await saveDraft())) return;
   const { selected } = useWorkspace.getState();
   const { browser, viewport, patchPreview } = useApp.getState();
   try {

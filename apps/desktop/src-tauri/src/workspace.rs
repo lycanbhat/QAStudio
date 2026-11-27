@@ -123,7 +123,7 @@ impl Workspace {
     pub async fn test_detail(&self, id: &str) -> CmdResult<TestDetail> {
         let guard = self.open.lock().await;
         let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
-        let (entry, case) = open.project.load_test(id).map_err(err)?;
+        let (entry, case, revision) = open.project.load_test_with_revision(id).map_err(err)?;
         let steps = case
             .steps
             .iter()
@@ -136,7 +136,84 @@ impl Workspace {
                 enabled: s.enabled != Some(false),
             })
             .collect();
-        Ok(TestDetail { entry, steps, document_json: serde_json::to_string(&case).map_err(err)? })
+        Ok(TestDetail { entry, steps, document_json: serde_json::to_string(&case).map_err(err)?, revision })
+    }
+
+    /// Save an edited test. `revision` guards against overwriting edits made on disk.
+    pub async fn save_test(
+        &self,
+        id: &str,
+        document_json: &str,
+        revision: Option<&str>,
+    ) -> CmdResult<TestDetail> {
+        let case: qa_protocol::TestCase = serde_json::from_str(document_json)
+            .map_err(|e| CommandError::msg(format!("Invalid test: {e}")))?;
+        let new_id = case.id.clone();
+        {
+            let mut guard = self.open.lock().await;
+            let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+            open.project.save_test(id, case, revision, &qa_core::runner::current_user()).map_err(err)?;
+        }
+        self.test_detail(&new_id).await
+    }
+
+    pub async fn create_test(
+        &self,
+        folders: Vec<String>,
+        title: &str,
+    ) -> CmdResult<qa_core::project::TestEntry> {
+        let mut guard = self.open.lock().await;
+        let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+        open.project
+            .create_test(&folders, title, Vec::new(), Vec::new(), &qa_core::runner::current_user())
+            .map_err(err)
+    }
+
+    /// Write a Playwright `.spec.ts` for the given tests.
+    pub async fn export_spec(&self, test_ids: &[String], path: &Path) -> CmdResult<()> {
+        let (tests, base_url) = {
+            let guard = self.open.lock().await;
+            let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let mut tests = Vec::new();
+            for id in test_ids {
+                tests.push(open.project.load_test(id).map_err(err)?.1);
+            }
+            (tests, open.project.manifest.base_url.clone())
+        };
+        let r = self.sidecar.call(&qa_protocol::SpecExportParams { tests, base_url }).await.map_err(err)?;
+        std::fs::write(path, r.code).map_err(err)
+    }
+
+    /// Import a `.spec.ts` file: one new test per `test(...)`, under `tests/<folders>/`.
+    pub async fn import_spec(
+        &self,
+        path: &Path,
+        folders: Vec<String>,
+    ) -> CmdResult<crate::dto::ImportSummary> {
+        let source = std::fs::read_to_string(path).map_err(err)?;
+        let file_name = path.file_name().map(|n| n.to_string_lossy().to_string());
+        let r = self.sidecar.call(&qa_protocol::SpecImportParams { source, file_name }).await.map_err(err)?;
+        let mut guard = self.open.lock().await;
+        let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let user = qa_core::runner::current_user();
+        let mut created = Vec::new();
+        for t in r.tests {
+            created.push(
+                open.project
+                    .create_test(&folders, &t.title, t.steps, vec!["imported".into()], &user)
+                    .map_err(err)?,
+            );
+        }
+        Ok(crate::dto::ImportSummary { created, warnings: r.warnings })
+    }
+
+    /// The previewed session, for the picker and the recorder.
+    pub fn preview_session(&self) -> CmdResult<String> {
+        self.preview.current().ok_or_else(|| CommandError::msg("Open a page in the preview first"))
+    }
+
+    pub fn sidecar(&self) -> &Sidecar {
+        &self.sidecar
     }
 
     pub fn run_active(&self) -> bool {

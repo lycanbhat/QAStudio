@@ -12,7 +12,7 @@ publish = false
 qa-protocol = { path = "crates/qa-protocol" }
 qa-core = { path = "crates/qa-core" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "net"] }
 tokio-tungstenite = "0.30"
@@ -22,6 +22,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 rand = "0.9"
 serde_yaml_ng = "0.10"
 walkdir = "2"
+humantime = "2"
 uuid = { version = "1", features = ["v7"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive", "serde_json"] }

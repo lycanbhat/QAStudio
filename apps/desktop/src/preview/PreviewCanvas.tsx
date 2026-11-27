@@ -14,6 +14,8 @@ import {
   wheelPixels,
 } from './input';
 import type { FromWorker, ToWorker } from './frameWorker';
+import { MatchBoxes, PickerLayer } from './PickerLayer';
+import { usePicker } from '@/editor/picker';
 import { cn } from '@/lib/utils';
 
 const IS_MAC = isMacPlatform();
@@ -73,11 +75,14 @@ function HighlightBox({ container, page }: { container: Size; page: Size }) {
 
 export function PreviewCanvas({
   active,
-  interactive = true,
+  interactive: interactiveProp = true,
 }: {
   active: boolean;
   interactive?: boolean;
 }) {
+  // The picker layer takes over pointer input while picking.
+  const picking = usePicker((s) => s.purpose !== null);
+  const interactive = interactiveProp && !picking;
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const keyTrapRef = useRef<HTMLTextAreaElement>(null);
@@ -381,6 +386,8 @@ export function PreviewCanvas({
     >
       <div ref={canvasHostRef} className="absolute inset-0" />
       {active && pageSize && <HighlightBox container={container} page={pageSize} />}
+      {active && pageSize && <MatchBoxes container={container} page={pageSize} />}
+      {active && pageSize && <PickerLayer container={container} page={pageSize} />}
       {/* Overlay layer. Phase 2 draws step highlight boxes here with the same mapping. */}
       {active &&
         pageSize &&

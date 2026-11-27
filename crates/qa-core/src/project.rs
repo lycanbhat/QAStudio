@@ -33,6 +33,10 @@ pub enum ProjectError {
     Invalid { path: PathBuf, message: String },
     #[error("test {0} not found")]
     TestNotFound(String),
+    #[error("{0} changed on disk since it was opened; reload it before saving")]
+    Conflict(PathBuf),
+    #[error("a test with id {0} already exists")]
+    DuplicateId(String),
 }
 
 /// A test as listed in the project tree (cheap to send to the UI).
@@ -104,8 +108,128 @@ pub fn parse_test(path: &Path, text: &str) -> Result<TestCase, ProjectError> {
     Ok(t)
 }
 
+/// Preferred key order per object kind; unknown keys follow alphabetically.
+const TEST_KEYS: &[&str] = &[
+    "schemaVersion",
+    "id",
+    "title",
+    "description",
+    "preconditions",
+    "priority",
+    "type",
+    "tags",
+    "requirements",
+    "owner",
+    "createdBy",
+    "createdAt",
+    "updatedBy",
+    "updatedAt",
+    "steps",
+];
+const STEP_KEYS: &[&str] = &[
+    "id",
+    "action",
+    "description",
+    "target",
+    "fallbacks",
+    "value",
+    "assert",
+    "expected",
+    "options",
+    "timeoutMs",
+    "screenshot",
+    "enabled",
+];
+const LOCATOR_KEYS: &[&str] = &["by", "role", "name", "text", "testId", "selector", "exact", "nth"];
+const ASSERT_KEYS: &[&str] =
+    &["type", "target", "value", "attribute", "count", "not", "ignoreCase", "timeoutMs"];
+
+fn reorder(v: serde_json::Value, order: &[&str]) -> serde_json::Value {
+    let serde_json::Value::Object(map) = v else { return v };
+    let mut entries: Vec<(String, serde_json::Value)> = map.into_iter().collect();
+    let rank = |k: &str| order.iter().position(|o| *o == k).unwrap_or(order.len());
+    entries.sort_by(|(a, _), (b, _)| rank(a).cmp(&rank(b)).then_with(|| a.cmp(b)));
+    serde_json::Value::Object(entries.into_iter().collect())
+}
+
+fn reorder_locator(v: serde_json::Value) -> serde_json::Value {
+    reorder(v, LOCATOR_KEYS)
+}
+
+fn reorder_step(v: serde_json::Value) -> serde_json::Value {
+    let serde_json::Value::Object(mut map) = v else { return v };
+    if let Some(t) = map.remove("target") {
+        map.insert("target".into(), reorder_locator(t));
+    }
+    if let Some(serde_json::Value::Array(fbs)) = map.remove("fallbacks") {
+        map.insert(
+            "fallbacks".into(),
+            serde_json::Value::Array(fbs.into_iter().map(reorder_locator).collect()),
+        );
+    }
+    if let Some(a) = map.remove("assert") {
+        let serde_json::Value::Object(mut am) = a else {
+            return reorder(serde_json::Value::Object(map), STEP_KEYS);
+        };
+        if let Some(t) = am.remove("target") {
+            am.insert("target".into(), reorder_locator(t));
+        }
+        map.insert("assert".into(), reorder(serde_json::Value::Object(am), ASSERT_KEYS));
+    }
+    reorder(serde_json::Value::Object(map), STEP_KEYS)
+}
+
+/// YAML for a test, with keys in reading order (id and title first, steps last).
 pub fn serialize_test(t: &TestCase) -> Result<String, serde_yaml_ng::Error> {
-    serde_yaml_ng::to_string(t)
+    let mut v = serde_json::to_value(t).map_err(<serde_yaml_ng::Error as serde::ser::Error>::custom)?;
+    if let serde_json::Value::Object(map) = &mut v
+        && let Some(serde_json::Value::Array(steps)) = map.remove("steps")
+    {
+        map.insert("steps".into(), serde_json::Value::Array(steps.into_iter().map(reorder_step).collect()));
+    }
+    serde_yaml_ng::to_string(&reorder(v, TEST_KEYS))
+}
+
+/// Stable content hash (FNV-1a 64) used to detect edits made outside the app.
+pub fn revision(text: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+pub fn now_rfc3339() -> String {
+    humantime::format_rfc3339_seconds(std::time::SystemTime::now()).to_string()
+}
+
+/// Write via a temp file + rename so a crash never leaves a half-written test.
+fn write_atomic(path: &Path, text: &str) -> Result<(), ProjectError> {
+    let io = |source| ProjectError::Io { path: path.to_path_buf(), source };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    std::fs::write(&tmp, text).map_err(io)?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        io(e)
+    })
+}
+
+/// File-name friendly slug: "Sign in (valid)" -> "sign-in-valid".
+pub fn slug(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let s = out.trim_end_matches('-').chars().take(60).collect::<String>();
+    if s.is_empty() { "test".into() } else { s }
 }
 
 fn rel_string(root: &Path, p: &Path) -> String {
@@ -232,6 +356,103 @@ impl Project {
         Ok((entry, case))
     }
 
+    /// Load a test with the revision of its file (pass it back to `save_test`).
+    pub fn load_test_with_revision(&self, id: &str) -> Result<(TestEntry, TestCase, String), ProjectError> {
+        let entry = self.entry(id)?.clone();
+        let path = self.root.join(&entry.path);
+        let text = read(&path)?;
+        if let Some(e) = &entry.error {
+            return Err(invalid(&path, e.clone()));
+        }
+        let case = parse_test(&path, &text)?;
+        Ok((entry, case, revision(&text)))
+    }
+
+    /// Save an edited test over its file. Fails with `Conflict` if the file changed
+    /// since `expected_revision` was read. Returns the new revision.
+    pub fn save_test(
+        &mut self,
+        id: &str,
+        mut case: TestCase,
+        expected_revision: Option<&str>,
+        user: &str,
+    ) -> Result<String, ProjectError> {
+        let entry = self.entry(id)?.clone();
+        let path = self.root.join(&entry.path);
+        if let Some(expected) = expected_revision {
+            let current = read(&path)?;
+            if revision(&current) != expected {
+                return Err(ProjectError::Conflict(path));
+            }
+        }
+        if case.id != id && self.tests.iter().any(|t| t.id == case.id) {
+            return Err(ProjectError::DuplicateId(case.id));
+        }
+        case.updated_by = Some(user.to_string());
+        case.updated_at = Some(now_rfc3339());
+        let text = serialize_test(&case).map_err(|e| invalid(&path, e.to_string()))?;
+        // Validate exactly what will be written.
+        parse_test(&path, &text)?;
+        write_atomic(&path, &text)?;
+        self.rescan();
+        Ok(revision(&text))
+    }
+
+    /// Next free `TC-NNNN` id.
+    pub fn next_id(&self) -> String {
+        let max = self
+            .tests
+            .iter()
+            .filter_map(|t| t.id.strip_prefix("TC-").and_then(|n| n.parse::<u32>().ok()))
+            .max()
+            .unwrap_or(0);
+        format!("TC-{:04}", max + 1)
+    }
+
+    /// Create a new test file under `tests/<folders>/`. Returns its entry.
+    pub fn create_test(
+        &mut self,
+        folders: &[String],
+        title: &str,
+        steps: Vec<qa_protocol::Step>,
+        tags: Vec<String>,
+        user: &str,
+    ) -> Result<TestEntry, ProjectError> {
+        let mut dir = self.root.join(TESTS_DIR);
+        for f in folders {
+            let ok = !f.is_empty() && f != "." && f != ".." && !f.contains(['/', '\\']);
+            if !ok {
+                return Err(invalid(&dir, format!("invalid folder name {f:?}")));
+            }
+            dir.push(f);
+        }
+        let base = slug(title);
+        let mut path = dir.join(format!("{base}{TEST_SUFFIX}"));
+        let mut n = 2;
+        while path.exists() {
+            path = dir.join(format!("{base}-{n}{TEST_SUFFIX}"));
+            n += 1;
+        }
+        let id = self.next_id();
+        let now = now_rfc3339();
+        let case: TestCase = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 1,
+            "id": id,
+            "title": title,
+            "type": "automated",
+            "tags": tags,
+            "createdBy": user,
+            "createdAt": now,
+            "steps": steps,
+        }))
+        .map_err(|e| invalid(&path, e.to_string()))?;
+        let text = serialize_test(&case).map_err(|e| invalid(&path, e.to_string()))?;
+        parse_test(&path, &text)?;
+        write_atomic(&path, &text)?;
+        self.rescan();
+        self.entry(&id).cloned()
+    }
+
     /// Whether a test is runnable as automation (manual tests are not).
     pub fn is_manual(case: &TestCase) -> bool {
         matches!(case.type_, Some(TestKind::Manual))
@@ -294,6 +515,64 @@ mod tests {
         let p = Path::new("t.test.yaml");
         assert!(parse_test(p, &OK.replace("schemaVersion: 1", "schemaVersion: 9")).is_err());
         assert!(parse_test(p, &OK.replace("id: s2", "id: s1")).unwrap_err().to_string().contains("step id"));
+    }
+
+    #[test]
+    fn creates_and_saves_tests_with_conflict_detection() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, MANIFEST_FILE, "schemaVersion: 1\nname: Demo\n");
+        write(root, "tests/auth/ok.test.yaml", &OK.replace("TC-1", "TC-0007"));
+        let mut p = Project::open(root).unwrap();
+        assert_eq!(p.next_id(), "TC-0008");
+
+        let e = p
+            .create_test(
+                &["auth".into(), "new".into()],
+                "Sign in (valid)!",
+                vec![],
+                vec!["wip".into()],
+                "ada",
+            )
+            .unwrap();
+        assert_eq!((e.id.as_str(), e.path.as_str()), ("TC-0008", "tests/auth/new/sign-in-valid.test.yaml"));
+        let again =
+            p.create_test(&["auth".into(), "new".into()], "Sign in (valid)!", vec![], vec![], "ada").unwrap();
+        assert_eq!(again.path, "tests/auth/new/sign-in-valid-2.test.yaml");
+        assert!(p.create_test(&["..".into()], "x", vec![], vec![], "a").is_err());
+
+        let (_, mut case, rev) = p.load_test_with_revision("TC-0008").unwrap();
+        assert_eq!(case.created_by.as_deref(), Some("ada"));
+        case.steps.push(
+            serde_json::from_value(serde_json::json!({"id": "s1", "action": "navigate", "value": "/"}))
+                .unwrap(),
+        );
+        let rev2 = p.save_test("TC-0008", case.clone(), Some(&rev), "grace").unwrap();
+        assert_ne!(rev, rev2);
+        let (entry, saved, rev3) = p.load_test_with_revision("TC-0008").unwrap();
+        assert_eq!(
+            (entry.step_count, saved.updated_by.as_deref(), rev3.as_str()),
+            (1, Some("grace"), rev2.as_str())
+        );
+
+        // Stale revision: someone edited the file meanwhile.
+        assert!(matches!(
+            p.save_test("TC-0008", case.clone(), Some(&rev), "x"),
+            Err(ProjectError::Conflict(_))
+        ));
+        // Taking another test's id is refused.
+        let mut dup = case;
+        dup.id = "TC-0007".into();
+        assert!(matches!(p.save_test("TC-0008", dup, None, "x"), Err(ProjectError::DuplicateId(_))));
+        assert_eq!(slug("  "), "test");
+    }
+
+    #[test]
+    fn serializes_keys_in_reading_order() {
+        let t = parse_test(Path::new("x"), OK).unwrap();
+        let yaml = serialize_test(&t).unwrap();
+        assert!(yaml.starts_with("schemaVersion: 1\nid: TC-1\ntitle: Login works\npriority: high\ntags:\n- smoke\nsteps:\n- id: s1\n  action: navigate\n"), "{yaml}");
+        assert!(yaml.contains("  target:\n    by: role\n    role: button\n    name: Sign in\n"), "{yaml}");
     }
 
     #[test]

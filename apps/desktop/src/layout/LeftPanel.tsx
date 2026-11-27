@@ -3,6 +3,9 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   AlertTriangle,
   ChevronRight,
+  FileDown,
+  FilePlus,
+  FileUp,
   FileText,
   Folder,
   FolderOpen,
@@ -21,6 +24,7 @@ import { StatusIcon } from '@/run/StatusIcon';
 import { useWorkspace } from '@/stores/workspace';
 import { cn } from '@/lib/utils';
 import { buildTree, type FolderNode, type TestNode, type TreeNode } from './tree';
+import { createTest, exportSpec, importSpec } from '@/editor/actions';
 
 async function pickProject() {
   const dir = await openDialog({ directory: true, title: 'Open QA Studio project' });
@@ -140,6 +144,8 @@ export function LeftPanel() {
   const setQuery = useWorkspace((s) => s.setQuery);
   const selectedCount = useWorkspace((s) => s.selected.length);
   const tree = useMemo(() => (project ? buildTree(project.tests, query) : null), [project, query]);
+  const [naming, setNaming] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
 
   return (
     <aside className="flex h-full flex-col">
@@ -147,6 +153,55 @@ export function LeftPanel() {
         <h2 className="min-w-0 flex-1 truncate text-xs font-semibold tracking-wide text-muted-foreground uppercase">
           {project ? project.name : 'Tests'}
         </h2>
+        {project && (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="New test"
+                  onClick={() => setNaming(true)}
+                >
+                  <FilePlus />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>New test (in the selected test&apos;s folder)</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Import Playwright test"
+                  onClick={() => void importSpec()}
+                >
+                  <FileUp />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Import a Playwright .spec.ts</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Export selected tests"
+                  disabled={selectedCount === 0}
+                  onClick={() =>
+                    void exportSpec(
+                      useWorkspace.getState().selected,
+                      project.name.replace(/[^\w-]+/g, '-').toLowerCase(),
+                    )
+                  }
+                >
+                  <FileDown />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Export selected tests as a Playwright .spec.ts</TooltipContent>
+            </Tooltip>
+          </>
+        )}
         {project && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -180,6 +235,31 @@ export function LeftPanel() {
 
       {project ? (
         <>
+          {naming && (
+            <form
+              className="flex gap-1 px-3 pb-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const title = newTitle.trim();
+                if (title) void createTest(title);
+                setNaming(false);
+                setNewTitle('');
+              }}
+            >
+              <Input
+                autoFocus
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setNaming(false)}
+                placeholder="New test title"
+                className="h-8 text-xs"
+                aria-label="New test title"
+              />
+              <Button type="submit" size="sm" disabled={!newTitle.trim()}>
+                Create
+              </Button>
+            </form>
+          )}
           <div className="relative px-3 pb-2">
             <Search className="pointer-events-none absolute top-1/2 left-5.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input

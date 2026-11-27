@@ -9,6 +9,8 @@ import { formatDuration, type StepView, type TestView } from '@/run/runModel';
 import { StatusIcon } from '@/run/StatusIcon';
 import { STATUS_TEXT } from '@/run/statusStyle';
 import { useWorkspace } from '@/stores/workspace';
+import { useEditor } from '@/editor/store';
+import { TestEditor } from '@/editor/TestEditor';
 import { cn } from '@/lib/utils';
 
 function Screenshot({ path, label }: { path: string; label: string }) {
@@ -185,66 +187,6 @@ function RunSteps() {
   );
 }
 
-function TestSteps() {
-  const d = useWorkspace((s) => s.testDetail);
-  if (!d) return <Empty text="Select a test to see its steps." />;
-  const doc = d.document;
-  return (
-    <div className="h-full overflow-auto">
-      <div className="border-b px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{doc.title}</span>
-          <span className="font-mono text-[10px] text-muted-foreground">{doc.id}</span>
-          {doc.priority && (
-            <Badge variant="secondary" className="h-5 text-[10px]">
-              {doc.priority}
-            </Badge>
-          )}
-          {(doc.tags ?? []).map((t) => (
-            <Badge key={t} variant="outline" className="h-5 text-[10px]">
-              {t}
-            </Badge>
-          ))}
-          <span className="ml-auto truncate font-mono text-[10px] text-muted-foreground">
-            {d.entry.path}
-          </span>
-        </div>
-        {doc.description && <p className="mt-1 text-xs text-muted-foreground">{doc.description}</p>}
-        {(doc.requirements ?? []).length > 0 && (
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Requirements: {(doc.requirements ?? []).join(', ')}
-          </p>
-        )}
-      </div>
-      <ol className="px-2 py-1">
-        {d.steps.map((s) => {
-          const step = doc.steps[s.index];
-          return (
-            <li key={s.index} className="flex items-start gap-2 rounded-md px-2 py-1 text-sm">
-              <span className="w-5 shrink-0 pt-0.5 text-right font-mono text-[10px] text-muted-foreground">
-                {s.index + 1}
-              </span>
-              <span className="w-24 shrink-0 font-mono text-[11px] text-muted-foreground">
-                {s.action}
-              </span>
-              <span
-                className={cn('min-w-0 flex-1', !s.enabled && 'text-muted-foreground line-through')}
-              >
-                {s.label}
-                {step?.expected && (
-                  <span className="block text-xs text-muted-foreground">
-                    Expected: {step.expected}
-                  </span>
-                )}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
 function Empty({ text }: { text: string }) {
   return <p className="p-3 text-sm text-muted-foreground">{text}</p>;
 }
@@ -252,12 +194,12 @@ function Empty({ text }: { text: string }) {
 export function StepsView() {
   const mode = useWorkspace((s) => s.stepsMode);
   const hasRun = useWorkspace((s) => s.run !== null);
-  const hasTest = useWorkspace((s) => s.testDetail !== null);
+  const hasTest = useEditor((s) => s.draft !== null);
   const setMode = useWorkspace((s) => s.setStepsMode);
   return (
     <div className="relative h-full">
       {hasRun && hasTest && (
-        <div className="absolute top-1 right-2 z-10 flex gap-1">
+        <div className="absolute right-2 bottom-1.5 z-10 flex gap-1 rounded-md border bg-background p-0.5 shadow-sm">
           <Button
             size="xs"
             variant={mode === 'run' ? 'secondary' : 'ghost'}
@@ -274,7 +216,7 @@ export function StepsView() {
           </Button>
         </div>
       )}
-      {mode === 'run' ? <RunSteps /> : <TestSteps />}
+      {mode === 'run' ? <RunSteps /> : <TestEditor />}
     </div>
   );
 }

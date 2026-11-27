@@ -74,7 +74,7 @@ impl Preview {
         *self.current.write().unwrap_or_else(PoisonError::into_inner) = session;
     }
 
-    fn current(&self) -> Option<String> {
+    pub fn current(&self) -> Option<String> {
         self.current.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 

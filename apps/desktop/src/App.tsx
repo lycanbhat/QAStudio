@@ -6,14 +6,27 @@ import { BottomPanel } from '@/bottom/BottomPanel';
 import { PreviewPanel } from '@/preview/PreviewPanel';
 import { useEffect } from 'react';
 import { useBackendEvents } from './useBackendEvents';
-import { autoRun, startRun } from '@/run/actions';
+import { autoRun, focusTest, startRun } from '@/run/actions';
+import { useEditor } from '@/editor/store';
 import { useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
+import { usePicker } from '@/editor/picker';
+import { saveDraft } from '@/editor/actions';
 
-/** ⌘/Ctrl+Enter runs the selection. */
+/** ⌘/Ctrl+Enter runs the selection, ⌘/Ctrl+S saves the test, Esc cancels picking. */
 function useRunShortcut() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && usePicker.getState().purpose) {
+        e.preventDefault();
+        usePicker.getState().cancel();
+        return;
+      }
+      if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        void saveDraft();
+        return;
+      }
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         const ws = useWorkspace.getState();
         if (!ws.runActive && ws.selected.length > 0) {
@@ -25,6 +38,23 @@ function useRunShortcut() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+}
+
+/** Dev/smoke-test hook: VITE_QASTUDIO_AUTO_FOCUS=<testId>[:<stepIndex>][:code] opens a test in the editor. */
+function useAutoFocus() {
+  const ready = useApp((s) => s.sidecar?.state === 'ready');
+  const hasProject = useWorkspace((s) => s.project !== null);
+  useEffect(() => {
+    const spec = import.meta.env.VITE_QASTUDIO_AUTO_FOCUS as string | undefined;
+    if (!spec || !ready || !hasProject || sessionStorage.getItem('qas-auto-focus')) return;
+    sessionStorage.setItem('qas-auto-focus', '1');
+    const [id = '', step, tab] = spec.split(':');
+    useWorkspace.getState().select([id], id);
+    void focusTest(id).then(() => {
+      if (step) useEditor.getState().select(Number(step));
+      useWorkspace.getState().setBottomTab(tab === 'code' ? 'code' : 'steps');
+    });
+  }, [ready, hasProject]);
 }
 
 function useAutoRun() {
@@ -41,6 +71,7 @@ export function App() {
   useBackendEvents();
   useRunShortcut();
   useAutoRun();
+  useAutoFocus();
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
@@ -52,11 +83,11 @@ export function App() {
           <ResizableHandle />
           <ResizablePanel id="right">
             <ResizablePanelGroup orientation="vertical" id="right-split">
-              <ResizablePanel defaultSize="70" minSize="30" id="preview">
+              <ResizablePanel defaultSize="58" minSize="30" id="preview">
                 <PreviewPanel />
               </ResizablePanel>
               <ResizableHandle />
-              <ResizablePanel defaultSize="30" minSize="12" id="bottom">
+              <ResizablePanel defaultSize="42" minSize="12" id="bottom">
                 <BottomPanel />
               </ResizablePanel>
             </ResizablePanelGroup>

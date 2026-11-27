@@ -1,4 +1,4 @@
-# Host ⇄ sidecar protocol (v1.1)
+# Host ⇄ sidecar protocol (v1.2)
 
 - **Source of truth:** `packages/protocol/src/schema.ts` (TypeBox).
 - **Generated:** `packages/protocol/schema/v1.json`, then the Rust types in `crates/qa-protocol`. A Rust unit test fails if the Rust method table drifts from the schema.
@@ -30,6 +30,13 @@
 | `page.setViewport`                               | `sessionId`, `viewport`                                                           | `{}`                                                                                                             |
 | `screencast.start`                               | `sessionId`, `quality?` (1–100), `maxWidth?`, `maxHeight?`                        | `streamId`, `mode` (cdp\|preview). Calling it again restarts with the same `streamId`.                           |
 | `screencast.stop`                                | `streamId`                                                                        | `{}`                                                                                                             |
+
+| `locator.suggest` _(1.2)_ | `sessionId`, `x`, `y` (viewport CSS px) | `element?` (`ElementInfo`), `suggestions[]` (`locator`, `count`, `score`, `validated`), best first |
+| `locator.inspect` _(1.2)_ | `sessionId`, `x`, `y` | `element?`, `best?`. A cheap hover probe with no validation. |
+| `locator.count` _(1.2)_ | `sessionId`, `locator` | `count`, `boxes[]` (up to 20) |
+| `recorder.start` / `recorder.stop` _(1.2)_ | `sessionId` | `{}` |
+| `spec.export` _(1.2)_ | `tests[]` (`TestCase`), `baseUrl?` | `code` (a Playwright Test file) |
+| `spec.import` _(1.2)_ | `source`, `fileName?` | `tests[]` (`title`, `steps`), `warnings[]` |
 
 **`step.execute` notes.** A failing step is a _successful_ call: the failure is in `result.status`/`result.error`. JSON-RPC errors are only for problems such as an unknown session. `error.kind` is one of `timeout`, `notFound`, `ambiguous`, `assertion`, `navigation`, `script`, `invalidStep` or `internal`. The sidecar writes screenshots into `context.artifactDir`, which the host chooses.
 
@@ -80,6 +87,7 @@ Phase 1 supports `chromium`, `chrome` and `msedge`. `firefox` and `webkit` retur
 
 ## Changelog
 
+- **1.2:** added the authoring methods (`locator.*`, `recorder.*`, `spec.*`), the `recorder.step` event and the `playwright` step action.
 - **1.1:** added `step.execute`, `step.highlight` and the test model definitions (`TestCase`, `Step`, `Locator`, `Assertion`, `ProjectManifest`, `StepResult`).
 - **1.0:** Phase 1: browsers, sessions, navigation, screencast and input.
 

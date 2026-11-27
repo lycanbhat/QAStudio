@@ -28,16 +28,16 @@ Call log:
 ```
 
 ```yaml
-- strong: '3'
+- strong: "3"
 ```
 
 # Test source
 
 ```ts
   1  | import { test, expect } from '@playwright/test';
-  2  |
-  3  | test.use({ baseURL: 'http://127.0.0.1:55433' });
-  4  |
+  2  | 
+  3  | test.use({ baseURL: 'http://127.0.0.1:56443' });
+  4  | 
   5  | test('Wrong password shows an error', { tag: ['@auth', '@negative'] }, async ({ page }) => {
   6  |   // TC-0002 · tags: auth, negative · requirements: REQ-AUTH-2
   7  |   await page.goto('/login.html');
@@ -47,7 +47,7 @@ Call log:
   11 |   await expect(page.getByRole('alert')).toContainText('invalid', { ignoreCase: true });
   12 |   await expect(page).toHaveURL(/\/login\.html/);
   13 | });
-  14 |
+  14 | 
   15 | test('Sign in with valid credentials', { tag: ['@smoke', '@auth'] }, async ({ page }) => {
   16 |   // TC-0001 · tags: smoke, auth · requirements: REQ-AUTH-1
   17 |   await page.goto('/login.html');
@@ -59,7 +59,7 @@ Call log:
   23 |   await page.waitForURL(/\/dashboard\.html/);
   24 |   await expect(page.getByRole('heading')).toHaveText('Welcome, Ada');
   25 | });
-  26 |
+  26 | 
   27 | test('Known failure (shows how failures are reported)', { tag: ['@demo-failure'] }, async ({ page }) => {
   28 |   // TC-0006 · tags: demo-failure
   29 |   await page.goto('/login.html');
@@ -70,7 +70,7 @@ Call log:
      |                                            ^ Error: expect(locator).toHaveText(expected) failed
   34 |   await page.getByRole('button', { name: 'Log out' }).click();
   35 | });
-  36 |
+  36 | 
   37 | test('Contact form validates and submits', { tag: ['@forms', '@regression'] }, async ({ page }) => {
   38 |   // TC-0003 · tags: forms, regression · requirements: REQ-CONTACT-1
   39 |   await page.goto('/form.html');
@@ -85,7 +85,7 @@ Call log:
   48 |   await expect(page.getByTestId('summary-country')).toHaveText('India');
   49 |   await expect(page.getByTestId('summary-plan')).toHaveText('pro');
   50 | });
-  51 |
+  51 | 
   52 | test.fixme('Brand colours look right', { tag: ['@manual', '@visual'] }, async ({ page }) => {
   53 |   // TC-0007 · tags: manual, visual
   54 |   // Open the home page
@@ -93,7 +93,7 @@ Call log:
   56 |   // Look at the primary buttons
   57 |   // Manual: Look at the primary buttons (expected: Buttons use the same indigo as the header)
   58 | });
-  59 |
+  59 | 
   60 | test('Delete an item through the confirmation dialog', { tag: ['@modals', '@smoke'] }, async ({ page }) => {
   61 |   // TC-0005 · tags: modals, smoke
   62 |   await page.goto('/modal.html');
@@ -105,7 +105,7 @@ Call log:
   68 |   await page.getByRole('button', { name: 'Load data' }).click();
   69 |   await expect(page.getByTestId('loaded')).toHaveText('Loaded 42 records');
   70 | });
-  71 |
+  71 | 
   72 | test('Users table filters and sorts', { tag: ['@tables'] }, async ({ page }) => {
   73 |   // TC-0004 · tags: tables
   74 |   await page.goto('/table.html');
@@ -116,5 +116,5 @@ Call log:
   79 |   await expect(page.getByRole('columnheader', { name: 'Age' })).toHaveAttribute('aria-sort', 'ascending');
   80 |   await expect(page.locator('tbody tr').nth(0)).toContainText('Ada Lovelace');
   81 | });
-  82 |
+  82 | 
 ```
