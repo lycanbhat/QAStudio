@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// Protocol version spoken by this build. Must match `PROTOCOL_VERSION` in schema.ts.
-pub const PROTOCOL_VERSION: &str = "1.0";
+pub const PROTOCOL_VERSION: &str = "1.1";
 
 /// A request (host -> sidecar) with a typed result.
 pub trait Request: Serialize {
@@ -63,6 +63,7 @@ requests! {
     "page.setViewport" => PageSetViewportParams -> PageSetViewportResult,
     "screencast.start" => ScreencastStartParams -> ScreencastStartResult,
     "screencast.stop" => ScreencastStopParams -> ScreencastStopResult,
+    "step.execute" => StepExecuteParams -> StepResult,
 }
 
 notifications! {
@@ -74,6 +75,7 @@ notifications! {
     "page.crashed" => PageCrashedParams,
     "page.closed" => PageClosedParams,
     "browser.disconnected" => BrowserDisconnectedParams,
+    "step.highlight" => StepHighlightParams,
     "log" => LogParams,
 }
 
@@ -167,9 +169,32 @@ mod tests {
     #[test]
     fn compatibility() {
         assert!(is_compatible("1.0"));
+        assert!(is_compatible("1.1"));
         assert!(is_compatible("1.7"));
         assert!(!is_compatible("2.0"));
         assert!(!is_compatible(""));
+    }
+
+    #[test]
+    fn test_case_round_trips_through_generated_types() {
+        let json = serde_json::json!({
+            "schemaVersion": 1, "id": "TC-1", "title": "Login", "tags": ["smoke"], "priority": "high",
+            "steps": [
+                {"id": "s1", "action": "navigate", "value": "/login"},
+                {"id": "s2", "action": "fill", "target": {"by": "label", "text": "Email"}, "value": "a@b.c"},
+                {"id": "s3", "action": "click", "target": {"by": "role", "role": "button", "name": "Sign in"},
+                 "fallbacks": [{"by": "testId", "testId": "login"}, {"by": "css", "selector": "#login", "nth": 0}],
+                 "options": {"modifiers": ["Shift"], "clickCount": 2}},
+                {"id": "s4", "action": "assert",
+                 "assert": {"type": "textContains", "target": {"by": "text", "text": "Welcome"}, "value": "Ada"}}
+            ]
+        });
+        let tc: TestCase = serde_json::from_value(json.clone()).unwrap();
+        assert!(matches!(tc.steps[2].target, Some(Locator::Role { .. })));
+        assert_eq!(serde_json::to_value(&tc).unwrap(), json);
+        let bad = serde_json::json!({"schemaVersion": 1, "id": "x", "title": "x",
+            "steps": [{"id": "s", "action": "click", "target": {"by": "role"}}]});
+        assert!(serde_json::from_value::<TestCase>(bad).is_err(), "role locator requires `role`");
     }
 
     #[test]

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QA Demo — Dashboard</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <script src="/nav.js"></script>
+    <main>
+      <section class="card">
+        <h1 id="welcome"></h1>
+        <p>You have <strong data-testid="unread">3</strong> unread messages.</p>
+        <button id="logout" class="secondary">Log out</button>
+      </section>
+    </main>
+    <script>
+      const user = sessionStorage.getItem('user');
+      if (!user) location.replace('/login.html');
+      document.getElementById('welcome').textContent = `Welcome, ${user}`;
+      document.getElementById('logout').addEventListener('click', () => {
+        sessionStorage.removeItem('user');
+        location.href = '/login.html';
+      });
+    </script>
+  </body>
+</html>

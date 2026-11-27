@@ -4,7 +4,7 @@
  */
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ErrorCode } from '@qastudio/protocol';
+import { ErrorCode, PROTOCOL_VERSION } from '@qastudio/protocol';
 import { startDemoServer } from '@qastudio/demo-app';
 import { startServer, type SidecarServer } from '../src/server.ts';
 import { RpcFailure, TestClient } from './client.ts';
@@ -37,7 +37,7 @@ describe('connection', () => {
       c.call('system.hello', { protocolVersion: '2.0', client: { name: 't', version: '0' } }),
     ).rejects.toMatchObject({ code: ErrorCode.ProtocolMismatch });
     const hello = await c.hello();
-    expect(hello.protocolVersion).toBe('1.0');
+    expect(hello.protocolVersion).toBe(PROTOCOL_VERSION);
     expect(hello.capabilities.browsers).toContain('chromium');
     expect((await c.call('system.ping', {})).sessions).toBe(0);
     c.close();

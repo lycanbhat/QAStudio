@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QA Demo — Table</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <script src="/nav.js"></script>
+    <main>
+      <section class="card">
+        <h1>Users</h1>
+        <label for="filter">Filter</label>
+        <input id="filter" placeholder="Filter by name or role" />
+        <p data-testid="row-count"></p>
+        <table aria-label="Users">
+          <thead>
+            <tr>
+              <th data-key="name">Name</th>
+              <th data-key="role">Role</th>
+              <th data-key="age">Age</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </main>
+    <script>
+      const users = [
+        ['Ada Lovelace', 'Engineer', 36],
+        ['Alan Turing', 'Researcher', 41],
+        ['Grace Hopper', 'Admiral', 85],
+        ['Linus Torvalds', 'Engineer', 54],
+        ['Margaret Hamilton', 'Director', 87],
+        ['Ken Thompson', 'Engineer', 82],
+        ['Barbara Liskov', 'Professor', 85],
+        ['Edsger Dijkstra', 'Professor', 72],
+        ['Katherine Johnson', 'Mathematician', 101],
+        ['Tim Berners-Lee', 'Director', 69],
+      ].map(([name, role, age]) => ({ name, role, age }));
+      let sort = { key: 'name', dir: 1 };
+      const tbody = document.querySelector('tbody');
+      function render() {
+        const q = document.getElementById('filter').value.toLowerCase();
+        const rows = users
+          .filter((u) => !q || u.name.toLowerCase().includes(q) || u.role.toLowerCase().includes(q))
+          .sort((a, b) => (a[sort.key] > b[sort.key] ? 1 : -1) * sort.dir);
+        tbody.innerHTML = rows
+          .map((u) => `<tr><td>${u.name}</td><td>${u.role}</td><td>${u.age}</td></tr>`)
+          .join('');
+        document.querySelector('[data-testid=row-count]').textContent =
+          `Showing ${rows.length} of ${users.length}`;
+        document
+          .querySelectorAll('th')
+          .forEach((th) =>
+            th.setAttribute(
+              'aria-sort',
+              th.dataset.key === sort.key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none',
+            ),
+          );
+      }
+      document.getElementById('filter').addEventListener('input', render);
+      document.querySelectorAll('th').forEach((th) =>
+        th.addEventListener('click', () => {
+          sort = { key: th.dataset.key, dir: sort.key === th.dataset.key ? -sort.dir : 1 };
+          render();
+        }),
+      );
+      render();
+    </script>
+  </body>
+</html>

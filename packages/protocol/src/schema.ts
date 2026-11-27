@@ -9,27 +9,11 @@
  * Versioning: bump MINOR for additive changes (new optional fields, new methods),
  * MAJOR for anything breaking. `system.hello` rejects a MAJOR mismatch.
  */
-import { Type, type Static, type TLiteral, type TSchema, type TUnion } from '@sinclair/typebox';
+import { Type, type Static } from '@sinclair/typebox';
+import { Obj, StringEnum } from './schemaUtil.ts';
+import { Box, Step, StepAction, StepContext, StepResult } from './model.ts';
 
-export const PROTOCOL_VERSION = '1.0';
-
-/** String enum. Emitted as `anyOf` of consts; the emitter collapses it to `enum`. */
-function StringEnum<const T extends readonly [string, ...string[]]>(
-  values: T,
-  options: { $id?: string; description?: string } = {},
-): TUnion<TLiteral<T[number]>[]> {
-  return Type.Union(
-    values.map((v) => Type.Literal(v)),
-    options,
-  ) as TUnion<TLiteral<T[number]>[]>;
-}
-
-type ObjOptions = { $id?: string; description?: string };
-const Obj = <P extends Record<string, TSchema>>(props: P, options: ObjOptions | string = {}) =>
-  Type.Object(props, {
-    additionalProperties: false,
-    ...(typeof options === 'string' ? { description: options } : options),
-  });
+export const PROTOCOL_VERSION = '1.1';
 
 const Empty = () => Obj({});
 
@@ -167,6 +151,17 @@ export const Requests = {
     result: Obj({ streamId: Type.String(), mode: ScreencastMode }),
   },
   'screencast.stop': { params: Obj({ streamId: Id('Stream id') }), result: Empty() },
+
+  /** Execute one test step. A failing step is a *successful* call with status=failed. */
+  'step.execute': {
+    params: Obj({
+      sessionId: SessionId,
+      stepIndex: Type.Integer({ minimum: 0 }),
+      step: Step,
+      context: StepContext,
+    }),
+    result: StepResult,
+  },
 } as const;
 
 // ---------------------------------------------------------------- notifications
@@ -219,6 +214,16 @@ export const SidecarNotifications = {
   'page.crashed': { params: Obj({ sessionId: Type.String() }) },
   'page.closed': { params: Obj({ sessionId: Type.String() }) },
   'browser.disconnected': { params: Obj({ browserId: Type.String() }) },
+  /** The executor located the step target; draw it in the overlay. */
+  'step.highlight': {
+    params: Obj({
+      sessionId: Type.String(),
+      stepId: Type.String(),
+      stepIndex: Type.Integer({ minimum: 0 }),
+      action: StepAction,
+      box: Box,
+    }),
+  },
   log: {
     params: Obj({
       level: LogLevel,

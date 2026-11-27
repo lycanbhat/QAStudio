@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QA Demo — Login</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <script src="/nav.js"></script>
+    <main>
+      <section class="card">
+        <h1>Sign in</h1>
+        <form id="login" novalidate>
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="off" />
+          <label for="password">Password</label>
+          <input id="password" type="password" />
+          <p id="error" class="error" role="alert" hidden>Invalid email or password</p>
+          <p style="margin-top: 16px">
+            <button id="submit" type="submit" disabled>Sign in</button>
+          </p>
+          <p><small>Demo account: ada@example.com / lovelace</small></p>
+        </form>
+      </section>
+    </main>
+    <script>
+      const email = document.getElementById('email');
+      const password = document.getElementById('password');
+      const submit = document.getElementById('submit');
+      const error = document.getElementById('error');
+      const sync = () => (submit.disabled = !email.value || !password.value);
+      email.addEventListener('input', sync);
+      password.addEventListener('input', sync);
+      document.getElementById('login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (email.value === 'ada@example.com' && password.value === 'lovelace') {
+          sessionStorage.setItem('user', 'Ada');
+          setTimeout(() => (location.href = '/dashboard.html'), 300);
+        } else {
+          error.hidden = false;
+        }
+      });
+    </script>
+  </body>
+</html>

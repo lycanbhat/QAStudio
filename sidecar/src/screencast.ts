@@ -43,6 +43,7 @@ export class CdpScreencast {
   private readonly log: Logger;
   private seq = 0;
   private running = false;
+  private opts: ScreencastOptions = {};
   private pending: ScreencastFrameEvent | null = null;
   private drainTimer: NodeJS.Timeout | null = null;
   private readonly onFrame = (evt: ScreencastFrameEvent) => {
@@ -62,6 +63,7 @@ export class CdpScreencast {
 
   /** (Re)start with new options. Restarting keeps the stream id. */
   async start(opts: ScreencastOptions): Promise<void> {
+    this.opts = opts;
     if (this.running) await this.cdp.send('Page.stopScreencast').catch(() => undefined);
     this.running = true;
     await this.cdp.send('Page.startScreencast', {
@@ -71,6 +73,14 @@ export class CdpScreencast {
       ...(opts.maxHeight ? { maxHeight: opts.maxHeight } : {}),
       everyNthFrame: 1,
     });
+  }
+
+  /**
+   * Restart with the current options. Chrome stops emitting screencast frames after
+   * a device-metrics (viewport) change until the screencast is restarted.
+   */
+  async restart(): Promise<void> {
+    if (this.running) await this.start(this.opts);
   }
 
   async stop(): Promise<void> {

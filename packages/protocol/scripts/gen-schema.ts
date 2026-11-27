@@ -13,6 +13,7 @@ import {
   Requests,
   SidecarNotifications,
 } from '../src/schema.ts';
+import { MODEL_ROOTS } from '../src/model.ts';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 type JsonObject = { [k: string]: Json };
@@ -59,11 +60,26 @@ function normalize(node: unknown, isRoot = false): Json {
     delete out.anyOf;
     out.type = 'string';
     out.enum = anyOf.map((m) => (m as JsonObject).const as string);
+  } else if (
+    Array.isArray(anyOf) &&
+    anyOf.every(
+      (m) => typeof m === 'object' && m !== null && !Array.isArray(m) && m.type === 'object',
+    )
+  ) {
+    // Unions of objects are discriminated (e.g. Locator by `by`): exactly one matches.
+    delete out.anyOf;
+    out.oneOf = anyOf;
   }
   return out;
 }
 
 function define(name: string, schema: unknown): string {
+  const id = (schema as { $id?: unknown }).$id;
+  if (typeof id === 'string') {
+    // Shared type (e.g. StepResult): reference it instead of duplicating it.
+    normalize(schema);
+    return `#/definitions/${id}`;
+  }
   if (definitions[name]) throw new Error(`duplicate definition ${name}`);
   definitions[name] = normalize(schema, true) as JsonObject;
   return `#/definitions/${name}`;
@@ -93,6 +109,7 @@ for (const [m, s] of Object.entries(SidecarNotifications)) {
   };
 }
 normalize(FrameHeader);
+for (const root of MODEL_ROOTS) normalize(root);
 
 const sorted = Object.fromEntries(
   Object.entries(definitions).sort(([a], [b]) => a.localeCompare(b)),

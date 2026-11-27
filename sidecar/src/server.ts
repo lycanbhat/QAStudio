@@ -6,6 +6,7 @@ import { Dispatcher, RpcError } from './rpc.ts';
 import { BrowserManager, SUPPORTED_BROWSERS } from './manager.ts';
 import { PeerRef, type Peer } from './peer.ts';
 import { Logger, errMessage } from './logger.ts';
+import { executeStep } from './executor/execute.ts';
 import { PLAYWRIGHT_VERSION, SIDECAR_VERSION } from './version.ts';
 
 export const TOKEN_HEADER = 'x-qastudio-token';
@@ -123,6 +124,23 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
         ),
         'screencast.start': (p) => manager.startScreencast(p),
         'screencast.stop': async (p) => (await manager.stopScreencast(p.streamId), {}),
+        'step.execute': (p) => {
+          const session = manager.session(p.sessionId);
+          return executeStep({
+            page: session.page,
+            stepIndex: p.stepIndex,
+            step: p.step,
+            context: p.context,
+            onHighlight: (box) =>
+              peer.notify('step.highlight', {
+                sessionId: p.sessionId,
+                stepId: p.step.id,
+                stepIndex: p.stepIndex,
+                action: p.step.action,
+                box,
+              }),
+          });
+        },
       },
     });
 

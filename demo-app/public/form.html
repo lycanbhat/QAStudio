@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QA Demo — Form</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <script src="/nav.js"></script>
+    <main>
+      <section class="card">
+        <h1>Contact form</h1>
+        <form id="contact" novalidate>
+          <label for="name">Full name</label>
+          <input id="name" required />
+          <label for="cemail">Email</label>
+          <input id="cemail" type="email" required />
+          <label for="country">Country</label>
+          <select id="country">
+            <option value="">Choose…</option>
+            <option value="in">India</option>
+            <option value="uk">United Kingdom</option>
+            <option value="us">United States</option>
+          </select>
+          <fieldset style="margin-top: 12px; border: 0; padding: 0">
+            <legend>Plan</legend>
+            <div class="row">
+              <input type="radio" id="plan-free" name="plan" value="free" checked /><label
+                for="plan-free"
+                >Free</label
+              >
+              <input type="radio" id="plan-pro" name="plan" value="pro" /><label for="plan-pro"
+                >Pro</label
+              >
+            </div>
+          </fieldset>
+          <div class="row" style="margin-top: 12px">
+            <input type="checkbox" id="newsletter" /><label for="newsletter"
+              >Subscribe to newsletter</label
+            >
+          </div>
+          <label for="message">Message</label>
+          <textarea id="message" rows="3"></textarea>
+          <div class="row" style="margin-top: 12px">
+            <input type="checkbox" id="terms" /><label for="terms">I accept the terms</label>
+          </div>
+          <p id="form-error" class="error" role="alert"></p>
+          <button type="submit">Send</button>
+        </form>
+      </section>
+      <section class="card" id="summary" hidden>
+        <h2>Thanks!</h2>
+        <dl>
+          <dt>Name</dt>
+          <dd data-testid="summary-name"></dd>
+          <dt>Country</dt>
+          <dd data-testid="summary-country"></dd>
+          <dt>Plan</dt>
+          <dd data-testid="summary-plan"></dd>
+          <dt>Newsletter</dt>
+          <dd data-testid="summary-newsletter"></dd>
+        </dl>
+      </section>
+    </main>
+    <script>
+      const $ = (id) =>
+        document.getElementById(id) ?? document.querySelector(`[data-testid="${id}"]`);
+      $('contact').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const missing = [];
+        if (!$('name').value) missing.push('name');
+        if (!/^\S+@\S+\.\S+$/.test($('cemail').value)) missing.push('a valid email');
+        if (!$('terms').checked) missing.push('accepting the terms');
+        if (missing.length) {
+          $('form-error').textContent = `Please provide ${missing.join(', ')}`;
+          return;
+        }
+        $('form-error').textContent = '';
+        $('summary-name').textContent = $('name').value;
+        $('summary-country').textContent = $('country').selectedOptions[0].text;
+        $('summary-plan').textContent = document.querySelector('input[name=plan]:checked').value;
+        $('summary-newsletter').textContent = $('newsletter').checked ? 'yes' : 'no';
+        $('summary').hidden = false;
+      });
+    </script>
+  </body>
+</html>

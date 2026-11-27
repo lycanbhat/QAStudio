@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QA Demo — Modal</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <script src="/nav.js"></script>
+    <main>
+      <section class="card">
+        <h1>Items</h1>
+        <ul class="items" aria-label="Items">
+          <li>Alpha <button class="danger" data-item="Alpha">Delete</button></li>
+          <li>Beta <button class="danger" data-item="Beta">Delete</button></li>
+          <li>Gamma <button class="danger" data-item="Gamma">Delete</button></li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>Slow data</h2>
+        <button id="load">Load data</button>
+        <div id="result" aria-live="polite"></div>
+      </section>
+    </main>
+    <dialog id="confirm" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Delete item?</h2>
+      <p>This will delete <strong id="confirm-name"></strong>.</p>
+      <div class="row">
+        <button class="secondary" id="cancel">Cancel</button
+        ><button class="danger" id="ok">Delete</button>
+      </div>
+    </dialog>
+    <script>
+      const dialog = document.getElementById('confirm');
+      let pending = null;
+      document.querySelectorAll('[data-item]').forEach((b) =>
+        b.addEventListener('click', () => {
+          pending = b.closest('li');
+          document.getElementById('confirm-name').textContent = b.dataset.item;
+          dialog.showModal();
+        }),
+      );
+      document.getElementById('cancel').addEventListener('click', () => dialog.close());
+      document.getElementById('ok').addEventListener('click', () => {
+        const name = pending.firstChild.textContent.trim();
+        pending.remove();
+        dialog.close();
+        const t = document.createElement('div');
+        t.className = 'toast';
+        t.setAttribute('role', 'status');
+        t.textContent = `${name} deleted`;
+        document.body.append(t);
+        setTimeout(() => t.remove(), 3000);
+      });
+      document.getElementById('load').addEventListener('click', () => {
+        const r = document.getElementById('result');
+        r.innerHTML = `<span class="spinner" role="progressbar" aria-label="Loading"></span>`;
+        setTimeout(() => (r.innerHTML = `<p data-testid="loaded">Loaded 42 records</p>`), 800);
+      });
+    </script>
+  </body>
+</html>

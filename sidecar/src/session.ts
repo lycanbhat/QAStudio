@@ -143,6 +143,7 @@ export class Session {
 
   async setViewport(v: Viewport): Promise<void> {
     await this.page.setViewportSize(v);
+    await this.screencast?.restart();
   }
 
   async startScreencast(streamId: string, opts: ScreencastOptions): Promise<string> {
