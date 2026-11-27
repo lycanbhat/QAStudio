@@ -16,9 +16,18 @@ tokio-tungstenite.workspace = true
 futures-util.workspace = true
 tracing.workspace = true
 rand.workspace = true
+serde_yaml_ng.workspace = true
+walkdir.workspace = true
+uuid.workspace = true
+sqlx.workspace = true
+specta = { workspace = true, optional = true }
+
+[features]
+specta = ["dep:specta"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
+tempfile = "3"
 
 [lints]
 workspace = true

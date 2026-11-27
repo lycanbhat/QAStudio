@@ -1,0 +1,35 @@
+schemaVersion: 1
+id: TC-0005
+title: Delete an item through the confirmation dialog
+priority: high
+tags: [modals, smoke]
+type: automated
+steps:
+  - id: open
+    action: navigate
+    value: /modal.html
+  - id: delete-beta
+    action: click
+    target: { by: role, role: button, name: Delete, nth: 1 }
+  - id: dialog-open
+    action: assert
+    target: { by: role, role: dialog }
+    assert: { type: visible }
+  - id: confirm
+    action: click
+    target: { by: css, selector: '#ok' }
+  - id: toast
+    action: assert
+    target: { by: role, role: status }
+    assert: { type: textContains, value: Beta deleted }
+  - id: two-left
+    action: assert
+    target: { by: role, role: button, name: Delete }
+    assert: { type: count, count: 2 }
+  - id: load
+    action: click
+    target: { by: role, role: button, name: Load data }
+  - id: loaded
+    action: assert
+    target: { by: testId, testId: loaded }
+    assert: { type: textEquals, value: Loaded 42 records }

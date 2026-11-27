@@ -1,0 +1,33 @@
+schemaVersion: 1
+id: TC-0004
+title: Users table filters and sorts
+priority: medium
+tags: [tables]
+type: automated
+steps:
+  - id: open
+    action: navigate
+    value: /table.html
+  - id: filter
+    action: fill
+    target: { by: placeholder, text: Filter by name or role }
+    value: engineer
+  - id: count-text
+    action: assert
+    target: { by: testId, testId: row-count }
+    assert: { type: textEquals, value: Showing 3 of 10 }
+  - id: count-rows
+    action: assert
+    target: { by: css, selector: tbody tr }
+    assert: { type: count, count: 3 }
+  - id: sort-age
+    action: click
+    target: { by: role, role: columnheader, name: Age }
+  - id: sorted
+    action: assert
+    target: { by: role, role: columnheader, name: Age }
+    assert: { type: attributeEquals, attribute: aria-sort, value: ascending }
+  - id: youngest-first
+    action: assert
+    target: { by: css, selector: tbody tr, nth: 0 }
+    assert: { type: textContains, value: Ada Lovelace }

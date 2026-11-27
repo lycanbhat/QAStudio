@@ -6,8 +6,12 @@
 pub mod error;
 pub mod frames;
 pub mod health;
+pub mod model;
+pub mod project;
 pub mod rpc_client;
+pub mod runner;
 pub mod sidecar;
+pub mod store;
 
 pub use error::CoreError;
 pub use frames::{Frame, FrameFlow, Sink, pump};

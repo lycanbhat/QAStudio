@@ -1,0 +1,38 @@
+schemaVersion: 1
+id: TC-0001
+title: Sign in with valid credentials
+description: A registered user can sign in and lands on the dashboard.
+priority: critical
+tags: [smoke, auth]
+type: automated
+requirements: [REQ-AUTH-1]
+steps:
+  - id: open
+    action: navigate
+    value: /login.html
+  - id: submit-disabled
+    action: assert
+    target: { by: role, role: button, name: Sign in }
+    assert: { type: disabled }
+    expected: Sign in is disabled until both fields are filled
+  - id: email
+    action: fill
+    target: { by: label, text: Email }
+    value: ada@example.com
+  - id: password
+    action: fill
+    target: { by: label, text: Password }
+    value: lovelace
+  - id: sign-in
+    action: click
+    target: { by: role, role: button, name: Sign in }
+    fallbacks:
+      - { by: css, selector: '#submit' }
+  - id: on-dashboard
+    action: waitForUrl
+    value: /dashboard.html
+  - id: welcome
+    action: assert
+    target: { by: role, role: heading }
+    assert: { type: textEquals, value: 'Welcome, Ada' }
+    expected: The dashboard greets the user by name

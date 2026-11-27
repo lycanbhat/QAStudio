@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: TC-0007
+title: Brand colours look right
+priority: low
+tags: [manual, visual]
+type: manual
+preconditions: Demo site running
+steps:
+  - id: open
+    action: manual
+    description: Open the home page
+    expected: The header is indigo with white text
+  - id: buttons
+    action: manual
+    description: Look at the primary buttons
+    expected: Buttons use the same indigo as the header

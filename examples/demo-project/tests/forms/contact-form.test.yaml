@@ -1,0 +1,48 @@
+schemaVersion: 1
+id: TC-0003
+title: Contact form validates and submits
+priority: medium
+tags: [forms, regression]
+type: automated
+requirements: [REQ-CONTACT-1]
+steps:
+  - id: open
+    action: navigate
+    value: /form.html
+  - id: submit-empty
+    action: click
+    target: { by: role, role: button, name: Send }
+  - id: validation
+    action: assert
+    target: { by: role, role: alert }
+    assert: { type: textContains, value: Please provide }
+  - id: name
+    action: fill
+    target: { by: label, text: Full name }
+    value: Grace Hopper
+  - id: email
+    action: type
+    target: { by: label, text: Email }
+    value: grace@example.com
+  - id: country
+    action: selectOption
+    target: { by: label, text: Country }
+    value: India
+  - id: plan
+    action: check
+    target: { by: label, text: Pro }
+  - id: terms
+    action: check
+    target: { by: label, text: I accept the terms }
+  - id: send
+    action: click
+    target: { by: role, role: button, name: Send }
+    screenshot: true
+  - id: summary-country
+    action: assert
+    target: { by: testId, testId: summary-country }
+    assert: { type: textEquals, value: India }
+  - id: summary-plan
+    action: assert
+    target: { by: testId, testId: summary-plan }
+    assert: { type: textEquals, value: pro }

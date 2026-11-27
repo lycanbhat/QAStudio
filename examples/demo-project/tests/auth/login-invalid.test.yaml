@@ -1,0 +1,30 @@
+schemaVersion: 1
+id: TC-0002
+title: Wrong password shows an error
+priority: high
+tags: [auth, negative]
+type: automated
+requirements: [REQ-AUTH-2]
+steps:
+  - id: open
+    action: navigate
+    value: /login.html
+  - id: email
+    action: fill
+    target: { by: label, text: Email }
+    value: ada@example.com
+  - id: password
+    action: fill
+    target: { by: label, text: Password }
+    value: not-the-password
+  - id: submit
+    action: press
+    target: { by: label, text: Password }
+    value: Enter
+  - id: error
+    action: assert
+    target: { by: role, role: alert }
+    assert: { type: textContains, value: invalid, ignoreCase: true }
+  - id: still-on-login
+    action: assert
+    assert: { type: urlContains, value: /login.html }

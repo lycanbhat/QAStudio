@@ -1,0 +1,31 @@
+schemaVersion: 1
+id: TC-0006
+title: Known failure (shows how failures are reported)
+description: >
+  Fails on purpose: the dashboard shows 3 unread messages, not 5. Use it to see the
+  failure details, expected vs actual, and the screenshot.
+priority: low
+tags: [demo-failure]
+type: automated
+steps:
+  - id: open
+    action: navigate
+    value: /login.html
+  - id: email
+    action: fill
+    target: { by: label, text: Email }
+    value: ada@example.com
+  - id: password
+    action: fill
+    target: { by: label, text: Password }
+    value: lovelace
+  - id: sign-in
+    action: click
+    target: { by: role, role: button, name: Sign in }
+  - id: unread
+    action: assert
+    target: { by: testId, testId: unread }
+    assert: { type: textEquals, value: '5', timeoutMs: 1500 }
+  - id: logout
+    action: click
+    target: { by: role, role: button, name: Log out }

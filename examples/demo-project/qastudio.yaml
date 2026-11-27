@@ -1,0 +1,8 @@
+# QA Studio project manifest
+schemaVersion: 1
+name: Demo project
+# Relative `navigate` URLs resolve against this. Serve the site with `pnpm demo`.
+baseUrl: http://127.0.0.1:4400
+defaults:
+  timeoutMs: 5000
+  screenshots: onFailure
