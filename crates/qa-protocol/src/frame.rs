@@ -20,10 +20,8 @@ pub enum FrameError {
 
 /// Parse the header of a frame message. Returns the header and the image byte offset.
 pub fn decode_header(data: &[u8]) -> Result<(FrameHeader, usize), FrameError> {
-    let len_bytes: [u8; 4] = data
-        .get(..4)
-        .and_then(|b| b.try_into().ok())
-        .ok_or(FrameError::TooShort(data.len()))?;
+    let len_bytes: [u8; 4] =
+        data.get(..4).and_then(|b| b.try_into().ok()).ok_or(FrameError::TooShort(data.len()))?;
     let len = u32::from_be_bytes(len_bytes) as usize;
     let end = 4usize.saturating_add(len);
     if len > MAX_HEADER_BYTES || end > data.len() {

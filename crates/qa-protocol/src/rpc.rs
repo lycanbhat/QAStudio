@@ -59,7 +59,9 @@ struct Raw {
 pub fn parse_incoming(text: &str) -> Result<Incoming, IncomingError> {
     let raw: Raw = serde_json::from_str(text)?;
     match (raw.method, raw.id.as_ref().and_then(Value::as_u64)) {
-        (Some(method), None) => Ok(Incoming::Notification { method, params: raw.params.unwrap_or(Value::Null) }),
+        (Some(method), None) => {
+            Ok(Incoming::Notification { method, params: raw.params.unwrap_or(Value::Null) })
+        }
         (None, Some(id)) => {
             let outcome = match raw.error {
                 Some(e) => Err(e),
@@ -82,8 +84,12 @@ mod tests {
             parse_incoming(r#"{"jsonrpc":"2.0","id":3,"result":{"a":1}}"#).unwrap(),
             Incoming::Response { id: 3, outcome: Ok(json!({"a":1})) }
         );
-        let err = parse_incoming(r#"{"jsonrpc":"2.0","id":4,"error":{"code":-32003,"message":"nope"}}"#).unwrap();
-        assert!(matches!(err, Incoming::Response { id: 4, outcome: Err(RpcErrorObject { code: -32003, .. }) }));
+        let err =
+            parse_incoming(r#"{"jsonrpc":"2.0","id":4,"error":{"code":-32003,"message":"nope"}}"#).unwrap();
+        assert!(matches!(
+            err,
+            Incoming::Response { id: 4, outcome: Err(RpcErrorObject { code: -32003, .. }) }
+        ));
         assert_eq!(
             parse_incoming(r#"{"jsonrpc":"2.0","method":"log","params":{"x":1}}"#).unwrap(),
             Incoming::Notification { method: "log".into(), params: json!({"x":1}) }
@@ -96,6 +102,9 @@ mod tests {
     fn serializes_request() {
         let p = json!({"k": 1});
         let r = OutgoingRequest { jsonrpc: "2.0", id: 9, method: "system.ping", params: &p };
-        assert_eq!(serde_json::to_value(&r).unwrap(), json!({"jsonrpc":"2.0","id":9,"method":"system.ping","params":{"k":1}}));
+        assert_eq!(
+            serde_json::to_value(&r).unwrap(),
+            json!({"jsonrpc":"2.0","id":9,"method":"system.ping","params":{"k":1}})
+        );
     }
 }
