@@ -266,18 +266,10 @@ describe('spec import', () => {
       return statSync(p).isDirectory() ? walk(p) : p.endsWith('.test.yaml') ? [p] : [];
     });
   }
-  const strip = (s: Step) => {
-    const copy: Partial<Step> = { ...s };
-    for (const k of [
-      'id',
-      'description',
-      'expected',
-      'fallbacks',
-      'screenshot',
-      'enabled',
-    ] as const)
-      delete copy[k];
-    return copy;
+  const strip = (s: Step): Partial<Step> => {
+    // Fields that are not expressed in generated code.
+    const { id: _id, description: _d, expected: _e, fallbacks: _f, screenshot: _s, enabled: _en, ...rest } = s;
+    return rest;
   };
 
   it('round-trips every automated demo test through export and import', () => {

@@ -24,7 +24,6 @@ export function qasPageScript(): void {
   if (w.__qas) return;
 
   const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
-  const lower = (s: string) => norm(s).toLowerCase();
   const MAX_TEXT = 80;
 
   const INPUT_ROLES: Record<string, string> = {
@@ -267,7 +266,8 @@ export function qasPageScript(): void {
       const tag = node.tagName.toLowerCase();
       const parent: Element | null = node.parentElement;
       if (!parent) break;
-      const same = Array.from(parent.children).filter((c) => c.tagName === node!.tagName);
+      const tagName = node.tagName;
+      const same = Array.from(parent.children).filter((c) => c.tagName === tagName);
       parts.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(node) + 1})` : tag);
       node = parent;
     }
@@ -288,7 +288,8 @@ export function qasPageScript(): void {
         parts.unshift(`/${tag}`);
         break;
       }
-      const same = Array.from(parent.children).filter((c) => c.tagName === node!.tagName);
+      const tagName = node.tagName;
+      const same = Array.from(parent.children).filter((c) => c.tagName === tagName);
       parts.unshift(same.length > 1 ? `${tag}[${same.indexOf(node) + 1}]` : tag);
       node = parent;
     }

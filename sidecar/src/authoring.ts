@@ -234,8 +234,8 @@ export class Recorder {
         // The browser already reported click(s) on this element: replace them.
         let replace = 0;
         for (let i = this.recent.length - 1; i >= 0 && replace < 2; i--) {
-          const r = this.recent[i]!;
-          if (r.action === 'click' && r.key === key && now - r.t < 1000) replace++;
+          const r = this.recent[i];
+          if (r && r.action === 'click' && r.key === key && now - r.t < 1000) replace++;
           else break;
         }
         this.emit({ action: 'dblclick', ...base }, replace);

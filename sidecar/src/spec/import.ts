@@ -101,7 +101,7 @@ function parseLocator(calls: Call[]): { locator: Locator; rest: Call[] } | null 
   const o = first.args[1] ? lit(first.args[1]) : undefined;
   if (first.args[1] && !isObj(o)) return null;
   const exact = isObj(o) && o.exact === true ? { exact: true } : {};
-  let base: Locator | null = null;
+  let base: Locator | null;
   const text = str(a0);
   switch (first.name) {
     case 'getByRole': {
