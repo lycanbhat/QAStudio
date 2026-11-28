@@ -241,6 +241,11 @@ impl Workspace {
                     ds.rows = rows.into_iter().map(|r| r.into_iter().collect()).collect();
                     ds.file = None;
                 }
+                // Project variables travel with each test (test values win);
+                // environment values and secrets are left to process.env.
+                for (k, v) in &open.project.manifest.variables {
+                    case.variables.entry(k.clone()).or_insert_with(|| v.clone());
+                }
                 tests.push(case);
             }
             (tests, open.project.manifest.base_url.clone())
@@ -425,37 +430,6 @@ impl Workspace {
     }
 
     /// Tests ready to run: sub-flows expanded, one entry per data row.
-    fn prepare_tests(project: &Project, ids: &[String]) -> CmdResult<Vec<RunTest>> {
-        let load = |id: &str| project.load_test(id).ok().map(|(_, c)| c);
-        let mut out = vec![];
-        for id in ids {
-            let (entry, mut case) = project.load_test(id).map_err(err)?;
-            if entry.archived {
-                continue; // archived tests never run
-            }
-            case.steps =
-                qa_core::flows::expand(&case, &load).map_err(|e| CommandError::msg(format!("{id}: {e}")))?;
-            match &case.data {
-                Some(ds) => {
-                    let rows = qa_core::data::load_rows(&project.root, ds)
-                        .map_err(|e| CommandError::msg(format!("{id}: {e}")))?;
-                    if rows.is_empty() {
-                        return Err(CommandError::msg(format!("{id}: the data source has no rows")));
-                    }
-                    for (i, row) in rows.into_iter().enumerate() {
-                        out.push(RunTest {
-                            entry: entry.clone(),
-                            case: case.clone(),
-                            iteration: Some((i, row)),
-                        });
-                    }
-                }
-                None => out.push(RunTest { entry, case, iteration: None }),
-            }
-        }
-        Ok(out)
-    }
-
     pub async fn start_run(&self, req: RunStartRequest) -> CmdResult<String> {
         if self.run_active() {
             return Err(CommandError::msg("A run is already in progress"));
@@ -468,7 +442,7 @@ impl Workspace {
         let (request, store) = {
             let guard = self.open.lock().await;
             let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
-            let tests = Self::prepare_tests(&open.project, &req.test_ids)?;
+            let tests = RunTest::prepare(&open.project, &req.test_ids).map_err(CommandError::msg)?;
             if tests.is_empty() {
                 return Err(CommandError::msg("All selected tests are archived"));
             }

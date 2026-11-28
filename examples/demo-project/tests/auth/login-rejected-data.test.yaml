@@ -1,0 +1,50 @@
+schemaVersion: 1
+id: TC-0010
+title: Wrong credentials are rejected (data-driven)
+description: Runs once per row; each row's columns are available as {{email}} and {{password}}.
+priority: medium
+tags: [auth, negative, data-driven]
+type: automated
+requirements: [REQ-AUTH-2]
+variables:
+  loginPage: /login.html
+data:
+  rows:
+    - { email: ada@example.com, password: not-the-password }
+    - { email: nobody@example.com, password: lovelace }
+steps:
+  - id: open
+    action: navigate
+    value: '{{loginPage}}'
+  - id: email
+    action: fill
+    target: { by: label, text: Email }
+    value: '{{email}}'
+  - id: password
+    action: fill
+    target: { by: label, text: Password }
+    value: '{{password}}'
+  - id: submit
+    action: press
+    target: { by: label, text: Password }
+    value: Enter
+  - id: error
+    action: assert
+    target: { by: role, role: alert }
+    assert: { type: textContains, value: invalid, ignoreCase: true }
+  - id: remember-message
+    action: setVariable
+    description: Keep the error text for the next check
+    target: { by: role, role: alert }
+    options: { variable: message }
+  - id: same-message
+    action: assert
+    target: { by: role, role: alert }
+    assert: { type: textEquals, value: '{{message}}' }
+  - id: email-kept
+    action: assert
+    target: { by: label, text: Email }
+    assert: { type: valueEquals, value: '{{email}}' }
+  - id: still-on-login
+    action: assert
+    assert: { type: urlContains, value: '{{loginPage}}' }

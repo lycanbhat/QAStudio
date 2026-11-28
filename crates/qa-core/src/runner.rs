@@ -128,6 +128,39 @@ pub struct RunTest {
     pub iteration: Option<(usize, Row)>,
 }
 
+impl RunTest {
+    /// Load tests for a run: archived ones are dropped, sub-flows expanded,
+    /// and data-driven tests become one entry per row.
+    pub fn prepare(project: &Project, ids: &[String]) -> Result<Vec<RunTest>, String> {
+        let load = |id: &str| project.load_test(id).ok().map(|(_, c)| c);
+        let mut out = vec![];
+        for id in ids {
+            let (entry, mut case) = project.load_test(id).map_err(|e| e.to_string())?;
+            if entry.archived {
+                continue; // archived tests never run
+            }
+            case.steps = crate::flows::expand(&case, &load).map_err(|e| format!("{id}: {e}"))?;
+            match &case.data {
+                Some(ds) => {
+                    let rows = crate::data::load_rows(&project.root, ds).map_err(|e| format!("{id}: {e}"))?;
+                    if rows.is_empty() {
+                        return Err(format!("{id}: the data source has no rows"));
+                    }
+                    for (i, row) in rows.into_iter().enumerate() {
+                        out.push(RunTest {
+                            entry: entry.clone(),
+                            case: case.clone(),
+                            iteration: Some((i, row)),
+                        });
+                    }
+                }
+                None => out.push(RunTest { entry, case, iteration: None }),
+            }
+        }
+        Ok(out)
+    }
+}
+
 /// Debugger settings for a single-test, single-worker run.
 #[derive(Debug, Clone, Default)]
 pub struct DebugOptions {
@@ -230,7 +263,7 @@ pub enum PauseReason {
 /// Commands for a paused (or pausable) debug run.
 #[derive(Debug, Clone, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum DebugCommand {
     /// Continue until the next breakpoint (accepts a failure when paused on one).
     Resume,

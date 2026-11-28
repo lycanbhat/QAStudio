@@ -296,7 +296,8 @@ describe('spec import', () => {
     const tests = walk(dir)
       .filter((f) => !known || known.has(f))
       .map((f) => parse(readFileSync(f, 'utf8')) as TestCase)
-      .filter((t) => t.type !== 'manual' && t.type !== 'hybrid'); // manual steps export as comments
+      .filter((t) => t.type !== 'manual' && t.type !== 'hybrid') // manual steps export as comments
+      .filter((t) => !t.data && !t.variables); // rows / {{vars}} export as loops and template literals
     const { tests: back, warnings } = importSpec(toSpec(tests, { baseUrl: 'http://x' }));
     expect(warnings).toEqual([
       'Line 3: test.use(...) is not imported (set baseUrl in qastudio.yaml)',

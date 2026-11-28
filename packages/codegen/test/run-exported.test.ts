@@ -75,6 +75,6 @@ it('exported spec runs green except the intentional failure', { timeout: 120_000
     errors: unknown[];
   };
   expect(report.errors, r.stdout + r.stderr).toEqual([]);
-  // 5 pass, TC-0006 fails on purpose, the manual test is test.fixme (skipped).
-  expect(report.stats).toMatchObject({ expected: 6, unexpected: 1, skipped: 1 }); // + hybrid (manual steps are comments)
+  // TC-0006 fails on purpose, the manual test is test.fixme (skipped), TC-0010 runs per row.
+  expect(report.stats).toMatchObject({ expected: 8, unexpected: 1, skipped: 1 }); // + hybrid (manual steps are comments)
 });

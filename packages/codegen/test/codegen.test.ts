@@ -109,3 +109,63 @@ describe('toSpec', () => {
     expect(code).toContain(`  // fallbacks: page.locator('#submit')`);
   });
 });
+
+describe('variables', () => {
+  const step = (s: Partial<Step>) => ({ id: 's', action: 'fill', ...s }) as Step;
+
+  it('turns {{name}} into template literals and keeps \\{{ literal', () => {
+    expect(stepCode(step({ action: 'navigate', value: '/u/{{id}}?q={{first name}}' }))).toEqual([
+      "await page.goto(`/u/${vars.id}?q=${vars['first name']}`);",
+    ]);
+    expect(
+      stepCode(step({ target: { by: 'label', text: '{{field}}' }, value: '\\{{raw}} `x` ${y}' })),
+    ).toEqual(["await page.getByLabel(`${vars.field}`).fill('{{raw}} `x` ${y}');"]);
+    expect(stepCode(step({ action: 'navigate', value: '{{$uuid}}-{{$fake.email}}' }))[0]).toContain(
+      "`${crypto.randomUUID()}-${fake('email')}`",
+    );
+  });
+
+  it('builds a RegExp at run time for URL checks with variables', () => {
+    const [line] = stepCode(
+      step({ action: 'assert', assert: { type: 'urlContains', value: '/orders/{{id}}' } }),
+    );
+    expect(line).toBe(
+      "await expect(page).toHaveURL(new RegExp(`/orders/${vars.id}`.replace(/[.*+?^${}()|[\\]\\\\/]/g, '\\\\$&')));",
+    );
+  });
+
+  it('stores setVariable and evaluate results', () => {
+    expect(
+      stepCode(step({ action: 'setVariable', value: 'x{{a}}', options: { variable: 'b' } })),
+    ).toEqual(['vars.b = `x${vars.a}`;']);
+    expect(
+      stepCode(
+        step({ action: 'evaluate', value: 'document.title', options: { variable: 'title' } }),
+      ),
+    ).toEqual(["vars.title = String(await page.evaluate('document.title'));"]);
+  });
+
+  it('emits one test per data row with a vars object', () => {
+    const code = toSpec([
+      {
+        schemaVersion: 1,
+        id: 'T1',
+        title: 'Rows',
+        variables: { page: '/a' },
+        data: { rows: [{ email: 'a@x', 'full name': 'A' }] },
+        steps: [
+          step({ action: 'navigate', value: '{{page}}?e={{email}}' }),
+          step({ value: '{{$fake.name}}', target: { by: 'css', selector: '#n' } }),
+        ],
+      } as TestCase,
+    ]);
+    expect(code).toContain(
+      `for (const [i, row] of [\n  { email: 'a@x', 'full name': 'A' },\n].entries()) {`,
+    );
+    expect(code).toContain('  test(`Rows #${i + 1}`, async ({ page }) => {');
+    expect(code).toContain(
+      "    const vars: Record<string, string> = { ...(process.env as Record<string, string>), ...{ page: '/a' }, ...row };",
+    );
+    expect(code).toContain('function fake(kind: string): string {');
+  });
+});

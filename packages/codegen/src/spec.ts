@@ -3,7 +3,7 @@
  * uses the recommended locator APIs and web-first assertions.
  */
 import type { Assertion, Step, StepOptions, TestCase } from '@qastudio/protocol';
-import { locatorCode, str } from './locator.ts';
+import { hasVars, locatorCode, str, usage, val } from './locator.ts';
 import { stepLabel } from './label.ts';
 
 export interface SpecOptions {
@@ -17,6 +17,15 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 /** "/re/flags" stays a regex literal; anything else becomes a literal-matching regex. */
 function regexLiteral(src: string, literal: boolean, ignoreCase = false): string {
+  if (hasVars(src)) {
+    // Only known at run time: build the RegExp then.
+    const m = literal ? null : /^\/(.*)\/([a-z]*)$/s.exec(src);
+    const flags = (m?.[2] ?? '') + (ignoreCase && !(m?.[2] ?? '').includes('i') ? 'i' : '');
+    const body = literal
+      ? `${val(src)}.replace(/[.*+?^\${}()|[\\]\\\\/]/g, '\\\\$&')`
+      : val(m ? (m[1] ?? '') : src);
+    return `new RegExp(${body}${flags ? `, ${str(flags)}` : ''})`;
+  }
   const m = /^\/(.*)\/([a-z]*)$/s.exec(src);
   if (!literal && m) {
     const [, body = '', flags = ''] = m;
@@ -88,33 +97,36 @@ function assertionCode(a: Assertion, stepTarget: Step['target']): string {
     case 'focused':
       return one('toBeFocused');
     case 'textEquals':
-      return one('toHaveText', str(v), ic);
+      return one('toHaveText', val(v), ic);
     case 'textContains':
-      return one('toContainText', str(v), ic);
+      return one('toContainText', val(v), ic);
     case 'textMatches':
       return one('toHaveText', regexLiteral(v, false, a.ignoreCase));
     case 'valueEquals':
       return a.ignoreCase
         ? one('toHaveValue', regexLiteral(`^${escapeRegExp(v)}$`, false, true))
-        : one('toHaveValue', str(v));
+        : one('toHaveValue', val(v));
     case 'attributeEquals':
-      return one('toHaveAttribute', `${str(a.attribute ?? '')}, ${str(v)}`);
+      return one('toHaveAttribute', `${str(a.attribute ?? '')}, ${val(v)}`);
     case 'attributeContains':
       return one('toHaveAttribute', `${str(a.attribute ?? '')}, ${regexLiteral(v, true)}`);
     case 'count':
       return one('toHaveCount', String(a.count ?? Number(v)));
     case 'urlEquals':
-      return one('toHaveURL', str(v));
+      return one('toHaveURL', val(v));
     case 'urlContains':
       return one('toHaveURL', regexLiteral(v, true));
     case 'urlMatches':
       return one('toHaveURL', regexLiteral(v, false, a.ignoreCase));
     case 'titleEquals':
-      return one('toHaveTitle', str(v));
+      return one('toHaveTitle', val(v));
     case 'titleContains':
       return one('toHaveTitle', regexLiteral(v, true));
   }
 }
+
+const varRef = (name: string) =>
+  /^[A-Za-z_$][\w$]*$/.test(name) ? `vars.${name}` : `vars[${str(name)}]`;
 
 /** Code lines for one step (without indentation). */
 export function stepCode(step: Step): string[] {
@@ -129,7 +141,7 @@ export function stepCode(step: Step): string[] {
   switch (step.action) {
     case 'navigate':
       lines.push(
-        `await page.goto(${str(v)}${withOpts({ waitUntil: step.options?.loadState, ...t })});`,
+        `await page.goto(${val(v)}${withOpts({ waitUntil: step.options?.loadState, ...t })});`,
       );
       break;
     case 'goBack':
@@ -153,23 +165,23 @@ export function stepCode(step: Step): string[] {
       break;
     case 'fill':
       lines.push(
-        `await ${needLoc()}.fill(${str(v)}${withOpts({ force: step.options?.force || undefined, ...t })});`,
+        `await ${needLoc()}.fill(${val(v)}${withOpts({ force: step.options?.force || undefined, ...t })});`,
       );
       break;
     case 'type':
       lines.push(
-        `await ${needLoc()}.pressSequentially(${str(v)}${withOpts({ delay: step.options?.delayMs, ...t })});`,
+        `await ${needLoc()}.pressSequentially(${val(v)}${withOpts({ delay: step.options?.delayMs, ...t })});`,
       );
       break;
     case 'press':
       lines.push(
         loc
-          ? `await ${loc}.press(${str(v)}${withOpts(t)});`
-          : `await page.keyboard.press(${str(v)});`,
+          ? `await ${loc}.press(${val(v)}${withOpts(t)});`
+          : `await page.keyboard.press(${val(v)});`,
       );
       break;
     case 'selectOption':
-      lines.push(`await ${needLoc()}.selectOption(${str(v)}${withOpts(t)});`);
+      lines.push(`await ${needLoc()}.selectOption(${val(v)}${withOpts(t)});`);
       break;
     case 'check':
     case 'uncheck':
@@ -201,7 +213,25 @@ export function stepCode(step: Step): string[] {
       );
       break;
     case 'evaluate':
-      lines.push(`await page.evaluate(${str(v)});`);
+      if (step.options?.variable) {
+        usage.vars = true;
+        lines.push(`${varRef(step.options.variable)} = String(await page.evaluate(${val(v)}));`);
+      } else lines.push(`await page.evaluate(${val(v)});`);
+      break;
+    case 'setVariable': {
+      usage.vars = true;
+      const name = step.options?.variable;
+      if (!name) throw new Error('"setVariable" needs a variable name');
+      lines.push(
+        loc
+          ? `${varRef(name)} = await ${loc}.evaluate((el) => ('value' in el ? String((el as HTMLInputElement).value) : (el.textContent ?? '').trim()));`
+          : `${varRef(name)} = ${val(v)};`,
+      );
+      break;
+    }
+    case 'runTest':
+      // Export inlines sub-flows; this only shows up for a lone step.
+      lines.push(`// Run test ${v} (its steps are inlined when exporting)`);
       break;
     case 'playwright':
       lines.push(...v.split('\n'));
@@ -221,8 +251,9 @@ export function stepCode(step: Step): string[] {
   return lines;
 }
 
-function testBody(tc: TestCase): string[] {
+function testBody(tc: TestCase, row?: Record<string, string>): string[] {
   const out: string[] = [];
+  usage.vars = false;
   const meta = [
     tc.id,
     tc.tags?.length ? `tags: ${tc.tags.join(', ')}` : '',
@@ -243,7 +274,42 @@ function testBody(tc: TestCase): string[] {
       lines = lines.map((l) => (l.startsWith('//') ? l : `// (disabled) ${l}`));
     out.push(...lines.map((l) => `  ${l}`));
   }
+  if (usage.vars || row) {
+    // Environment values and secrets are not exported: they come from process.env.
+    const layers = ['...(process.env as Record<string, string>)'];
+    if (tc.variables && Object.keys(tc.variables).length)
+      layers.push(`...${dataObj(tc.variables)}`);
+    if (row) layers.push('...row');
+    out.splice(1, 0, `  const vars: Record<string, string> = { ${layers.join(', ')} };`);
+  }
   return out;
+}
+
+const FAKE_HELPER = [
+  "/** Stand-in for QA Studio's {{$fake.*}} generators (swap in @faker-js/faker if you like). */",
+  'function fake(kind: string): string {',
+  '  const n = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;',
+  "  if (kind === 'email') return `user.${n}@example.com`;",
+  "  if (kind === 'number' || kind === 'zip' || kind === 'phone') return String(Math.floor(Math.random() * 1e6));",
+  "  if (kind === 'date' || kind === 'futureDate')",
+  "    return new Date(Date.now() + (kind === 'date' ? -1 : 1) * 864e5 * 30).toISOString().slice(0, 10);",
+  '  return `${kind}-${n}`;',
+  '}',
+];
+
+const tplTitle = (s: string) =>
+  s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+
+/** Object literal for user keys (CSV headers, variable names). */
+function dataObj(o: Record<string, string>): string {
+  const parts = Object.entries(o).map(
+    ([k, v]) => `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : str(k)}: ${str(v)}`,
+  );
+  return parts.length ? `{ ${parts.join(', ')} }` : '{}';
+}
+
+function rowsCode(rows: Record<string, string>[]): string {
+  return `[\n${rows.map((r) => `  ${dataObj(r)},`).join('\n')}\n]`;
 }
 
 /** A full `.spec.ts` file for one or more tests. */
@@ -253,13 +319,26 @@ export function toSpec(tests: TestCase[], options: SpecOptions = {}): string {
   const usesExpect = tests.some((t) => t.steps.some((s) => s.assert));
   out.push(`import { test${usesExpect ? ', expect' : ''} } from '@playwright/test';`, '');
   if (options.baseUrl) out.push(`test.use({ baseURL: ${str(options.baseUrl)} });`, '');
+  usage.fake = false;
+  const helperAt = out.length;
   for (const tc of tests) {
     const tags = (tc.tags ?? []).map((t) => `@${t.replace(/\s+/g, '-')}`);
     const details = tags.length ? `, { tag: [${tags.map(str).join(', ')}] }` : '';
     const manual = tc.type === 'manual';
-    out.push(`test${manual ? '.fixme' : ''}(${str(tc.title)}${details}, async ({ page }) => {`);
-    out.push(...testBody(tc));
-    out.push('});', '');
+    const fn = `test${manual ? '.fixme' : ''}`;
+    const rows = tc.data?.rows;
+    if (rows?.length) {
+      // Data-driven: one test per row, named like QA Studio's iterations.
+      out.push(`for (const [i, row] of ${rowsCode(rows)}.entries()) {`);
+      out.push(`  ${fn}(\`${tplTitle(tc.title)} #\${i + 1}\`${details}, async ({ page }) => {`);
+      out.push(...testBody(tc, rows[0]).map((l) => `  ${l}`));
+      out.push('  });', '}', '');
+    } else {
+      out.push(`${fn}(${str(tc.title)}${details}, async ({ page }) => {`);
+      out.push(...testBody(tc));
+      out.push('});', '');
+    }
   }
+  if (usage.fake) out.splice(helperAt, 0, ...FAKE_HELPER, '');
   return `${out.join('\n').trimEnd()}\n`;
 }

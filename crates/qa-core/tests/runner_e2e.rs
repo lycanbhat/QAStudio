@@ -146,20 +146,14 @@ async fn runs_the_demo_project() {
     let root = tmp.path().join("demo-project");
     copy_dir(&repo().join("examples/demo-project"), &root);
     let project = Project::open(&root).unwrap();
-    assert_eq!(project.tests.len(), 8, "{:?}", project.tests);
+    assert_eq!(project.tests.len(), 9, "{:?}", project.tests);
     assert!(project.tests.iter().all(|t| t.error.is_none()), "{:?}", project.tests);
 
     let sidecar = start_sidecar().await;
 
     let store = Store::open(&project.db_path()).await.unwrap();
-    let tests: Vec<RunTest> = project
-        .tests
-        .iter()
-        .map(|e| {
-            let (entry, case) = project.load_test(&e.id).unwrap();
-            RunTest { entry, case, iteration: None }
-        })
-        .collect();
+    let ids: Vec<String> = project.tests.iter().map(|e| e.id.clone()).collect();
+    let tests = RunTest::prepare(&project, &ids).unwrap();
     let mut req = RunRequest::for_project(&project, "All tests".into(), tests);
     req.base_url = Some(demo.1.clone());
     req.workers = 3; // parallel: same results as a serial run
@@ -175,15 +169,15 @@ async fn runs_the_demo_project() {
     while let Ok(e) = erx.try_recv() {
         events.push(e);
     }
-    assert!(matches!(events.first(), Some(RunEvent::RunStarted { tests, .. }) if tests.len() == 8));
+    assert!(matches!(events.first(), Some(RunEvent::RunStarted { tests, .. }) if tests.len() == 10));
     assert!(matches!(
         events.last(),
-        Some(RunEvent::RunFinished { status: Status::Failed, passed: 6, failed: 1, skipped: 1, .. })
+        Some(RunEvent::RunFinished { status: Status::Failed, passed: 8, failed: 1, skipped: 1, .. })
     ));
 
     // Persisted results.
     let d = store.run_detail(&run_id).await.unwrap();
-    assert_eq!((d.run.passed, d.run.failed, d.run.skipped), (6, 1, 1));
+    assert_eq!((d.run.passed, d.run.failed, d.run.skipped), (8, 1, 1));
     let by_id = |id: &str| d.tests.iter().find(|t| t.test_id == id).unwrap();
     // Hybrid: automated steps ran, manual steps were skipped.
     let hybrid = by_id("TC-0009");
@@ -206,7 +200,12 @@ async fn runs_the_demo_project() {
     let form = by_id("TC-0003");
     assert!(form.steps.iter().find(|s| s.step_id == "send").unwrap().screenshot_path.is_some());
     assert_eq!(by_id("TC-0007").status, Status::Skipped);
-    assert_eq!(provider.opened.lock().unwrap().len(), 7, "manual test opens no session");
+    // Data-driven: one result per row, variables and setVariable resolved.
+    let rows: Vec<_> = d.tests.iter().filter(|t| t.test_id == "TC-0010").collect();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|t| t.status == Status::Passed), "{rows:?}");
+    assert!(rows[0].title.ends_with("[#1 email=ada@example.com]"), "{}", rows[0].title);
+    assert_eq!(provider.opened.lock().unwrap().len(), 9, "manual test opens no session");
 
     sidecar.shutdown().await;
 }
