@@ -2,8 +2,8 @@
 
 ## Current status
 
-- **Phase 4 (Test management and manual testing): done.** Built without a separate proposal. The decisions are listed below for review.
-- **Next:** Phase 5 (Data and execution).
+- **Phase 5 (Data and execution): done**, except reusing a signed-in state between tests (see Known gaps). Built without a separate proposal. The decisions are listed below for review.
+- **Next:** Phase 6.
 
 ## How to run
 
@@ -30,6 +30,51 @@ pnpm clippy && pnpm lint && pnpm typecheck
 4. **Monorepo:** pnpm workspaces plus a Cargo workspace (`qa-protocol`, `qa-core`, `qa-studio`).
 5. **TypeScript is pinned to 6.0.x.** typescript-eslint doesn't support TS 7 (the native compiler) yet.
 6. **UI ↔ Rust commands are typed with tauri-specta** (`2.0.0-rc.29`). The raw frame channel (`preview_subscribe`) sits outside specta and is hand-wired in `src/ipc/frames.ts`.
+
+## Decisions made in Phase 5
+
+1. **Variables are resolved in Rust, per step, just before it runs.** The sidecar never sees `{{…}}`, so the same resolution serves automated, debug and manual runs, and values captured by `setVariable` reach later steps.
+2. **Layer order:** this machine → project → environment (+ secrets) → test → data row → captured. Global ("this machine") variables live in the app's config folder (`variables.json`), never in a project.
+3. **Secrets go in the OS keychain** (`keyring` crate). Only their names are in `qastudio.yaml`. The UI can set or clear a value but never reads it back. Values are masked as `••••••` in labels, results and logs.
+4. **Environments live in `qastudio.yaml`**, so the team shares them. An environment's `baseUrl` replaces the project's for runs.
+5. **Data-driven tests run once per row, each row a separate result** titled `<title> [#N col=value]`. Sources: inline rows, CSV, XLSX (first sheet), JSON, and files must be inside the project.
+6. **Sub-flows (`runTest`) are inlined when the run starts**, not called at run time. Step ids become `<caller>.<id>`, so results stay flat and the debugger works on them like any other step. There's a depth limit of 5, and cycles are rejected.
+7. **Parallel runs and background runs are headless.** The preview shows a single page, so `workers > 1` or "background" uses `HeadlessProvider` (one browser per worker). Debug runs are always one worker in the preview.
+8. **Retries create new attempt rows.** Earlier attempts stay visible in history, and run counts use each test's last attempt.
+9. **The debugger is a run mode, not a separate engine.** Breakpoints are per session (not written to files). Pause-on-failure is on for debug runs, and "retry" can use the editor's unsaved version of the step.
+10. **Firefox and WebKit use preview mode:** a screenshot-based screencast (~6 fps) and Playwright input instead of CDP. Network throttling is Chromium-only. Firefox ignores mobile emulation.
+11. **Changing device or emulation reopens the preview**, because they are browser-context options.
+12. **Spec export** inlines sub-flows and file data, turns rows into a `for` loop, and reads environment values and secrets from `process.env`.
+
+## Done (Phase 5)
+
+- **Protocol 1.4:**
+  - Firefox and WebKit, `session.create.emulation` (device, locale, timezone, geolocation, colour scheme, throttling), `system.devices`.
+  - Test model: `setVariable`, `runTest`, `options.variable`, test `variables` and `data`. Manifest: `variables` and `environments`.
+- **Core:**
+  - `vars` (layers, generators, `\{{` escape, masking), `data` (CSV / XLSX / JSON / inline), `flows` (sub-flow expansion), `secrets` (keychain).
+  - `RunTest::prepare`; runner rewrite with a worker pool, retries, per-step variables, captured values, secret masking, and the debugger (pause, resume, step, skip, retry with an edited step, live breakpoint updates, start at a step).
+  - `Project::save_manifest`.
+- **Sidecar:** Firefox and WebKit launch; preview-mode screencast and input; emulation and throttling; `setVariable`.
+- **Desktop app:**
+  - **Top bar:** environment selector and a Variables button; all five browsers; a device selector (viewport presets plus Playwright's phones, tablets and desktops); an emulation popover; a run-options popover (workers, retries, background); working Pause and Step.
+  - **Variables dialog:** project, this-machine and per-environment variables; environment base URL; secrets set or cleared in the keychain; the list of generators.
+  - **Editor:** a breakpoint dot on each step, a Debug button, "Run from here" per step, test variables and data source (file with Browse, or inline rows), and form fields for `setVariable`, `runTest` and `evaluate` → variable.
+  - **Run view:** a paused bar (Resume / Step / Skip / Retry step / Stop) that stays visible while editing the test, and an "attempt N" badge.
+- **Codegen:** `{{vars}}` as template literals, generators, `setVariable`, `evaluate` → variable, one test per data row.
+- **Sample project:** `TC-0010` is a data-driven, variable-using login test (2 rows).
+- **Tests:**
+  - Rust core: 32 unit tests, plus 4 runner e2e tests (whole sample with 3 workers; stop; variables, data rows and retries against a flaky page; debugger breakpoints, step and retry).
+  - Sidecar: 48 tests, including Firefox and WebKit preview mode and emulation.
+  - Codegen: 30 tests, including running the exported sample spec (now with the data-driven test) with Playwright Test.
+  - UI: 33 tests.
+
+## Verified manually (Phase 5)
+
+- `pnpm dev` with the sample project: the top bar shows the environment selector, Variables button, browser and device selectors, and the emulation, run-options, Pause and Step buttons. The editor shows the Debug button and the "variables, data" details section.
+- A run of the `auth` folder from the desktop UI ran TC-0010 once per data row, in the live preview, and both rows passed. That covers `{{variables}}`, the row columns, `setVariable` and an assertion using the captured value. Results were checked in the project database.
+- **Caught and fixed by hand:** two store selectors returned a new `[]` on every call, which crashed the top bar with an update loop.
+- **Not checked by hand** (I can't click in the app): the Variables dialog and keychain writes, the device and emulation popovers, breakpoints, the paused bar, and Firefox/WebKit in the preview. Their engine side is covered by the runner e2e debugger test and the sidecar browser and emulation tests.
 
 ## Decisions made in Phase 4
 
@@ -236,6 +281,13 @@ pnpm clippy && pnpm lint && pnpm typecheck
 - **"Move to…" takes a typed folder path.** A folder-picker dialog would be nicer.
 - **No undo** for bulk edits or moves. Files are under Git, and these operations always rescan and refresh.
 
-## Next: Phase 5 (Data and execution)
+## Known gaps (Phase 5)
 
-Environments with variables and secrets (OS keychain), `{{variable}}` substitution, data-driven runs from CSV/Excel/JSON, cross-browser (Firefox/WebKit preview mode), device emulation, parallel runs, retries, and the debugger (breakpoints, pause, step, run from here, edit a failed step and re-run).
+- **Signed-in state reuse is not done.** Saving a test's `storageState` and starting other tests from it (`SessionSpec.reuse` is plumbed through but unused) is carried into Phase 6.
+- **No conditionals or loops** in tests beyond data rows.
+- **Tabs, frames, dialogs, uploads and drag-and-drop** are still not modelled as step actions.
+- **Saving variables or environments rewrites `qastudio.yaml` without its comments.**
+- **Renaming an environment loses its secrets.** They're keyed by environment name, so they have to be set again; the app logs a warning.
+- **Spec import doesn't turn template literals or row loops back into variables and data.**
+- **`playwright` (raw code) steps** get `{{…}}` substituted at run time, but on export the raw code is copied as is.
+- **Parallel runs don't show in the preview.** They show live in the Steps tab only.

@@ -23,6 +23,13 @@ baseUrl: http://127.0.0.1:4400 # relative `navigate` URLs resolve against this
 defaults:
   timeoutMs: 5000 # per-step default
   screenshots: onFailure # never | onFailure | always
+variables: # project scope, shared with the team
+  adminEmail: ada@example.com
+environments: # chosen in the top bar
+  - name: staging
+    baseUrl: https://staging.example.com # replaces baseUrl for runs in this environment
+    variables: { apiHost: api.staging.example.com }
+    secrets: [password] # names only; values live in the OS keychain
 ```
 
 ## Test case
@@ -63,26 +70,62 @@ Every locator also accepts `nth` (0-based), which picks one element when several
 
 Actions on a target are strict: if the locator matches several elements, the step fails with `ambiguous`.
 
+### Variables and data
+
+Any string in a step (value, locator text, assertion value, description…) can use `{{name}}`. Write `\{{` for a literal `{{`. Values are looked up in these layers, later ones winning:
+
+1. **This machine:** global variables from the Variables dialog (stored in the app's config folder, never in the project).
+2. **Project:** `variables:` in `qastudio.yaml`.
+3. **Environment:** the selected environment's `variables` and `secrets`. Secret values come from the OS keychain (service `dev.qastudio.app`) and are shown as `••••••` in step labels, results and logs.
+4. **Test:** the test's own `variables:`.
+5. **Data row:** the columns of the current row in a data-driven run.
+6. **Captured:** values set during the run by `setVariable`, or by `evaluate` with `options.variable`.
+
+**Generators** create fresh values each time they are used: `{{$uuid}}`, `{{$now}}` (ISO time), `{{$today}}` (YYYY-MM-DD), `{{$timestamp}}` (ms), and `{{$fake.name}}`, `firstName`, `lastName`, `email`, `phone`, `number`, `word`, `city`, `zip`, `company`, `date`, `futureDate`.
+
+A step that uses a variable which is not defined fails with `invalidStep` and names the missing variables.
+
+```yaml
+variables:
+  loginPage: /login.html
+data: # run once per row; one result per row, titled "<title> [#1 email=…]"
+  file: data/users.csv # CSV (header row), XLSX (first sheet) or JSON (list of objects), inside the project
+  # or inline:
+  # rows:
+  #   - { email: ada@example.com, password: wrong }
+steps:
+  - id: open
+    action: navigate
+    value: '{{loginPage}}'
+  - id: login
+    action: runTest # sub-flow: TC-0100's steps are inlined here
+    value: TC-0100
+```
+
+**Sub-flows.** `runTest` inlines another test's steps when the run starts. They share the caller's variables, their ids become `<caller step id>.<step id>`, and their labels are prefixed with the sub-flow's title. Nesting goes up to 5 levels; cycles are rejected.
+
 ### Actions
 
-| Action                                        | Needs                               | Notes                                                                                |
-| --------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------ |
-| `navigate`                                    | `value` (URL)                       | Relative URLs use `baseUrl`. `options.loadState` sets what to wait for.              |
-| `goBack` / `goForward` / `reload`             | –                                   |                                                                                      |
-| `click` / `dblclick` / `rightClick` / `hover` | `target`                            | `options.button`, `clickCount`, `modifiers`, `force`                                 |
-| `fill`                                        | `target`, `value`                   | Replaces the field's content.                                                        |
-| `type`                                        | `target`, `value`                   | Types key by key (`options.delayMs`).                                                |
-| `press`                                       | `value` (e.g. `Enter`, `Control+A`) | With a `target`, the key goes to that element; otherwise to the page.                |
-| `selectOption`                                | `target`, `value`                   | Matches by option value or label.                                                    |
-| `check` / `uncheck`                           | `target`                            |                                                                                      |
-| `scroll`                                      | `target`, or `value` `"dx,dy"`      |                                                                                      |
-| `wait`                                        | `value` (ms)                        |                                                                                      |
-| `waitFor`                                     | `target`                            | `options.state`: attached \| detached \| visible \| hidden                           |
-| `waitForUrl`                                  | `value`                             | Substring match, or a regex written as `/…/flags`.                                   |
-| `waitForLoadState`                            | –                                   | `options.loadState`                                                                  |
-| `evaluate`                                    | `value` (JS expression)             | The result is recorded as the step output.                                           |
-| `assert`                                      | `assert`                            | See below. Any other action can also carry an `assert`, which runs after the action. |
-| `manual`                                      | –                                   | Skipped in automated runs. Executed by hand in the manual runner (Phase 4).          |
+| Action                                        | Needs                                   | Notes                                                                                |
+| --------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------ |
+| `navigate`                                    | `value` (URL)                           | Relative URLs use `baseUrl`. `options.loadState` sets what to wait for.              |
+| `goBack` / `goForward` / `reload`             | –                                       |                                                                                      |
+| `click` / `dblclick` / `rightClick` / `hover` | `target`                                | `options.button`, `clickCount`, `modifiers`, `force`                                 |
+| `fill`                                        | `target`, `value`                       | Replaces the field's content.                                                        |
+| `type`                                        | `target`, `value`                       | Types key by key (`options.delayMs`).                                                |
+| `press`                                       | `value` (e.g. `Enter`, `Control+A`)     | With a `target`, the key goes to that element; otherwise to the page.                |
+| `selectOption`                                | `target`, `value`                       | Matches by option value or label.                                                    |
+| `check` / `uncheck`                           | `target`                                |                                                                                      |
+| `scroll`                                      | `target`, or `value` `"dx,dy"`          |                                                                                      |
+| `wait`                                        | `value` (ms)                            |                                                                                      |
+| `waitFor`                                     | `target`                                | `options.state`: attached \| detached \| visible \| hidden                           |
+| `waitForUrl`                                  | `value`                                 | Substring match, or a regex written as `/…/flags`.                                   |
+| `waitForLoadState`                            | –                                       | `options.loadState`                                                                  |
+| `evaluate`                                    | `value` (JS expression)                 | The result is recorded as the step output; `options.variable` also stores it.        |
+| `setVariable`                                 | `options.variable`, `value` or `target` | Stores `value`, or the target element's value / text, in the variable.               |
+| `runTest`                                     | `value` (test id)                       | Sub-flow, see above.                                                                 |
+| `assert`                                      | `assert`                                | See below. Any other action can also carry an `assert`, which runs after the action. |
+| `manual`                                      | –                                       | Skipped in automated runs. Executed by hand in the manual runner (Phase 4).          |
 
 ### Assertions
 
@@ -135,7 +178,8 @@ Screenshots are written to `.qastudio/artifacts/<run-id>/<NN>-<test-id>/<NNN>-<s
 
 - **Saving:** the visual editor and the YAML code view both save through the Rust core. It validates the test, refuses the save if the file changed on disk since it was opened, writes atomically, and sets `updatedBy`/`updatedAt`.
 - **Key order:** saved files use a fixed key order (`id` and `title` first, `steps` last; within a step: `id`, `action`, `description`, `target`, …).
-- **Comments** in a YAML file are not preserved when the app saves it.
+- **Comments** in a YAML file are not preserved when the app saves it. The same goes for `qastudio.yaml` when variables or environments are saved from the Variables dialog.
+- **Export to `.spec.ts`:** sub-flows are inlined, data rows become a `for` loop with one test per row, and `{{name}}` becomes a template literal reading a `vars` object (project and test variables, the row, then `process.env` for environment values and secrets). Importing such a spec does not turn them back into variables.
 
 ## Versioning
 

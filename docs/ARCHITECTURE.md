@@ -154,6 +154,18 @@ Chrome ──CDP screencastFrame──► sidecar ──WS binary──► qa-co
   - The annotated PNG goes back as raw bytes through `attachment_upload`, a raw-body IPC command. With a manual run in progress it's attached to the current step.
 - **Demo project:** "Open demo project" opens a copy in the app's data folder (`demo-project/`), so experimenting never edits the repo. An existing copy is reused.
 
+## Data and execution (Phase 5)
+
+- **Run engine** (`qa-core::runner`):
+  - `RunTest::prepare` loads the selected tests, drops archived ones, expands `runTest` sub-flows (`qa-core::flows`) and turns each data row (`qa-core::data`: inline, CSV, XLSX, JSON) into its own `RunTest`.
+  - A queue feeds `workers` (1–8) tasks. Each worker asks the `SessionProvider` for a session per test (`SessionSpec`: browser, viewport, emulation).
+  - The preview provider runs in the live preview; `HeadlessProvider` launches its own headless browser per worker. Background runs and runs with more than one worker always use `HeadlessProvider`.
+  - **Retries:** a failed test runs again up to `retries` times. Each attempt is a new `test_results` row with `attempt` N; the run's counts use only each test's last attempt. The UI gets `testRetrying`.
+- **Variables** (`qa-core::vars::Vars`): layered maps (machine → project → environment + secrets → test → row → captured), resolved per step just before it executes, so `setVariable` values flow to later steps. The sidecar only sees resolved steps; records and labels are masked with `••••••` for secret values.
+- **Secrets** (`qa-core::secrets`): the `SecretStore` trait with `KeychainStore` (the `keyring` crate: macOS Keychain, Windows Credential Manager, Secret Service) and `MemoryStore` for tests. Keys are `<hash of the project path>:<environment>:<name>`, so moving a project means setting its secrets again. The UI can set or clear a value but never reads one back.
+- **Debugger:** single-test runs in the preview. `DebugOptions` holds breakpoints (step ids), pause-on-failure and `startAt` (earlier steps are recorded as skipped). The runner checks a `DebugCommand` channel before each step: `pause`, `resume`, `step`, `skip`, `retry{stepJson?}` (a failed step re-runs, optionally with the editor's edited version) and `setBreakpoints`. Pauses are announced with `paused{reason}` (`breakpoint`, `requested`, `stepping`, `failed`) and `resumed`.
+- **Cross-browser:** Firefox and WebKit run in preview mode (screenshot screencast, Playwright input, no CDP). Emulation is per session (`session.create.emulation`); changing it in the top bar reopens the preview.
+
 ## Engineering conventions
 
 - **Rust:** `clippy -D warnings`. `unwrap`, `expect` and `panic` are denied outside tests. Errors use `thiserror`.

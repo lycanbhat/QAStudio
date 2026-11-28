@@ -1,4 +1,4 @@
-# Host ⇄ sidecar protocol (v1.3)
+# Host ⇄ sidecar protocol (v1.4)
 
 - **Source of truth:** `packages/protocol/src/schema.ts` (TypeBox).
 - **Generated:** `packages/protocol/schema/v1.json`, then the Rust types in `crates/qa-protocol`. A Rust unit test fails if the Rust method table drifts from the schema.
@@ -23,7 +23,7 @@
 | `system.shutdown`                                | –                                                                                 | `{}`, then the sidecar closes browsers and exits                                                                 |
 | `browser.launch`                                 | `browser` (chromium\|chrome\|msedge\|firefox\|webkit), `headless?` (default true) | `browserId`, `version`                                                                                           |
 | `browser.close`                                  | `browserId`                                                                       | `{}`                                                                                                             |
-| `session.create`                                 | `browserId`, `viewport{width,height}`, `deviceScaleFactor?`                       | `sessionId` (one context + one page)                                                                             |
+| `session.create`                                 | `browserId`, `viewport{width,height}`, `deviceScaleFactor?`, `emulation?` _(1.4)_ | `sessionId` (one context + one page)                                                                             |
 | `session.close`                                  | `sessionId`                                                                       | `{}`                                                                                                             |
 | `page.navigate`                                  | `sessionId`, `url`, `waitUntil?`, `timeoutMs?`                                    | `url`, `status?`                                                                                                 |
 | `page.reload` / `page.goBack` / `page.goForward` | `sessionId`, `timeoutMs?`                                                         | `url`                                                                                                            |
@@ -40,7 +40,19 @@
 
 **`step.execute` notes.** A failing step is a _successful_ call: the failure is in `result.status`/`result.error`. JSON-RPC errors are only for problems such as an unknown session. `error.kind` is one of `timeout`, `notFound`, `ambiguous`, `assertion`, `navigation`, `script`, `invalidStep` or `internal`. The sidecar writes screenshots into `context.artifactDir`, which the host chooses.
 
-Phase 1 supports `chromium`, `chrome` and `msedge`. `firefox` and `webkit` return `Unsupported` until Phase 5.
+**Browsers.** `chromium`, `chrome` and `msedge` stream over CDP (`mode: cdp`). Since 1.4, `firefox` and `webkit` are supported in _preview mode_: there is no CDP, so the screencast is a series of JPEG screenshots (about every 150 ms, unchanged frames skipped) and input goes through Playwright's mouse and keyboard. `system.hello` reports `screencast: ["cdp", "preview"]`.
+
+**Emulation** _(1.4)_. `session.create` takes `emulation?`:
+
+- `device`: a Playwright device name from `system.devices` (viewport, user agent, scale factor, touch). On Firefox, `isMobile` and `hasTouch` are dropped.
+- `locale` (e.g. `de-DE`), `timezoneId` (IANA, e.g. `Asia/Kolkata`), `geolocation{latitude,longitude}` (grants the permission), `colorScheme` (`light`\|`dark`).
+- `throttling`: `none`, `fast3g`, `slow3g` (Chromium only, through CDP `Network.emulateNetworkConditions`; ignored with a warning elsewhere) or `offline` (all browsers).
+
+| Method                   | Params | Result                                                                              |
+| ------------------------ | ------ | ----------------------------------------------------------------------------------- |
+| `system.devices` _(1.4)_ | –      | `devices[]` (`name`, `width`, `height`, `deviceScaleFactor`, `isMobile`, `browser`) |
+
+**Step actions added in 1.4.** `setVariable` stores `value` (or, with a `target`, the element's value or text) in `options.variable`, returning it as `result.output`; `evaluate` with `options.variable` does the same with the script's result. The host keeps the variables: the sidecar only sees steps with `{{…}}` already substituted. `runTest` is expanded by the host and is rejected with `invalidStep` if it reaches the sidecar.
 
 ## Notifications (host → sidecar)
 
@@ -87,6 +99,7 @@ Phase 1 supports `chromium`, `chrome` and `msedge`. `firefox` and `webkit` retur
 
 ## Changelog
 
+- **1.4:** Firefox and WebKit (preview mode), `session.create.emulation`, `system.devices`. Test model: `setVariable` and `runTest` actions, `options.variable`, test `variables` and `data` (`DataSource`). Manifest: `variables` and `environments`.
 - **1.3:** added `page.screenshot`. Test model: `archived` and `custom`. Manifest: `customFields` and `requirements`. Plus `FolderMeta` (`_folder.yaml`).
 - **1.2:** added the authoring methods (`locator.*`, `recorder.*`, `spec.*`), the `recorder.step` event and the `playwright` step action.
 - **1.1:** added `step.execute`, `step.highlight` and the test model definitions (`TestCase`, `Step`, `Locator`, `Assertion`, `ProjectManifest`, `StepResult`).
