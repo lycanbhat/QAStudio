@@ -10,3 +10,5 @@ coverage/
 .vite/
 .tmp-*
 apps/desktop/src-tauri/resources/
+qa-studio-prompt.md
+PROGRESS.md 
