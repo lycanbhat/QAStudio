@@ -168,7 +168,7 @@ export type DebugCommand_Deserialize =
 /**  Skip the current step (also turns a failed step into a skipped one). */
 { type: "skip" } | 
 /**  Run the current step again, optionally with an edited definition (JSON `Step`). */
-{ type: "retry"; step_json?: string | null } | { type: "setBreakpoints"; step_ids: string[] };
+{ type: "retry"; stepJson?: string | null } | { type: "setBreakpoints"; stepIds: string[] };
 
 /**  Commands for a paused (or pausable) debug run. */
 export type DebugCommand_Serialize = 
@@ -181,7 +181,7 @@ export type DebugCommand_Serialize =
 /**  Skip the current step (also turns a failed step into a skipped one). */
 { type: "skip" } | 
 /**  Run the current step again, optionally with an edited definition (JSON `Step`). */
-{ type: "retry"; step_json: string | null } | { type: "setBreakpoints"; step_ids: string[] };
+{ type: "retry"; stepJson: string | null } | { type: "setBreakpoints"; stepIds: string[] };
 
 export type DebugInput = DebugInput_Serialize | DebugInput_Deserialize;
 

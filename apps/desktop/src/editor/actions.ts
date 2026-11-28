@@ -141,6 +141,7 @@ export async function startRecording(): Promise<void> {
         browser: app.browser,
         viewport: app.viewport,
         headed: false,
+        emulation: app.emulation,
       });
       useApp.getState().patchPreview({ status: 'open', browserVersion: info.browserVersion, url });
     }

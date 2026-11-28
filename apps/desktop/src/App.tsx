@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { useBackendEvents } from './useBackendEvents';
 import { Annotator } from '@/annotate/Annotator';
 import { HistoryDialog } from '@/manage/history';
+import { VariablesDialog } from '@/vars/VariablesDialog';
 import { autoRun, focusTest, startRun } from '@/run/actions';
 import { useEditor } from '@/editor/store';
 import { useApp } from '@/stores/app';
@@ -101,6 +102,7 @@ export function App() {
       </div>
       <Annotator />
       <HistoryDialog />
+      <VariablesDialog />
     </TooltipProvider>
   );
 }

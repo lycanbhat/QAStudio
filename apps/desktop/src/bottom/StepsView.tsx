@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { Camera, ChevronRight, Wand2 } from 'lucide-react';
+import {
+  Camera,
+  ChevronRight,
+  Pause,
+  Play,
+  Redo2,
+  SkipForward,
+  Square,
+  StepForward,
+  Wand2,
+} from 'lucide-react';
+import { debugCommand, retryPausedStep, stopRun } from '@/run/actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -139,6 +150,15 @@ function TestBlock({ test, activeStep }: { test: TestView; activeStep: number | 
         <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
         <StatusIcon status={test.status} />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{test.title}</span>
+        {test.attempt > 1 && (
+          <Badge
+            variant="outline"
+            className="text-[10px]"
+            title="This test failed before and was retried"
+          >
+            attempt {test.attempt}
+          </Badge>
+        )}
         <span className="font-mono text-[10px] text-muted-foreground">{test.testId}</span>
         <span className="w-14 text-right text-[11px] text-muted-foreground tabular-nums">
           {formatDuration(test.durationMs)}
@@ -157,6 +177,81 @@ function TestBlock({ test, activeStep }: { test: TestView; activeStep: number | 
         </>
       )}
     </section>
+  );
+}
+
+const PAUSE_TEXT: Record<string, string> = {
+  breakpoint: 'Paused at a breakpoint',
+  requested: 'Paused',
+  stepping: 'Paused after stepping',
+  failed: 'Step failed: fix it in the editor and retry, skip it, or continue',
+};
+
+/** Debugger controls while a debug run is paused. */
+function PausedBar() {
+  const paused = useWorkspace((s) => s.run?.paused ?? null);
+  const step = useWorkspace((s) =>
+    s.run?.tests
+      .find((t) => t.testResultId === paused?.testResultId)
+      ?.steps.find((x) => x.index === paused?.stepIndex),
+  );
+  if (!paused) return null;
+  const failed = paused.reason === 'failed';
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-1.5 border-b px-3 py-1.5 text-xs',
+        failed ? 'bg-red-500/10' : 'bg-amber-500/10',
+      )}
+      data-testid="paused-bar"
+    >
+      <Pause className="size-3.5" />
+      <span className="font-medium">{PAUSE_TEXT[paused.reason] ?? 'Paused'}</span>
+      <span className="min-w-0 truncate text-muted-foreground">
+        step {paused.stepIndex + 1}
+        {step ? `: ${step.label}` : ''}
+      </span>
+      <div className="ml-auto flex gap-1">
+        <Button
+          size="xs"
+          onClick={() => debugCommand({ type: 'resume' })}
+          title="Continue to the next breakpoint"
+        >
+          <Play /> {failed ? 'Continue (keep failure)' : 'Resume'}
+        </Button>
+        {!failed && (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => debugCommand({ type: 'step' })}
+            title="Run this step and pause again"
+          >
+            <StepForward /> Step
+          </Button>
+        )}
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => debugCommand({ type: 'skip' })}
+          title="Skip this step"
+        >
+          <SkipForward /> Skip
+        </Button>
+        {failed && (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={retryPausedStep}
+            title="Run the step again, with your edits from the editor"
+          >
+            <Redo2 /> Retry step
+          </Button>
+        )}
+        <Button size="xs" variant="ghost" onClick={stopRun} title="Stop the run">
+          <Square className="fill-red-500 text-red-500" /> Stop
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -230,13 +325,18 @@ export function StepsView() {
           </Button>
         </div>
       )}
-      {mode === 'manual' && hasManual ? (
-        <ManualRunner />
-      ) : mode === 'run' ? (
-        <RunSteps />
-      ) : (
-        <TestEditor />
-      )}
+      <div className="flex h-full flex-col">
+        {mode !== 'manual' && <PausedBar />}
+        <div className="min-h-0 flex-1">
+          {mode === 'manual' && hasManual ? (
+            <ManualRunner />
+          ) : mode === 'run' ? (
+            <RunSteps />
+          ) : (
+            <TestEditor />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -7,6 +7,8 @@ import {
   Crosshair,
   FileDown,
   GripVertical,
+  Bug,
+  Play,
   Plus,
   RotateCcw,
   Save,
@@ -21,6 +23,10 @@ import { useWorkspace } from '@/stores/workspace';
 import { useManual } from '@/manual/store';
 import { startManualRun } from '@/manual/actions';
 import { openHistory } from '@/manage/historyStore';
+import { useDebug } from '@/debug/store';
+import { debugCommand, startRun } from '@/run/actions';
+import { useApp } from '@/stores/app';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { cn } from '@/lib/utils';
 import { exportSpec, revertDraft, saveDraft } from './actions';
 import { usePicker } from './picker';
@@ -41,7 +47,7 @@ function Meta() {
   return (
     <details className="border-b px-3 py-2 text-xs">
       <summary className="cursor-pointer text-muted-foreground">
-        Details: priority, tags, requirements, description
+        Details: priority, tags, requirements, description, variables, data
       </summary>
       <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
         <label className="block">
@@ -127,8 +133,144 @@ function Meta() {
           Archived (hidden, never run)
         </label>
         <CustomFields />
+        <TestData />
       </div>
     </details>
+  );
+}
+
+/** Test-scope variables and the data source for data-driven runs. */
+function TestData() {
+  const draft = useEditor((s) => s.draft);
+  const edit = useEditor((s) => s.edit);
+  const root = useWorkspace((s) => s.project?.root ?? '');
+  if (!draft) return null;
+  const vars = Object.entries(draft.variables ?? {});
+  const setVars = (pairs: [string, string][]) =>
+    edit((t) => ({ ...t, variables: pairs.length ? Object.fromEntries(pairs) : undefined }));
+  const data = draft.data;
+  const mode = data?.file !== undefined ? 'file' : data?.rows !== undefined ? 'rows' : 'none';
+  const rowsText = data?.rows ? JSON.stringify(data.rows, null, 1) : '';
+  const browse = async () => {
+    const picked = await openDialog({
+      defaultPath: root || undefined,
+      filters: [{ name: 'Data', extensions: ['csv', 'xlsx', 'json'] }],
+    });
+    if (typeof picked !== 'string') return;
+    const rel =
+      root && picked.startsWith(root) ? picked.slice(root.length).replace(/^[/\\]+/, '') : picked;
+    edit((t) => ({ ...t, data: { file: rel } }));
+  };
+  return (
+    <>
+      <div className="col-span-full">
+        <span className="mb-0.5 block text-[11px] text-muted-foreground">
+          Test variables (use as {'{{name}}'} in any step; override project and environment values)
+        </span>
+        {vars.map(([k, v], i) => (
+          <div key={i} className="mb-1 flex gap-1">
+            <Input
+              className="h-7 w-40 font-mono"
+              value={k}
+              placeholder="name"
+              onChange={(e) => setVars(vars.map((p, j) => (j === i ? [e.target.value, p[1]] : p)))}
+            />
+            <Input
+              className="h-7 flex-1 font-mono"
+              value={v}
+              placeholder="value"
+              onChange={(e) => setVars(vars.map((p, j) => (j === i ? [p[0], e.target.value] : p)))}
+            />
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label="Remove variable"
+              onClick={() => setVars(vars.filter((_, j) => j !== i))}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+        ))}
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={() => setVars([...vars, [`var${vars.length + 1}`, '']])}
+        >
+          <Plus /> Add variable
+        </Button>
+      </div>
+      <div className="col-span-full">
+        <span className="mb-0.5 block text-[11px] text-muted-foreground">
+          Data-driven: run once per row; columns become variables
+        </span>
+        <div className="flex items-center gap-2">
+          <select
+            className="h-8 rounded-md border bg-background px-2"
+            value={mode}
+            onChange={(e) =>
+              edit((t) => ({
+                ...t,
+                data:
+                  e.target.value === 'file'
+                    ? { file: '' }
+                    : e.target.value === 'rows'
+                      ? { rows: [{}] }
+                      : undefined,
+              }))
+            }
+            aria-label="Data source"
+          >
+            <option value="none">No data (run once)</option>
+            <option value="file">CSV / XLSX / JSON file</option>
+            <option value="rows">Inline rows</option>
+          </select>
+          {mode === 'file' && (
+            <>
+              <Input
+                className="h-8 flex-1 font-mono"
+                placeholder="data/users.csv (relative to the project)"
+                value={data?.file ?? ''}
+                onChange={(e) => edit((t) => ({ ...t, data: { file: e.target.value } }))}
+              />
+              <Button size="xs" variant="outline" onClick={() => void browse()}>
+                Browse…
+              </Button>
+            </>
+          )}
+        </div>
+        {mode === 'rows' && (
+          <textarea
+            key={draft.id}
+            className="mt-1 min-h-20 w-full rounded-md border bg-background p-2 font-mono"
+            defaultValue={rowsText}
+            spellCheck={false}
+            placeholder='[{"email": "a@example.com", "role": "admin"}]'
+            onBlur={(e) => {
+              try {
+                const rows = JSON.parse(e.target.value) as unknown;
+                if (!Array.isArray(rows)) throw new Error('not a list');
+                const clean = rows.map((r) =>
+                  Object.fromEntries(
+                    Object.entries((r ?? {}) as Record<string, unknown>).map(([k, v]) => [
+                      k,
+                      typeof v === 'string' ? v : JSON.stringify(v),
+                    ]),
+                  ),
+                );
+                edit((t) => ({ ...t, data: { rows: clean } }));
+              } catch {
+                useApp.getState().addLog({
+                  level: 'warn',
+                  message: 'Inline rows must be a JSON list of objects',
+                  timestamp: Date.now(),
+                  source: 'app',
+                });
+              }
+            }}
+          />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -136,7 +278,7 @@ function Meta() {
 function CustomFields() {
   const draft = useEditor((s) => s.draft);
   const edit = useEditor((s) => s.edit);
-  const defs = useWorkspace((s) => s.project?.customFields ?? []);
+  const defs = useWorkspace((s) => s.project?.customFields) ?? [];
   if (!draft || !defs.length) return null;
   const set = (key: string, value: string | number | boolean | undefined) =>
     edit((t) => {
@@ -250,6 +392,14 @@ export function TestEditor() {
   const recordedIds = useEditor((s) => s.recordedIds);
   const manualActive = useManual((s) => s.session);
   const git = useWorkspace((s) => s.project?.git ?? false);
+  const runActive = useWorkspace((s) => s.runActive);
+  const debugging = useWorkspace((s) => s.debugging);
+  const engineReady = useApp(
+    (s) => s.sidecar?.state === 'ready' || s.sidecar?.state === 'degraded',
+  );
+  const recording = useEditor((s) => s.recording);
+  const breakpoints = useDebug((s) => (testId ? s.breakpoints[testId] : undefined)) ?? [];
+  const canDebug = engineReady && !runActive && !recording && !manualActive && errors.length === 0;
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
 
@@ -319,6 +469,16 @@ export function TestEditor() {
           <Button
             size="xs"
             variant="outline"
+            disabled={!canDebug}
+            onClick={() => void startRun({ debug: { testId } })}
+            title="Run in the preview with breakpoints; pauses on failure so you can fix and retry the step"
+            data-testid="debug-button"
+          >
+            <Bug /> Debug
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
             disabled={!!manualActive}
             onClick={() => void startManualRun(testId)}
             title="Execute step by step, judging each step"
@@ -382,6 +542,27 @@ export function TestEditor() {
               >
                 <GripVertical className="size-3.5" />
               </span>
+              <button
+                className={cn(
+                  'size-2.5 shrink-0 rounded-full border',
+                  breakpoints.includes(s.id)
+                    ? 'border-red-600 bg-red-500'
+                    : 'border-transparent opacity-0 group-hover:border-red-400 group-hover:opacity-60',
+                )}
+                aria-label={breakpoints.includes(s.id) ? 'Remove breakpoint' : 'Add breakpoint'}
+                title="Breakpoint: pause before this step in debug runs"
+                data-testid={`breakpoint-${i}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useDebug.getState().toggle(testId, s.id);
+                  if (runActive && debugging) {
+                    debugCommand({
+                      type: 'setBreakpoints',
+                      stepIds: useDebug.getState().breakpoints[testId] ?? [],
+                    });
+                  }
+                }}
+              />
               <span className="w-5 text-right font-mono text-[10px] text-muted-foreground">
                 {i + 1}
               </span>
@@ -412,6 +593,20 @@ export function TestEditor() {
                   }
                 />
               </label>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="opacity-0 group-hover:opacity-100"
+                aria-label="Run from here"
+                title="Debug run starting at this step (earlier steps are skipped)"
+                disabled={!canDebug}
+                onClick={(e) => (
+                  e.stopPropagation(),
+                  void startRun({ debug: { testId, startAt: i } })
+                )}
+              >
+                <Play />
+              </Button>
               <Button
                 size="icon-xs"
                 variant="ghost"

@@ -22,6 +22,8 @@ export const ACTIONS: { value: StepAction; label: string; group: string }[] = [
   { value: 'waitFor', label: 'Wait for element', group: 'Wait' },
   { value: 'waitForUrl', label: 'Wait for URL', group: 'Wait' },
   { value: 'waitForLoadState', label: 'Wait for load state', group: 'Wait' },
+  { value: 'setVariable', label: 'Set variable', group: 'Data' },
+  { value: 'runTest', label: 'Run another test (sub-flow)', group: 'Data' },
   { value: 'evaluate', label: 'Run JavaScript', group: 'Advanced' },
   { value: 'playwright', label: 'Run Playwright code', group: 'Advanced' },
   { value: 'manual', label: 'Manual step', group: 'Advanced' },

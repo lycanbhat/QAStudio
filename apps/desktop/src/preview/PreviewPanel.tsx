@@ -33,7 +33,13 @@ export function PreviewPanel() {
       if (open) {
         await commands.previewNavigate(url);
       } else {
-        const info = await commands.previewOpen({ url, browser, viewport, headed: false });
+        const info = await commands.previewOpen({
+          url,
+          browser,
+          viewport,
+          headed: false,
+          emulation: useApp.getState().emulation,
+        });
         patch({ status: 'open', browserVersion: info.browserVersion });
       }
     } catch (e) {

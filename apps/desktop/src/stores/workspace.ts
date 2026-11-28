@@ -3,6 +3,7 @@ import type {
   ProjectInfo_Serialize as ProjectInfo,
   RunEvent_Serialize as RunEvent,
   RunSummary_Serialize as RunSummary,
+  VariablesInfo_Serialize,
   Status,
 } from '@/ipc/bindings';
 import { applyRunEvent, type RunView } from '@/run/runModel';
@@ -34,6 +35,10 @@ interface WorkspaceStore {
   lastStatus: Record<string, Status>;
   highlight: Highlight | null;
   bottomTab: BottomTab;
+  /** Environments and variables of the open project (+ global). */
+  vars: VariablesInfo_Serialize | null;
+  /** The active run is a debug run (Pause/Step enabled). */
+  debugging: boolean;
   stepsMode: 'test' | 'run' | 'manual';
 
   setProject(p: ProjectInfo | null): void;
@@ -61,6 +66,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   lastStatus: {},
   highlight: null,
   bottomTab: 'log',
+  vars: null,
+  debugging: false,
   stepsMode: 'test',
 
   setProject: (project) =>

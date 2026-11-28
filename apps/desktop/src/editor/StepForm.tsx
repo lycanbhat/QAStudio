@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { LocatorField } from './LocatorField';
 import { usePicker } from './picker';
 import { useEditor } from './store';
+import { useWorkspace } from '@/stores/workspace';
 import { ACTIONS } from './actionList';
 import { compact } from './draftModel';
 
@@ -21,7 +22,7 @@ const TARGET_REQUIRED = new Set<StepAction>([
   'uncheck',
   'waitFor',
 ]);
-const TARGET_OPTIONAL = new Set<StepAction>(['press', 'scroll', 'assert']);
+const TARGET_OPTIONAL = new Set<StepAction>(['press', 'scroll', 'assert', 'setVariable']);
 const VALUE_LABEL: Partial<Record<StepAction, string>> = {
   navigate: 'URL (relative to the base URL, or absolute)',
   fill: 'Text',
@@ -33,6 +34,7 @@ const VALUE_LABEL: Partial<Record<StepAction, string>> = {
   evaluate: 'JavaScript expression',
   playwright: 'Playwright code (page and context are in scope)',
   scroll: 'dx,dy (used when there is no target)',
+  setVariable: "Value (used when there is no target; otherwise the element's value or text)",
 };
 const MULTILINE = new Set<StepAction>(['evaluate', 'playwright']);
 
@@ -99,6 +101,8 @@ export function StepForm({ index, step }: { index: number; step: Step }) {
   const pick = (field: 'target' | 'assert' | 'fallback') =>
     usePicker.getState().start({ kind: 'target', stepIndex: index, field });
   const clickLike = ['click', 'dblclick', 'rightClick', 'hover'].includes(step.action);
+  const tests = useWorkspace((s) => s.project?.tests) ?? [];
+  const selfId = useEditor((s) => s.draft?.id);
 
   return (
     <div className="space-y-3 rounded-md border bg-muted/30 p-3 text-sm" data-testid="step-form">
@@ -134,6 +138,39 @@ export function StepForm({ index, step }: { index: number; step: Step }) {
           />
         </Field>
       </div>
+
+      {(step.action === 'setVariable' || step.action === 'evaluate') && (
+        <Field
+          label={`Store the result in variable${step.action === 'evaluate' ? ' (optional)' : ''}; use it later as {{name}}`}
+          wide
+        >
+          <Input
+            className="h-8 font-mono"
+            placeholder="e.g. orderId"
+            value={opts.variable ?? ''}
+            onChange={(e) => setOpt({ variable: e.target.value.trim() || undefined })}
+          />
+        </Field>
+      )}
+
+      {step.action === 'runTest' && (
+        <Field label="Test to run here (its steps are inlined; variables are shared)" wide>
+          <select
+            className="h-8 w-full rounded-md border bg-background px-2 text-sm"
+            value={step.value ?? ''}
+            onChange={(e) => patch({ value: e.target.value })}
+          >
+            <option value="">Choose a test…</option>
+            {tests
+              .filter((t) => t.id !== selfId)
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.id} · {t.title}
+                </option>
+              ))}
+          </select>
+        </Field>
+      )}
 
       {showTarget && (
         <Field label={`Target${TARGET_REQUIRED.has(step.action) ? '' : ' (optional)'}`} wide>
@@ -311,15 +348,17 @@ export function StepForm({ index, step }: { index: number; step: Step }) {
           )}
         </div>
       )}
-      {step.action !== 'assert' && !assertion && step.action !== 'manual' && (
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => setAssert({ type: step.target ? 'visible' : 'urlContains' })}
-        >
-          <Plus /> Add assertion after this step
-        </Button>
-      )}
+      {step.action !== 'assert' &&
+        !assertion &&
+        !['manual', 'runTest', 'setVariable'].includes(step.action) && (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => setAssert({ type: step.target ? 'visible' : 'urlContains' })}
+          >
+            <Plus /> Add assertion after this step
+          </Button>
+        )}
 
       <details className="text-xs">
         <summary className="cursor-pointer text-muted-foreground">More options</summary>
