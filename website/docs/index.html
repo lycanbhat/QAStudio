@@ -192,7 +192,7 @@
         gap: 64px;
         padding-top: 56px;
       }
-      aside.toc {
+      .toc {
         position: sticky;
         top: 84px;
         align-self: start;
@@ -567,7 +567,7 @@
           gap: 0;
           padding-top: 24px;
         }
-        aside.toc {
+        .toc {
           position: static;
           max-height: none;
           padding-bottom: 0;
@@ -642,9 +642,10 @@
         >
         <div class="nav-links">
           <a href="../#features">Features</a>
+          <a href="../#who">Who it's for</a>
+          <a href="../#how">How it works</a>
           <a href="../#compare">Compare</a>
-          <a href="./" class="on">Docs</a>
-          <a href="../#download">Download</a>
+          <a href="./" class="on" aria-current="page">Docs</a>
         </div>
         <div class="nav-right">
           <a class="gh" href="https://github.com/lycanbhat/QAStudio" target="_blank" rel="noopener"
@@ -1893,32 +1894,49 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
         document.querySelectorAll('.toc a').forEach(function (a) {
           links[a.getAttribute('href').slice(1)] = a;
         });
+        var toc = document.getElementById('toc');
+        var articles = Array.prototype.slice.call(document.querySelectorAll('main article'));
         var current = null;
-        var io = new IntersectionObserver(
-          function (entries) {
-            entries.forEach(function (e) {
-              if (!e.isIntersecting) return;
-              if (current) current.classList.remove('on');
-              current = links[e.target.id];
-              if (current) {
-                current.classList.add('on');
-                var toc = document.getElementById('toc');
-                if (window.innerWidth > 960 && current.scrollIntoView) {
-                  var r = current.getBoundingClientRect();
-                  var t = toc.getBoundingClientRect();
-                  if (r.top < t.top || r.bottom > t.bottom)
-                    current.scrollIntoView({ block: 'nearest' });
-                }
-              }
+        // The active section is the last one whose heading has scrolled past the top bar.
+        function update() {
+          var active = articles[0];
+          for (var i = 0; i < articles.length; i++) {
+            if (articles[i].getBoundingClientRect().top <= 120) active = articles[i];
+            else break;
+          }
+          if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) {
+            active = articles[articles.length - 1];
+          }
+          var link = links[active.id];
+          if (link === current) return;
+          if (current) current.classList.remove('on');
+          current = link;
+          if (!current) return;
+          current.classList.add('on');
+          // Keep the active link visible inside the sidebar without scrolling the page.
+          if (window.innerWidth > 960) {
+            var top = current.offsetTop - toc.offsetTop;
+            if (top < toc.scrollTop + 40 || top > toc.scrollTop + toc.clientHeight - 60) {
+              toc.scrollTop = top - toc.clientHeight / 2;
+            }
+          }
+        }
+        var queued = false;
+        window.addEventListener(
+          'scroll',
+          function () {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(function () {
+              queued = false;
+              update();
             });
           },
-          { rootMargin: '-80px 0px -70% 0px' },
+          { passive: true },
         );
-        document.querySelectorAll('main article').forEach(function (a) {
-          io.observe(a);
-        });
+        window.addEventListener('resize', update);
+        update();
         // On small screens the contents start collapsed; close them after a jump.
-        var toc = document.getElementById('toc');
         if (window.innerWidth <= 960) toc.removeAttribute('open');
         toc.addEventListener('click', function (e) {
           if (e.target.closest('a') && window.innerWidth <= 960) toc.removeAttribute('open');
