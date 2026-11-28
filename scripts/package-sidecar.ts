@@ -85,17 +85,21 @@ try {
     const emitTsConfig = resolve(deployTmp, `tsconfig.${pkg}.json`);
     await writeFile(
       emitTsConfig,
+      // Forward slashes throughout: tsc's include globs don't match Windows backslash paths.
       JSON.stringify({
-        extends: resolve(pkgSrc, 'tsconfig.json'),
+        extends: slash(resolve(pkgSrc, 'tsconfig.json')),
         compilerOptions: {
           noEmit: false,
           emitDeclarationOnly: false,
           rewriteRelativeImportExtensions: true,
-          rootDir: resolve(pkgSrc, 'src'),
-          outDir: resolve(pkgOut, 'dist'),
-          typeRoots: [resolve(pkgSrc, 'node_modules/@types'), resolve(root, 'node_modules/@types')],
+          rootDir: slash(resolve(pkgSrc, 'src')),
+          outDir: slash(resolve(pkgOut, 'dist')),
+          typeRoots: [
+            slash(resolve(pkgSrc, 'node_modules/@types')),
+            slash(resolve(root, 'node_modules/@types')),
+          ],
         },
-        include: [resolve(pkgSrc, 'src/**/*.ts')],
+        include: [`${slash(resolve(pkgSrc, 'src'))}/**/*.ts`],
       }),
     );
     run(tscBin, ['-p', emitTsConfig]);
