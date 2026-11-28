@@ -1,11 +1,21 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, ClipboardCopy, Download, Keyboard, Settings, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  ClipboardCopy,
+  Download,
+  ExternalLink,
+  Keyboard,
+  Settings,
+  XCircle,
+} from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { commands, errorMessage, events, inTauri, type PreviewBrowser } from '@/ipc';
 import type { BrowserStatusDto } from '@/ipc/bindings';
 import { useApp } from '@/stores/app';
+import { BrandLogo } from '@/components/BrandLogo';
+import { AUTHOR, AUTHOR_URL, openAuthorSite, useAppVersion } from '@/lib/credit';
 import { buildDiagnosticsText, useSettings, type ThemeMode } from '@/stores/settings';
 
 const SHORTCUTS: { keys: string; description: string }[] = [
@@ -27,6 +37,7 @@ export function SettingsDialog() {
   const [installing, setInstalling] = useState<string | null>(null);
   const [installLog, setInstallLog] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
+  const version = useAppVersion();
 
   useEffect(() => {
     if (!open || !inTauri()) return;
@@ -84,6 +95,7 @@ export function SettingsDialog() {
                 ['browsers', 'Browsers'],
                 ['shortcuts', 'Shortcuts'],
                 ['diagnostics', 'Diagnostics'],
+                ['about', 'About'],
               ] as const
             ).map(([k, lbl]) => (
               <Button
@@ -230,6 +242,20 @@ export function SettingsDialog() {
               <pre className="max-h-64 overflow-auto rounded border bg-muted/40 p-2 font-mono text-[11px]">
                 {buildDiagnosticsText()}
               </pre>
+            </div>
+          )}
+
+          {tab === 'about' && (
+            <div className="flex flex-col items-center gap-2 py-8 text-center">
+              <BrandLogo size="lg" />
+              <div className="text-muted-foreground">Version {version ?? '1.0.0'}</div>
+              <div className="mt-2 text-sm">
+                Developed by <span className="font-medium">{AUTHOR}</span>
+              </div>
+              <Button size="xs" variant="outline" onClick={openAuthorSite}>
+                <ExternalLink className="size-3" /> {AUTHOR_URL.replace('https://', '')}
+              </Button>
+              <div className="mt-4 text-[11px] text-muted-foreground">© 2026 {AUTHOR}</div>
             </div>
           )}
         </div>

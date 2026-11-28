@@ -483,6 +483,7 @@ pub fn run() -> ExitCode {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(move |invoke| {
             if invoke.message.command() == "preview_subscribe" {
                 raw_handler(invoke)

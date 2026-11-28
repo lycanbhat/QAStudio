@@ -3,7 +3,7 @@ import { useApp } from './app';
 import { useWorkspace } from './workspace';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type SettingsTab = 'general' | 'browsers' | 'shortcuts' | 'diagnostics';
+export type SettingsTab = 'general' | 'browsers' | 'shortcuts' | 'diagnostics' | 'about';
 
 const STORAGE_KEY = 'qas-settings-v1';
 

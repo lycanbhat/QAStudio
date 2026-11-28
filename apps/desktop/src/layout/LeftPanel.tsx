@@ -62,6 +62,7 @@ import {
 import { startManualRun } from '@/manual/actions';
 import { openHistory } from '@/manage/historyStore';
 import { cn } from '@/lib/utils';
+import { Credit } from '@/components/Credit';
 import {
   activeFilterCount,
   buildTree,
@@ -921,6 +922,9 @@ export function LeftPanel() {
           </div>
         </div>
       )}
+      <div className="border-t px-3 py-1 text-[10px]" data-testid="credit">
+        <Credit />
+      </div>
     </aside>
   );
 }
