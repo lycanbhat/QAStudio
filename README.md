@@ -23,3 +23,7 @@ pnpm dev
 - Releasing: [docs/RELEASING.md](docs/RELEASING.md)
 
 Developed by [Akshay Bhat](https://akshaybhat.online).
+
+## License
+
+[MIT](LICENSE). Windows builds are signed under the [code signing policy](CODE_SIGNING_POLICY.md).

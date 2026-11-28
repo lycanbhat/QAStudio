@@ -4,6 +4,8 @@ members = ["crates/qa-protocol", "crates/qa-core", "crates/qa-cli", "apps/deskto
 
 [workspace.package]
 version = "1.0.0"
+license = "MIT"
+repository = "https://github.com/lycanbhat/QAStudio"
 edition = "2024"
 rust-version = "1.90"
 publish = false

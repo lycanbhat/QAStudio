@@ -1,0 +1,150 @@
+name: Windows installer (signed)
+
+# Builds the Windows installer on a Windows runner and, when SignPath is set up, has the app
+# and the installer signed through SignPath Foundation (free code signing for open source).
+#
+# SignPath setup (see docs/RELEASING.md):
+#   secret   SIGNPATH_API_TOKEN          token of the SignPath CI user
+#   variable SIGNPATH_ORGANIZATION_ID    from the SignPath organisation page
+#   variable SIGNPATH_PROJECT_SLUG       e.g. QAStudio
+#   variable SIGNPATH_POLICY_SLUG        e.g. release-signing
+# Without the secret the workflow still builds, and uploads an unsigned installer as a
+# workflow artifact (never to a release).
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Attach the signed installer to this release (e.g. v1.0.0). Leave empty to only build.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Stage bundled resources (Node runtime, sidecar, sample project)
+        run: node scripts/package-sidecar.ts
+
+      - name: Build the app (no installer yet)
+        working-directory: apps/desktop
+        run: pnpm tauri build --no-bundle --config src-tauri/tauri.bundle.json
+
+      # ---- Sign the app executable before it goes into the installer ----
+      - name: Upload app executable for signing
+        id: upload-app
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-unsigned
+          path: target/release/qa-studio.exe
+          if-no-files-found: error
+
+      - name: Sign app executable (SignPath)
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: app-exe
+          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-app
+
+      - name: Use the signed executable
+        if: env.SIGNPATH_API_TOKEN != ''
+        shell: pwsh
+        run: Copy-Item signed-app/qa-studio.exe target/release/qa-studio.exe -Force
+
+      # ---- Build the installer around the (signed) executable ----
+      - name: Build the installer
+        working-directory: apps/desktop
+        run: pnpm tauri bundle --bundles nsis --config src-tauri/tauri.bundle.json
+
+      - name: Name the installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Copy-Item $setup.FullName out/QA-Studio-Windows-x64-setup.exe
+
+      - name: Upload installer for signing
+        id: upload-installer
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-unsigned
+          path: out/QA-Studio-Windows-x64-setup.exe
+          if-no-files-found: error
+
+      - name: Sign installer (SignPath)
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Check signatures
+        if: env.SIGNPATH_API_TOKEN != ''
+        shell: pwsh
+        run: |
+          Copy-Item signed/QA-Studio-Windows-x64-setup.exe out/QA-Studio-Windows-x64-setup.exe -Force
+          foreach ($f in 'target/release/qa-studio.exe', 'out/QA-Studio-Windows-x64-setup.exe') {
+            $s = Get-AuthenticodeSignature $f
+            Write-Host "$f : $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "$f is not validly signed" }
+          }
+
+      - name: Keep the installer as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SIGNPATH_API_TOKEN != '' && 'QA-Studio-Windows-signed' || 'QA-Studio-Windows-unsigned' }}
+          path: out/QA-Studio-Windows-x64-setup.exe
+
+      # ---- Attach to the GitHub release (signed builds only) ----
+      - name: Attach to release and refresh checksums
+        if: env.SIGNPATH_API_TOKEN != '' && env.RELEASE_TAG != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd out
+          gh release upload "$RELEASE_TAG" QA-Studio-Windows-x64-setup.exe --clobber -R "$GITHUB_REPOSITORY"
+          if gh release download "$RELEASE_TAG" -p SHA256SUMS.txt -R "$GITHUB_REPOSITORY"; then
+            grep -v 'QA-Studio-Windows-x64-setup.exe' SHA256SUMS.txt > sums.tmp || true
+            sha256sum QA-Studio-Windows-x64-setup.exe >> sums.tmp
+            sort -k2 sums.tmp > SHA256SUMS.txt
+            gh release upload "$RELEASE_TAG" SHA256SUMS.txt --clobber -R "$GITHUB_REPOSITORY"
+          fi

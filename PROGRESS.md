@@ -6,6 +6,8 @@
 
 - **Release 1.0.0:** Settings → About and a credit line under the test tree link to akshaybhat.online. The macOS (universal), Windows x64 and Linux x64 (.deb/.rpm/.AppImage) installers are built from a Mac (see `docs/RELEASING.md`). They are unsigned: signing needs an Apple Developer ID and a Windows code-signing certificate.
 
+- **Open source (MIT) and Windows signing:** `LICENSE`, `CODE_SIGNING_POLICY.md`, and `.github/workflows/windows-release.yml`, which builds on a Windows runner and signs the app and installer through SignPath Foundation once the project is approved and its secrets are set (see `docs/RELEASING.md`).
+
 ## How to run
 
 ```sh

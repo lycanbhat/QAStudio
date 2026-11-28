@@ -3,11 +3,11 @@
 All three installers can be built from a Mac. The version is set in `Cargo.toml`
 (`[workspace.package]`), `apps/desktop/src-tauri/tauri.conf.json` and the `package.json` files.
 
-| Platform          | Output                                                                          | How                               |
-| ----------------- | ------------------------------------------------------------------------------- | --------------------------------- |
-| macOS (universal) | `target/universal-apple-darwin/release/bundle/dmg/QA Studio_<v>_universal.dmg`  | see below                         |
-| Windows x64       | `target/x86_64-pc-windows-msvc/release/bundle/nsis/QA Studio_<v>_x64-setup.exe` | `pnpm -C apps/desktop build:win`  |
-| Linux x64         | `target/linux/{deb,rpm,appimage}/`                                              | `scripts/build-linux.sh` (Docker) |
+| Platform          | Output                                                                                 | How                                                     |
+| ----------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| macOS (universal) | `target/universal-apple-darwin/release/bundle/dmg/QA Studio_<v>_universal.dmg`         | see below                                               |
+| Windows x64       | signed: GitHub Actions; unsigned: `target/x86_64-pc-windows-msvc/release/bundle/nsis/` | `windows-release.yml`; `pnpm -C apps/desktop build:win` |
+| Linux x64         | `target/linux/{deb,rpm,appimage}/`                                                     | `scripts/build-linux.sh` (Docker)                       |
 
 The bundles include their own Node runtime. Each build first stages it with the sidecar, the demo
 project and the demo app in `apps/desktop/src-tauri/resources/`, so stage again before switching
@@ -69,12 +69,47 @@ before staging, with `com.apple.security.cs.allow-jit`,
 Without signing, users open it with right-click → Open, or run
 `xattr -cr "/Applications/QA Studio.app"`.
 
-### Windows: Authenticode
+### Windows: SignPath Foundation (free for open source)
 
-Requires a code-signing certificate from a CA (an OV/EV certificate on a hardware token or a cloud
-HSM, or Azure Trusted Signing). Set `bundle.windows.signCommand` in `tauri.conf.json` to a
-command that signs `%1`, for example `osslsigncode` or `relic` when cross-building from macOS.
-Without signing, SmartScreen shows "Windows protected your PC" → More info → Run anyway.
+QA Studio is MIT-licensed, so its Windows builds can be signed for free by
+[SignPath Foundation](https://signpath.org/). The certificate is issued to SignPath Foundation, so
+Windows shows it as the publisher. Signing only works for builds made by GitHub Actions from this
+repository, so the signed installer comes from
+[`.github/workflows/windows-release.yml`](../.github/workflows/windows-release.yml), not from the
+local cross-build.
+
+**One-time setup**
+
+1. Apply at <https://signpath.org/apply> with the repository URL. The project must stay open source,
+   and everyone with access needs multi-factor authentication on GitHub and SignPath.
+2. Once approved, in SignPath:
+   - install the SignPath GitHub app on the repository and add GitHub Actions as a trusted build
+     system;
+   - create two artifact configurations: **`app-exe`** (a zip holding `qa-studio.exe`, sign the PE
+     file) and **`installer`** (a zip holding `QA-Studio-Windows-x64-setup.exe`, sign the PE file);
+   - note the signing policy slug (usually `release-signing`). Each request on it is approved by
+     hand in SignPath;
+   - create a CI user and copy its API token.
+3. In the GitHub repository settings → Secrets and variables → Actions:
+   - secret `SIGNPATH_API_TOKEN`;
+   - variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_POLICY_SLUG`.
+
+**Each release**
+
+- Pushing a `v*` tag, or running the workflow by hand with `release_tag`, builds on Windows, signs
+  `qa-studio.exe`, builds the installer around it, signs the installer, checks both signatures and
+  attaches `QA-Studio-Windows-x64-setup.exe` to the release (replacing an unsigned one and updating
+  `SHA256SUMS.txt`).
+- Approve the two signing requests in SignPath while the workflow waits.
+- Release notes of signed releases must include: _Free code signing provided by SignPath.io,
+  certificate by SignPath Foundation._ The policy is in
+  [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md).
+
+Without the secret, the workflow still builds and keeps an unsigned installer as a workflow
+artifact, which is a quick way to check the Windows build itself.
+
+Without signing, SmartScreen shows "Windows protected your PC" → More info → Run anyway, and
+Windows 11 Smart App Control blocks the app outright.
 
 ### Linux
 
