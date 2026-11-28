@@ -12,6 +12,10 @@ import { CoverageView } from './CoverageView';
 import { ApiView } from './ApiView';
 import { A11yView } from './A11yView';
 import { PerfView } from './PerfView';
+import { ServerView } from '@/project/ServerView';
+import { SERVER_STATE, useWebServer } from '@/project/store';
+import { Circle } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 const CodeView = lazy(() => import('@/editor/CodeView').then((m) => ({ default: m.CodeView })));
 const DashboardView = lazy(() =>
@@ -27,6 +31,7 @@ export function BottomPanel() {
   const networkCount = useEvidence((s) =>
     s.history ? s.history.data.network.length : s.network.length,
   );
+  const serverState = useWebServer((s) => s.state);
   const errorCount = useEvidence((s) =>
     s.history ? s.history.data.errors.length : s.errors.length,
   );
@@ -76,6 +81,9 @@ export function BottomPanel() {
         <TabsTrigger value="perf" className="flex-none text-xs">
           Performance
         </TabsTrigger>
+        <TabsTrigger value="server" className="flex-none text-xs">
+          <Circle className={cn('size-2 fill-current', SERVER_STATE[serverState].dot)} /> Server
+        </TabsTrigger>
         <TabsTrigger value="log" className="flex-none text-xs">
           Engine log
         </TabsTrigger>
@@ -118,6 +126,9 @@ export function BottomPanel() {
       </TabsContent>
       <TabsContent value="perf" className="min-h-0 flex-1">
         <PerfView />
+      </TabsContent>
+      <TabsContent value="server" className="min-h-0 flex-1">
+        <ServerView />
       </TabsContent>
       <TabsContent value="log" className="min-h-0 flex-1">
         <LogView />

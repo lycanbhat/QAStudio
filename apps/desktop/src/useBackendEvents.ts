@@ -8,6 +8,7 @@ import { stopRecording } from '@/editor/actions';
 import { usePicker } from '@/editor/picker';
 import { useEvidence } from '@/evidence/store';
 import type { Step } from '@qastudio/protocol';
+import { appendServerLine, useWebServer } from '@/project/store';
 
 let didInitialRestore = false;
 
@@ -17,6 +18,10 @@ export function useBackendEvents(): void {
     if (!inTauri()) return;
     const s = useApp.getState();
     const unlisteners = [
+      events.webServerEvent.listen((e) => {
+        useWebServer.setState({ state: e.payload.state });
+        if (e.payload.line !== null) appendServerLine(e.payload.line);
+      }),
       events.sidecarStatusEvent.listen((e) => {
         s.setSidecar(e.payload);
         if (e.payload.state === 'ready' && e.payload.restarts > 0) {

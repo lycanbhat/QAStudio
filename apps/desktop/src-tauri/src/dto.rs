@@ -358,6 +358,8 @@ pub struct ProjectInfo {
     pub root: String,
     pub name: String,
     pub base_url: Option<String>,
+    /// `webServer.command`: how to start the app under test, if set.
+    pub web_server_command: Option<String>,
     pub tests: Vec<qa_core::project::TestEntry>,
     pub folders: Vec<qa_core::manage::FolderEntry>,
     pub custom_fields: Vec<CustomFieldInfo>,

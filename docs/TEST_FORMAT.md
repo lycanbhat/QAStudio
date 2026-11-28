@@ -23,6 +23,12 @@ baseUrl: http://127.0.0.1:4400 # relative `navigate` URLs resolve against this
 defaults:
   timeoutMs: 5000 # per-step default
   screenshots: onFailure # never | onFailure | always
+webServer: # optional: how to start the app under test (like Playwright's webServer)
+  command: npm run dev # run through your shell in the project folder
+  cwd: web # optional, relative to the project folder
+  url: http://localhost:3000 # optional; defaults to baseUrl; "up" = accepts connections
+  timeoutMs: 120000 # optional; how long to wait for the url
+  env: { PORT: '3000' } # optional
 variables: # project scope, shared with the team
   adminEmail: ada@example.com
 environments: # chosen in the top bar
@@ -52,6 +58,10 @@ tracker:
   issueType: Bug
   secretName: issue_tracker_token
 ```
+
+**Creating a project.** Use **New project** in the app (or open a folder without `qastudio.yaml`, which offers the same). Pick your app's folder, its URL and, optionally, its start command. QA Studio writes `qastudio.yaml` and an empty `tests/` folder there.
+
+**Starting the app under test.** With `webServer` set, the **App** button in the top bar starts the command and opens the URL in the preview. The **Server** tab shows the command's output as a terminal would. Runs start it automatically when the URL isn't answering. If something already answers at the URL (for example, you started it in your own terminal), QA Studio uses that and starts nothing. Stopping it stops the whole process tree. On macOS and Linux the command runs through your login shell (`$SHELL -ilc`), so `npm`, `pnpm` and nvm work even when QA Studio was opened from the Dock. On Windows it runs through `cmd /C`. When the selected environment has a different `baseUrl`, the local server is not started.
 
 ## Test case
 

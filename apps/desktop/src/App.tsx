@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useBackendEvents } from './useBackendEvents';
 import { HistoryDialog } from '@/manage/history';
 import { VariablesDialog } from '@/vars/VariablesDialog';
+import { ProjectDialog } from '@/project/ProjectDialog';
 import { DomSnapshotDialog } from '@/evidence/DomSnapshotDialog';
 import { VisualDiffDialog } from '@/evidence/VisualDiffDialog';
 import { ResponsiveDialog } from '@/evidence/ResponsiveDialog';
@@ -144,6 +145,7 @@ export function App() {
       </div>
       <HistoryDialog />
       <VariablesDialog />
+      <ProjectDialog />
       <DomSnapshotDialog />
       <VisualDiffDialog />
       <ResponsiveDialog />

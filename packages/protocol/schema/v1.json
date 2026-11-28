@@ -2322,6 +2322,9 @@
           "description": "Relative navigate URLs resolve against this",
           "type": "string"
         },
+        "webServer": {
+          "$ref": "#/definitions/WebServer"
+        },
         "defaults": {
           "additionalProperties": false,
           "type": "object",
@@ -3684,6 +3687,38 @@
         "load",
         "networkidle"
       ]
+    },
+    "WebServer": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "properties": {
+        "command": {
+          "description": "Shell command, run in the project folder (or cwd)",
+          "type": "string"
+        },
+        "cwd": {
+          "description": "Working directory, relative to the project folder",
+          "type": "string"
+        },
+        "url": {
+          "description": "URL that answers once the app is up (default: baseUrl)",
+          "type": "string"
+        },
+        "timeoutMs": {
+          "minimum": 1000,
+          "description": "How long to wait for the URL (default 120000)",
+          "type": "integer"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

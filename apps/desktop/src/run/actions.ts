@@ -6,6 +6,7 @@ import { fromDetail } from './runModel';
 import { useEditor } from '@/editor/store';
 import { useManual } from '@/manual/store';
 import { useDebug } from '@/debug/store';
+import { refreshWebServer } from '@/project/actions';
 import { useEvidence } from '@/evidence/store';
 import type { DebugCommand } from '@/ipc/bindings';
 import { loadTest, saveDraft, stopRecording } from '@/editor/actions';
@@ -20,6 +21,7 @@ export async function openProject(path: string | 'demo'): Promise<void> {
     log('info', `Opened project ${p.name} (${p.tests.length} tests)`);
     void refreshRuns();
     void refreshVars();
+    void refreshWebServer();
     void useEvidence.getState().refreshMeta();
   } catch (e) {
     log('error', `Could not open project: ${errorMessage(e)}`);
@@ -33,6 +35,7 @@ export async function restoreProject(): Promise<void> {
     useWorkspace.getState().setProject(p);
     void refreshRuns();
     void refreshVars();
+    void refreshWebServer();
     void useEvidence.getState().refreshMeta();
   }
 }

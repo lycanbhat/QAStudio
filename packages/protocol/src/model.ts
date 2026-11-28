@@ -441,6 +441,24 @@ export const FolderMeta = Obj(
   { $id: 'FolderMeta' },
 );
 
+/** How to start the app under test (like Playwright's `webServer`). */
+export const WebServer = Obj(
+  {
+    command: Type.String({ description: 'Shell command, run in the project folder (or cwd)' }),
+    cwd: Type.Optional(
+      Type.String({ description: 'Working directory, relative to the project folder' }),
+    ),
+    url: Type.Optional(
+      Type.String({ description: 'URL that answers once the app is up (default: baseUrl)' }),
+    ),
+    timeoutMs: Type.Optional(
+      Type.Integer({ minimum: 1000, description: 'How long to wait for the URL (default 120000)' }),
+    ),
+    env: Type.Optional(Type.Record(Type.String(), Type.String())),
+  },
+  { $id: 'WebServer' },
+);
+
 export const ProjectManifest = Obj(
   {
     schemaVersion: Type.Integer({ minimum: 1 }),
@@ -448,6 +466,7 @@ export const ProjectManifest = Obj(
     baseUrl: Type.Optional(
       Type.String({ description: 'Relative navigate URLs resolve against this' }),
     ),
+    webServer: Type.Optional(WebServer),
     defaults: Type.Optional(
       Obj({
         timeoutMs: Type.Optional(Type.Integer({ minimum: 0 })),
@@ -593,6 +612,7 @@ export type ImportedTest = Static<typeof ImportedTest>;
 export type CustomFieldDef = Static<typeof CustomFieldDef>;
 export type Environment = Static<typeof Environment>;
 export type DataSource = Static<typeof DataSource>;
+export type WebServer = Static<typeof WebServer>;
 export type FolderMeta = Static<typeof FolderMeta>;
 export type MockRule = Static<typeof MockRule>;
 export type Region = Static<typeof Region>;

@@ -4,6 +4,7 @@ mod commands;
 mod dto;
 mod manage_cmds;
 mod preview;
+mod webserver;
 mod workspace;
 
 use std::path::PathBuf;
@@ -172,6 +173,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::preview_frame_ack,
             commands::project_open,
             commands::project_open_demo,
+            commands::project_create,
+            commands::project_settings_save,
+            commands::web_server_start,
+            commands::web_server_stop,
+            commands::web_server_status,
             commands::project_restore,
             commands::project_reload,
             commands::test_get,
@@ -251,6 +257,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             RunProgressEvent,
             PlanNotificationEvent,
             BrowserInstallEvent,
+            webserver::WebServerEvent,
             RecorderStepEvent,
             PageConsoleEvent,
             PageErrorEvent,
@@ -519,6 +526,7 @@ pub fn run() -> ExitCode {
         if let RunEvent::Exit = event
             && let Some(state) = handle.try_state::<AppState>()
         {
+            state.workspace.web.stop_blocking();
             if let Some(mut child) = state.demo_server.blocking_lock().take() {
                 let _ = child.kill();
                 let _ = child.wait();

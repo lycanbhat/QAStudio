@@ -40,6 +40,7 @@ import { useSettings } from '@/stores/settings';
 import { startRecording, stopRecording } from '@/editor/actions';
 import { openVariables } from '@/vars/store';
 import { cn } from '@/lib/utils';
+import { ServerButton } from '@/project/ServerButton';
 
 function Hint({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -734,6 +735,7 @@ export function TopBar() {
         </Hint>
       </div>
 
+      <ServerButton />
       <EngineStatus />
       <Hint label="Settings, theme, browsers, shortcuts & diagnostics (⌘/Ctrl+,)">
         <Button

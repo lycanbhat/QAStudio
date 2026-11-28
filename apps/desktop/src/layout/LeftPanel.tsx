@@ -1,5 +1,7 @@
 import { useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { isNotAProject } from '@/project/actions';
+import { openNewProject } from '@/project/store';
 import {
   AlertTriangle,
   Archive,
@@ -73,7 +75,13 @@ const DRAG_TYPE = 'application/x-qas-tests';
 
 async function pickProject() {
   const dir = await openDialog({ directory: true, title: 'Open QA Studio project' });
-  if (typeof dir === 'string') await openProject(dir).catch(() => undefined);
+  if (typeof dir !== 'string') return;
+  try {
+    await openProject(dir);
+  } catch (e) {
+    // A plain folder (e.g. your app's repo): offer to make it a project.
+    if (isNotAProject(e)) openNewProject(dir);
+  }
 }
 
 /** Inline text prompt shown under the header (new test / folder, rename, tag…). */
@@ -789,6 +797,17 @@ export function LeftPanel() {
             </Hint>
           </>
         )}
+        <Hint label="New project…">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New project"
+            disabled={!inTauri()}
+            onClick={() => openNewProject()}
+          >
+            <FolderPlus />
+          </Button>
+        </Hint>
         <Hint label="Open project folder…">
           <Button
             variant="ghost"
@@ -880,7 +899,15 @@ export function LeftPanel() {
           <FolderTree className="size-8 opacity-50" />
           <p className="text-sm">No project open</p>
           <div className="flex flex-col gap-2">
-            <Button size="sm" disabled={!inTauri()} onClick={() => void pickProject()}>
+            <Button size="sm" disabled={!inTauri()} onClick={() => openNewProject()}>
+              <FolderPlus /> New project…
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!inTauri()}
+              onClick={() => void pickProject()}
+            >
               <FolderOpen /> Open project…
             </Button>
             <Button

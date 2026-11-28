@@ -50,6 +50,8 @@ pub struct Workspace {
     open_guard: Mutex<()>,
     run: std::sync::Mutex<Option<RunHandle>>,
     fired_schedules: std::sync::Mutex<std::collections::HashSet<(i64, String)>>,
+    /// The project's `webServer` (the app under test), started on demand.
+    pub web: Arc<crate::webserver::WebServerManager>,
 }
 
 fn err(e: impl std::fmt::Display) -> CommandError {
@@ -59,6 +61,7 @@ fn err(e: impl std::fmt::Display) -> CommandError {
 impl Workspace {
     pub fn new(app: AppHandle, sidecar: Sidecar, preview: Arc<Preview>) -> Self {
         Self {
+            web: Arc::new(crate::webserver::WebServerManager::new(app.clone())),
             app,
             sidecar,
             preview,
@@ -103,6 +106,7 @@ impl Workspace {
             root: p.root.to_string_lossy().into(),
             name: p.manifest.name.clone(),
             base_url: p.manifest.base_url.clone(),
+            web_server_command: p.manifest.web_server.as_ref().map(|w| w.command.clone()),
             tests: p.tests.clone(),
             folders: p.folders(),
             custom_fields: p
@@ -161,6 +165,10 @@ impl Workspace {
         }
         self.save_last_project(&project.root);
         let info = Self::info(&project);
+        let switching = self.open.lock().await.as_ref().is_some_and(|o| o.project.root != project.root);
+        if switching {
+            self.web.stop().await;
+        }
         let project_mocks = project.manifest.mocks.clone();
         if let Some(old) = self.open.lock().await.replace(OpenProject { project, store }) {
             old.store.close().await;
@@ -445,12 +453,81 @@ impl Workspace {
     }
 
     /// Tests ready to run: sub-flows expanded, one entry per data row.
+    /// The open project's web server, unless the chosen environment points elsewhere.
+    pub async fn web_server_spec(
+        &self,
+        environment: Option<&str>,
+    ) -> CmdResult<Option<crate::webserver::WebServerSpec>> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let m = &open.project.manifest;
+        let spec = crate::webserver::WebServerSpec::from_manifest(&open.project.root, m)
+            .map_err(CommandError::msg)?;
+        let env_base = environment
+            .and_then(|n| m.environments.iter().find(|e| e.name == n))
+            .and_then(|e| e.base_url.clone());
+        Ok(spec.filter(|s| {
+            env_base.as_deref().is_none_or(|b| b.trim_end_matches('/') == s.url.trim_end_matches('/'))
+        }))
+    }
+
+    /// Create a project in `root` (typically the app's own repo) and open it.
+    pub async fn create_project(
+        &self,
+        root: PathBuf,
+        name: String,
+        base_url: Option<String>,
+        command: Option<String>,
+    ) -> CmdResult<ProjectInfo> {
+        let ws = web_server_from(command);
+        tokio::task::spawn_blocking({
+            let root = root.clone();
+            move || Project::create(&root, &name, base_url.as_deref(), ws)
+        })
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+        self.open(root).await
+    }
+
+    /// Edit the project's name, app URL and start command (`qastudio.yaml`).
+    pub async fn save_project_settings(
+        &self,
+        name: String,
+        base_url: Option<String>,
+        command: Option<String>,
+    ) -> CmdResult<ProjectInfo> {
+        let mut guard = self.open.lock().await;
+        let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let mut m = open.project.manifest.clone();
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(CommandError::msg("The project needs a name"));
+        }
+        m.name = name.to_string();
+        m.base_url = base_url.map(|u| u.trim().to_string()).filter(|u| !u.is_empty());
+        m.web_server = match (web_server_from(command), m.web_server.take()) {
+            // Keep cwd / url / env / timeout when only the command changes.
+            (Some(new), Some(mut old)) => {
+                old.command = new.command;
+                Some(old)
+            }
+            (new, _) => new,
+        };
+        open.project.save_manifest(m).map_err(err)?;
+        Ok(Self::info(&open.project))
+    }
+
     pub async fn start_run(&self, req: RunStartRequest) -> CmdResult<String> {
         if self.run_active() {
             return Err(CommandError::msg("A run is already in progress"));
         }
         if req.test_ids.is_empty() {
             return Err(CommandError::msg("Select at least one test"));
+        }
+        // Start the app under test first if the project says how (and it isn't up yet).
+        if let Some(spec) = self.web_server_spec(req.environment.as_deref()).await? {
+            self.web.ensure(&spec).await.map_err(CommandError::msg)?;
         }
         let workers = req.workers.unwrap_or(1).clamp(1, 8) as usize;
         let background = req.background.unwrap_or(false) || workers > 1;
@@ -1197,4 +1274,9 @@ pub fn demo_project_copy(app: &AppHandle) -> Result<PathBuf, String> {
         }
     }
     Ok(dest)
+}
+
+fn web_server_from(command: Option<String>) -> Option<qa_protocol::WebServer> {
+    let command = command.map(|c| c.trim().to_string()).filter(|c| !c.is_empty())?;
+    serde_json::from_value(serde_json::json!({ "command": command })).ok()
 }

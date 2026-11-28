@@ -270,3 +270,54 @@ pub async fn recorder_stop(state: State<'_, AppState>) -> CmdResult<()> {
     }
     Ok(())
 }
+
+/// Turn a folder into a QA Studio project and open it.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_create(
+    state: State<'_, AppState>,
+    path: String,
+    name: String,
+    base_url: Option<String>,
+    command: Option<String>,
+) -> CmdResult<ProjectInfo> {
+    state.workspace.create_project(std::path::PathBuf::from(path), name, base_url, command).await
+}
+
+/// Save the project's name, app URL and start command.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_settings_save(
+    state: State<'_, AppState>,
+    name: String,
+    base_url: Option<String>,
+    command: Option<String>,
+) -> CmdResult<ProjectInfo> {
+    state.workspace.save_project_settings(name, base_url, command).await
+}
+
+/// Start the app under test (the project's `webServer` command) and wait until it answers.
+#[tauri::command]
+#[specta::specta]
+pub async fn web_server_start(state: State<'_, AppState>) -> CmdResult<crate::webserver::WebServerStatus> {
+    let spec = state
+        .workspace
+        .web_server_spec(None)
+        .await?
+        .ok_or_else(|| CommandError::msg("Set a start command for this project first"))?;
+    state.workspace.web.ensure(&spec).await.map_err(CommandError::msg)?;
+    Ok(state.workspace.web.status())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn web_server_stop(state: State<'_, AppState>) -> CmdResult<crate::webserver::WebServerStatus> {
+    state.workspace.web.stop().await;
+    Ok(state.workspace.web.status())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn web_server_status(state: State<'_, AppState>) -> crate::webserver::WebServerStatus {
+    state.workspace.web.status()
+}

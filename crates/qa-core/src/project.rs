@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use qa_protocol::{ProjectManifest, TestCase, TestKind};
+use qa_protocol::{ProjectManifest, TestCase, TestKind, WebServer};
 use serde::{Deserialize, Serialize};
 
 use crate::model::wire_name;
@@ -317,6 +317,39 @@ impl Project {
         Ok(p)
     }
 
+    /// Turn a folder (usually the app's own repo) into a project: writes
+    /// `qastudio.yaml` and an empty `tests/` folder. Fails if it is one already.
+    pub fn create(
+        root: impl AsRef<Path>,
+        name: &str,
+        base_url: Option<&str>,
+        web_server: Option<WebServer>,
+    ) -> Result<Self, ProjectError> {
+        let root = root.as_ref();
+        let io = |source| ProjectError::Io { path: root.to_path_buf(), source };
+        std::fs::create_dir_all(root).map_err(io)?;
+        let manifest_path = root.join(MANIFEST_FILE);
+        if manifest_path.exists() {
+            return Err(invalid(&manifest_path, "this folder is already a QA Studio project"));
+        }
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(invalid(&manifest_path, "the project needs a name"));
+        }
+        std::fs::create_dir_all(root.join(TESTS_DIR)).map_err(io)?;
+        let manifest: ProjectManifest = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 1,
+            "name": name,
+            "baseUrl": base_url.map(str::trim).filter(|u| !u.is_empty()),
+            "webServer": web_server,
+            "defaults": { "timeoutMs": 5000, "screenshots": "onFailure" },
+        }))
+        .map_err(|e| invalid(&manifest_path, e.to_string()))?;
+        let mut p = Self { root: root.to_path_buf(), manifest: manifest.clone(), tests: Vec::new() };
+        p.save_manifest(manifest)?;
+        Self::open(root)
+    }
+
     pub fn data_dir(&self) -> PathBuf {
         self.root.join(DATA_DIR)
     }
@@ -594,6 +627,7 @@ impl Project {
             "schemaVersion",
             "name",
             "baseUrl",
+            "webServer",
             "defaults",
             "variables",
             "environments",
@@ -630,6 +664,29 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creates_a_project_in_an_existing_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("my-app");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("package.json"), "{}").unwrap();
+        let ws: WebServer = serde_json::from_value(
+            serde_json::json!({"command": "npm run dev", "url": "http://localhost:3000"}),
+        )
+        .unwrap();
+        let p = Project::create(&root, " My app ", Some("http://localhost:3000"), Some(ws)).unwrap();
+        assert_eq!(p.manifest.name, "My app");
+        assert_eq!(p.manifest.base_url.as_deref(), Some("http://localhost:3000"));
+        assert_eq!(p.manifest.web_server.as_ref().map(|w| w.command.as_str()), Some("npm run dev"));
+        assert!(root.join(TESTS_DIR).is_dir());
+        let text = std::fs::read_to_string(root.join(MANIFEST_FILE)).unwrap();
+        assert!(
+            text.starts_with("schemaVersion: 1\nname: My app\nbaseUrl: http://localhost:3000\nwebServer:\n"),
+            "{text}"
+        );
+        assert!(Project::create(&root, "Again", None, None).is_err(), "already a project");
+    }
 
     fn write(root: &Path, rel: &str, text: &str) {
         let p = root.join(rel);

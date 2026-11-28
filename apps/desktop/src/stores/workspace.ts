@@ -22,6 +22,7 @@ export type BottomTab =
   | 'a11y'
   | 'perf'
   | 'data'
+  | 'server'
   | 'log';
 
 export interface Highlight {
