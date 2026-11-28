@@ -4,6 +4,8 @@
 
 - **Phase 9 (Packaging & polish: cross-OS installers, first-run browser download, onboarding sample project, app settings & performance tuning): done.** All 9 build phases are implemented and verified.
 
+- **Release 1.0.0:** Settings → About and a credit line under the test tree link to akshaybhat.online. The macOS (universal), Windows x64 and Linux x64 (.deb/.rpm/.AppImage) installers are built from a Mac (see `docs/RELEASING.md`). They are unsigned: signing needs an Apple Developer ID and a Windows code-signing certificate.
+
 ## How to run
 
 ```sh
