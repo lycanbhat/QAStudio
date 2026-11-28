@@ -20,7 +20,16 @@ const run = (cmd: string, args: string[]) =>
 const slash = (p: string) => p.replace(/\\/g, '/');
 // The platform the bundle is for (defaults to this machine). Set QA_STUDIO_TARGET_PLATFORM=win32
 // together with QA_STUDIO_NODE_BIN=<path to node.exe> to stage a Windows build from macOS.
-const targetWin = (process.env.QA_STUDIO_TARGET_PLATFORM || process.platform) === 'win32';
+const targetWin =
+  process.argv.includes('--windows') ||
+  (process.env.QA_STUDIO_TARGET_PLATFORM || process.platform) === 'win32';
+if (targetWin && process.platform !== 'win32' && !process.env.QA_STUDIO_NODE_BIN) {
+  console.error(
+    'Staging a Windows build on another OS needs a Windows node.exe: set QA_STUDIO_NODE_BIN=<path to node.exe> ' +
+      '(from https://nodejs.org/dist/, the win-x64 zip of the same Node version).',
+  );
+  process.exit(1);
+}
 const nodeBinDest = resolve(outDir, 'runtime', targetWin ? 'node.exe' : 'node');
 
 await rm(outDir, { recursive: true, force: true });

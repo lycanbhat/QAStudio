@@ -5,8 +5,11 @@ import { spawn } from 'node:child_process';
 import { startDemoServer } from '../demo-app/server.ts';
 
 const demo = await startDemoServer(4400).catch((e: unknown) => {
+  const inUse = (e as NodeJS.ErrnoException).code === 'EADDRINUSE';
   console.warn(
-    `demo app not started (${e instanceof Error ? e.message : String(e)}); is port 4400 in use?`,
+    inUse
+      ? 'demo app: port 4400 is already in use; using whatever is serving there'
+      : `demo app not started (${e instanceof Error ? e.message : String(e)})`,
   );
   return null;
 });

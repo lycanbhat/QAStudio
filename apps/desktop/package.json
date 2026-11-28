@@ -6,8 +6,8 @@
   "scripts": {
     "dev:web": "vite",
     "build:web": "tsc -p . && vite build",
-    "build:mac": "tauri build --config src-tauri/tauri.bundle.json",
-    "build:win": "tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.bundle.json",
+    "build:mac": "node ../../scripts/package-sidecar.ts && tauri build --config src-tauri/tauri.bundle.json",
+    "build:win": "node ../../scripts/package-sidecar.ts --windows && tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.bundle.json",
     "tauri": "tauri",
     "typecheck": "tsc -p .",
     "test": "vitest run"

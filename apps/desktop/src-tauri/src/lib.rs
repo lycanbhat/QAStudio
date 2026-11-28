@@ -96,7 +96,10 @@ pub async fn ensure_demo_server(app: &AppHandle, holder: &tokio::sync::Mutex<Opt
     match qa_core::process::command(&node)
         .arg(&entry)
         .arg("4400")
-        .stdin(Stdio::null())
+        // The server exits when this pipe closes, i.e. whenever the app goes away.
+        // The pipe's write end lives in the stored `Child` until then.
+        .env("QASTUDIO_WATCH_STDIN", "1")
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()

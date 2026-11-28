@@ -39,8 +39,11 @@ export function startDemoServer(port = 0): Promise<{ server: Server; url: string
       }
     })();
   });
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    // e.g. EADDRINUSE: reject instead of crashing the process with an unhandled 'error'.
+    server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {
+      server.off('error', reject);
       const addr = server.address();
       const p = typeof addr === 'object' && addr ? addr.port : port;
       resolve({ server, url: `http://127.0.0.1:${p}` });
@@ -51,4 +54,11 @@ export function startDemoServer(port = 0): Promise<{ server: Server; url: string
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { url } = await startDemoServer(Number(process.argv[2] ?? 4400));
   console.log(`demo app at ${url}`);
+  // Started by QA Studio: the app holds our stdin open, so when it exits in any way
+  // (quit, force-quit, crash) the pipe closes and we go too instead of lingering on :4400.
+  if (process.env.QASTUDIO_WATCH_STDIN === '1') {
+    process.stdin.on('end', () => process.exit(0));
+    process.stdin.on('close', () => process.exit(0));
+    process.stdin.resume();
+  }
 }
