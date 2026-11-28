@@ -17,7 +17,7 @@ use qa_protocol::{
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -326,7 +326,7 @@ async fn kill(child: &mut Child) {
 async fn run_once(inner: &Arc<Inner>, shutdown: &mut watch::Receiver<bool>) -> RunEnd {
     let cfg = &inner.cfg;
     let token = random_token();
-    let mut cmd = Command::new(&cfg.node);
+    let mut cmd = crate::process::async_command(&cfg.node);
     cmd.args(&cfg.args)
         .env("QASTUDIO_TOKEN", &token)
         .envs(cfg.extra_env.iter().cloned())

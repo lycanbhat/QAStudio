@@ -14,6 +14,7 @@ pub mod manage;
 pub mod manual;
 pub mod model;
 pub mod notify;
+pub mod process;
 pub mod project;
 pub mod reports;
 pub mod rpc_client;

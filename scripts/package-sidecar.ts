@@ -18,14 +18,17 @@ const quote = (a: string) => (isWin && /\s/.test(a) ? `"${a}"` : a);
 const run = (cmd: string, args: string[]) =>
   execFileSync(quote(cmd), args.map(quote), { cwd: root, stdio: 'inherit', shell: isWin });
 const slash = (p: string) => p.replace(/\\/g, '/');
-const nodeBinDest = resolve(outDir, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node');
+// The platform the bundle is for (defaults to this machine). Set QA_STUDIO_TARGET_PLATFORM=win32
+// together with QA_STUDIO_NODE_BIN=<path to node.exe> to stage a Windows build from macOS.
+const targetWin = (process.env.QA_STUDIO_TARGET_PLATFORM || process.platform) === 'win32';
+const nodeBinDest = resolve(outDir, 'runtime', targetWin ? 'node.exe' : 'node');
 
 await rm(outDir, { recursive: true, force: true });
 await mkdir(resolve(outDir, 'examples'), { recursive: true });
 await mkdir(resolve(outDir, 'runtime'), { recursive: true });
 
 await copyFile(nodeBinSrc, nodeBinDest);
-if (process.platform !== 'win32') {
+if (!targetWin) {
   await chmod(nodeBinDest, 0o755);
 }
 

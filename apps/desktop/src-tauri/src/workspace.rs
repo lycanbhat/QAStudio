@@ -93,7 +93,7 @@ impl Workspace {
     }
 
     fn info(p: &Project) -> ProjectInfo {
-        let git = std::process::Command::new("git")
+        let git = qa_core::process::command("git")
             .arg("-C")
             .arg(&p.root)
             .args(["rev-parse", "--is-inside-work-tree"])
@@ -1022,7 +1022,7 @@ impl Workspace {
                 ok: true,
             }
             .emit(&app);
-            let mut cmd = tokio::process::Command::new(&node);
+            let mut cmd = qa_core::process::async_command(&node);
             cmd.arg(&cli_js)
                 .arg("install")
                 .arg(&b_clone)
@@ -1100,7 +1100,7 @@ fn playwright_cli_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn local_tz_offset_secs() -> i64 {
-    let Ok(out) = std::process::Command::new("date").arg("+%z").output() else { return 0 };
+    let Ok(out) = qa_core::process::command("date").arg("+%z").output() else { return 0 };
     let s = String::from_utf8_lossy(&out.stdout);
     let trimmed = s.trim();
     if trimmed.len() != 5 {

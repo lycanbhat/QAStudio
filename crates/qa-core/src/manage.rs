@@ -480,7 +480,7 @@ impl Project {
     /// Git history of a test file (empty if the project is not in a Git repo).
     pub fn history(&self, id: &str) -> Result<Vec<Revision>, ProjectError> {
         let entry = self.entry(id)?;
-        let out = std::process::Command::new("git")
+        let out = crate::process::command("git")
             .arg("-C")
             .arg(&self.root)
             .args(["log", "--follow", "--format=%H%x1f%an%x1f%aI%x1f%s", "-n", "100", "--"])
@@ -514,7 +514,7 @@ impl Project {
             return Err(invalid(&self.root, "invalid revision"));
         }
         // The file may have been renamed since: ask git for the path at that commit.
-        let path_at = std::process::Command::new("git")
+        let path_at = crate::process::command("git")
             .arg("-C")
             .arg(&self.root)
             .args(["log", "--follow", "--name-only", "--format=%H", "--"])
@@ -531,7 +531,7 @@ impl Project {
                 }
                 None
             });
-        let toplevel = std::process::Command::new("git")
+        let toplevel = crate::process::command("git")
             .arg("-C")
             .arg(&self.root)
             .args(["rev-parse", "--show-prefix"])
@@ -543,7 +543,7 @@ impl Project {
             Some(p) => format!("{hash}:{p}"),
             None => format!("{hash}:{toplevel}{}", entry.path),
         };
-        let out = std::process::Command::new("git")
+        let out = crate::process::command("git")
             .arg("-C")
             .arg(&self.root)
             .args(["show", &spec])
@@ -694,7 +694,7 @@ mod tests {
     fn git_history_and_file_at() {
         let (d, mut p) = setup();
         let git = |args: &[&str]| {
-            std::process::Command::new("git")
+            crate::process::command("git")
                 .arg("-C")
                 .arg(d.path())
                 .args(args)

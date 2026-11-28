@@ -58,7 +58,8 @@ fn demo_server_entry(app: &AppHandle) -> Option<PathBuf> {
 
 async fn demo_port_listening() -> bool {
     matches!(
-        tokio::time::timeout(Duration::from_millis(120), tokio::net::TcpStream::connect("127.0.0.1:4400")).await,
+        tokio::time::timeout(Duration::from_millis(120), tokio::net::TcpStream::connect("127.0.0.1:4400"))
+            .await,
         Ok(Ok(_))
     )
 }
@@ -83,7 +84,7 @@ pub async fn ensure_demo_server(app: &AppHandle, holder: &tokio::sync::Mutex<Opt
         return;
     };
     let node = node_binary(Some(app));
-    match std::process::Command::new(&node)
+    match qa_core::process::command(&node)
         .arg(&entry)
         .arg("4400")
         .stdin(Stdio::null())
