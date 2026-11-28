@@ -1,0 +1,1947 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Studio docs: step-by-step guide</title>
+    <meta
+      name="description"
+      content="Step-by-step guide to QA Studio: install, create a project, record and edit tests, run and debug them, read results and run in CI."
+    />
+    <meta name="theme-color" content="#0b0b0c" />
+    <link rel="icon" type="image/svg+xml" href="../logo.svg" />
+    <link rel="apple-touch-icon" href="../icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0b0b0c;
+        --bg-raise: #111113;
+        --line: rgba(236, 235, 231, 0.09);
+        --line-2: rgba(236, 235, 231, 0.16);
+        --text: #ecebe7;
+        --text-2: #b9b8b3;
+        --muted: #807f7a;
+        --faint: #55554f;
+        --accent: #6fe3f6;
+        --warn: #f0c062;
+        --serif: 'Instrument Serif', 'Times New Roman', serif;
+        --sans: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        --gutter: max(16px, calc((100vw - 1200px) / 2));
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 84px;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 400 16px/1.7 var(--sans);
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      ::selection {
+        background: var(--accent);
+        color: #000;
+      }
+      .wrap {
+        padding-inline: var(--gutter);
+      }
+
+      /* Nav */
+      nav.top {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: rgba(11, 11, 12, 0.85);
+        backdrop-filter: saturate(140%) blur(12px);
+        -webkit-backdrop-filter: saturate(140%) blur(12px);
+        border-bottom: 1px solid var(--line);
+      }
+      .nav-in {
+        display: flex;
+        align-items: center;
+        height: 60px;
+        gap: 32px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+      }
+      .brand img {
+        width: 22px;
+        height: 22px;
+      }
+      .brand .ver {
+        font: 400 11px var(--mono);
+        color: var(--muted);
+        border: 1px solid var(--line-2);
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+      .nav-links {
+        display: flex;
+        gap: 28px;
+        font-size: 14px;
+        color: var(--muted);
+        margin-left: auto;
+      }
+      .nav-links a:hover,
+      .nav-links a.on {
+        color: var(--text);
+      }
+      .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-size: 14px;
+      }
+      .gh {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--text-2);
+      }
+      .gh:hover {
+        color: var(--text);
+      }
+      .gh svg {
+        width: 16px;
+        height: 16px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 999px;
+        background: var(--text);
+        color: #0b0b0c;
+        font-weight: 500;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: #fff;
+      }
+
+      /* Page header */
+      .head {
+        padding-top: 88px;
+        padding-bottom: 56px;
+        border-bottom: 1px solid var(--line);
+      }
+      .kicker {
+        font: 400 13px var(--mono);
+        color: var(--muted);
+      }
+      .head h1 {
+        margin: 22px 0 0;
+        font: 400 clamp(52px, 8vw, 104px) / 0.95 var(--serif);
+        letter-spacing: -0.025em;
+      }
+      .head h1 em {
+        color: var(--muted);
+      }
+      .head p {
+        margin: 26px 0 0;
+        max-width: 640px;
+        font-size: 18px;
+        font-weight: 300;
+        color: var(--text-2);
+      }
+      .quick {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 26px;
+        margin-top: 30px;
+        font: 400 13px var(--mono);
+        color: var(--muted);
+      }
+      .quick a {
+        color: var(--text-2);
+        border-bottom: 1px solid var(--line-2);
+      }
+      .quick a:hover {
+        color: var(--text);
+        border-color: var(--text);
+      }
+
+      /* Layout */
+      .layout {
+        display: grid;
+        grid-template-columns: 240px minmax(0, 1fr);
+        gap: 64px;
+        padding-top: 56px;
+      }
+      aside.toc {
+        position: sticky;
+        top: 84px;
+        align-self: start;
+        max-height: calc(100vh - 100px);
+        overflow-y: auto;
+        padding-bottom: 40px;
+        font-size: 14px;
+        scrollbar-width: thin;
+      }
+      .toc summary {
+        display: none;
+      }
+      .toc .grp {
+        font: 400 11px var(--mono);
+        color: var(--faint);
+        margin: 26px 0 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .toc .grp:first-of-type {
+        margin-top: 0;
+      }
+      .toc a {
+        display: flex;
+        gap: 10px;
+        padding: 5px 0 5px 12px;
+        color: var(--muted);
+        border-left: 1px solid var(--line);
+        transition:
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .toc a span {
+        font: 400 11px var(--mono);
+        color: var(--faint);
+        padding-top: 3px;
+        min-width: 18px;
+      }
+      .toc a:hover {
+        color: var(--text);
+      }
+      .toc a.on {
+        color: var(--text);
+        border-left-color: var(--accent);
+      }
+      .toc a.on span {
+        color: var(--accent);
+      }
+
+      /* Content */
+      main {
+        max-width: 760px;
+        padding-bottom: 80px;
+      }
+      .part {
+        font: 400 12px var(--mono);
+        color: var(--muted);
+        margin: 96px 0 0;
+        padding-top: 18px;
+        border-top: 1px solid var(--line-2);
+      }
+      .part:first-child {
+        margin-top: 0;
+      }
+      .part b {
+        color: var(--text);
+        font-weight: 400;
+      }
+      article {
+        padding-top: 48px;
+      }
+      article h2 {
+        margin: 0;
+        font: 400 clamp(32px, 4vw, 44px) / 1.05 var(--serif);
+        letter-spacing: -0.015em;
+        display: flex;
+        gap: 16px;
+        align-items: baseline;
+      }
+      article h2 .no {
+        font: 400 13px var(--mono);
+        color: var(--faint);
+        letter-spacing: 0;
+        flex: none;
+        min-width: 26px;
+      }
+      article h2 a.anchor {
+        opacity: 0;
+        font: 400 16px var(--mono);
+        color: var(--faint);
+        transition: opacity 0.15s;
+      }
+      article h2:hover a.anchor {
+        opacity: 1;
+      }
+      article > p,
+      article > ul,
+      article > ol,
+      article > .callout,
+      article > pre,
+      article > .tbl,
+      article > h3,
+      article > .steps {
+        margin-left: 42px;
+      }
+      article > p.lede {
+        margin-top: 16px;
+        color: var(--text-2);
+        font-size: 17px;
+        font-weight: 300;
+      }
+      article p {
+        margin-top: 14px;
+        margin-bottom: 0;
+        color: var(--text-2);
+      }
+      article h3 {
+        margin-top: 34px;
+        margin-bottom: 0;
+        font-size: 17px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+      }
+      article ul {
+        margin-top: 12px;
+        padding-left: 0;
+        list-style: none;
+        color: var(--text-2);
+      }
+      article ul li {
+        position: relative;
+        padding-left: 22px;
+        margin: 6px 0;
+      }
+      article ul li::before {
+        content: '—';
+        position: absolute;
+        left: 0;
+        color: var(--faint);
+      }
+      article b,
+      article strong {
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      /* Numbered steps */
+      ol.steps {
+        list-style: none;
+        counter-reset: st;
+        padding: 0;
+        margin-top: 22px;
+        border-left: 1px solid var(--line);
+      }
+      ol.steps > li {
+        counter-increment: st;
+        position: relative;
+        padding: 0 0 22px 34px;
+        color: var(--text-2);
+      }
+      ol.steps > li:last-child {
+        padding-bottom: 4px;
+      }
+      ol.steps > li::before {
+        content: counter(st);
+        position: absolute;
+        left: -12px;
+        top: 1px;
+        width: 23px;
+        height: 23px;
+        border-radius: 50%;
+        background: var(--bg);
+        border: 1px solid var(--line-2);
+        display: grid;
+        place-items: center;
+        font: 400 11px var(--mono);
+        color: var(--text);
+      }
+      ol.steps > li > p:first-child {
+        margin-top: 0;
+      }
+      ol.steps ul {
+        margin-top: 8px;
+      }
+      ol.steps pre {
+        margin-top: 12px;
+      }
+
+      code {
+        font: 400 0.86em var(--mono);
+        color: var(--text);
+        background: rgba(236, 235, 231, 0.06);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+      kbd {
+        font: 400 12px var(--mono);
+        color: var(--text);
+        border: 1px solid var(--line-2);
+        border-bottom-width: 2px;
+        border-radius: 5px;
+        padding: 1px 6px;
+        background: var(--bg-raise);
+        white-space: nowrap;
+      }
+      .ui {
+        color: var(--text);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      pre {
+        position: relative;
+        margin: 18px 0 0;
+        padding: 18px 20px;
+        background: var(--bg-raise);
+        border: 1px solid var(--line-2);
+        border-radius: 10px;
+        overflow-x: auto;
+        font: 400 13px/1.75 var(--mono);
+        color: var(--text-2);
+      }
+      pre code {
+        all: unset;
+        white-space: pre;
+      }
+      pre .c {
+        color: var(--faint);
+      }
+      pre .k {
+        color: var(--muted);
+      }
+      pre .x {
+        color: var(--accent);
+      }
+      pre[data-file]::before {
+        content: attr(data-file);
+        display: block;
+        margin: -6px 0 12px;
+        font-size: 11px;
+        color: var(--faint);
+      }
+      .copy {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        font: 400 11px var(--mono);
+        color: var(--muted);
+        background: var(--bg);
+        border: 1px solid var(--line-2);
+        border-radius: 6px;
+        padding: 3px 8px;
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 0.15s;
+      }
+      pre:hover .copy,
+      .copy:focus {
+        opacity: 1;
+      }
+      .copy:hover {
+        color: var(--text);
+      }
+
+      .callout {
+        margin-top: 20px;
+        padding: 14px 18px;
+        border-left: 2px solid var(--accent);
+        background: rgba(111, 227, 246, 0.05);
+        border-radius: 0 8px 8px 0;
+        color: var(--text-2);
+        font-size: 15px;
+      }
+      .callout.warn {
+        border-left-color: var(--warn);
+        background: rgba(240, 192, 98, 0.05);
+      }
+      .callout b:first-child {
+        font: 400 11px var(--mono);
+        color: var(--accent);
+        display: block;
+        margin-bottom: 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .callout.warn b:first-child {
+        color: var(--warn);
+      }
+
+      .tbl {
+        margin-top: 18px;
+        overflow-x: auto;
+        border-top: 1px solid var(--line-2);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14.5px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 11px 14px 11px 0;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+        color: var(--text-2);
+      }
+      th {
+        font: 400 11px var(--mono);
+        color: var(--faint);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        padding-top: 14px;
+      }
+      td:first-child {
+        color: var(--text);
+        white-space: nowrap;
+      }
+
+      .next {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin-top: 96px;
+      }
+      .next a {
+        border: 1px solid var(--line-2);
+        border-radius: 10px;
+        padding: 18px 20px;
+        transition: border-color 0.15s;
+      }
+      .next a:hover {
+        border-color: var(--text-2);
+      }
+      .next small {
+        display: block;
+        font: 400 11px var(--mono);
+        color: var(--faint);
+      }
+      .next span {
+        font: 400 24px var(--serif);
+      }
+
+      footer {
+        border-top: 1px solid var(--line);
+        padding-top: 24px;
+        padding-bottom: 40px;
+        margin-top: 40px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        font: 400 12px var(--mono);
+        color: var(--faint);
+      }
+      footer a {
+        color: var(--text-2);
+      }
+      footer a:hover {
+        color: var(--accent);
+      }
+
+      @media (max-width: 960px) {
+        .nav-links {
+          display: none;
+        }
+        .nav-right {
+          margin-left: auto;
+        }
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0;
+          padding-top: 24px;
+        }
+        aside.toc {
+          position: static;
+          max-height: none;
+          padding-bottom: 0;
+          margin-bottom: 40px;
+          border: 1px solid var(--line-2);
+          border-radius: 10px;
+          padding: 0 16px;
+        }
+        .toc summary {
+          display: flex;
+          justify-content: space-between;
+          cursor: pointer;
+          padding: 14px 0;
+          font: 400 13px var(--mono);
+          color: var(--text-2);
+          list-style: none;
+        }
+        .toc summary::-webkit-details-marker {
+          display: none;
+        }
+        .toc summary::after {
+          content: '+';
+          color: var(--muted);
+        }
+        .toc[open] summary::after {
+          content: '−';
+        }
+        .toc .list {
+          padding-bottom: 16px;
+        }
+      }
+      @media (max-width: 640px) {
+        article > p,
+        article > ul,
+        article > ol,
+        article > .callout,
+        article > pre,
+        article > .tbl,
+        article > h3,
+        article > .steps {
+          margin-left: 0;
+        }
+        article h2 .no {
+          display: none;
+        }
+        .next {
+          grid-template-columns: 1fr;
+        }
+        .nav-right .gh span {
+          display: none;
+        }
+        .head {
+          padding-top: 56px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="gh-i" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+        />
+      </symbol>
+    </svg>
+
+    <nav class="top">
+      <div class="wrap nav-in">
+        <a class="brand" href="../"
+          ><img src="../logo.svg" alt="" />QA Studio <span class="ver">1.0</span></a
+        >
+        <div class="nav-links">
+          <a href="../#features">Features</a>
+          <a href="../#compare">Compare</a>
+          <a href="./" class="on">Docs</a>
+          <a href="../#download">Download</a>
+        </div>
+        <div class="nav-right">
+          <a class="gh" href="https://github.com/lycanbhat/QAStudio" target="_blank" rel="noopener"
+            ><svg><use href="#gh-i" /></svg><span>GitHub</span></a
+          >
+          <a class="btn" href="../#download">Download</a>
+        </div>
+      </div>
+    </nav>
+
+    <header class="head wrap">
+      <div class="kicker">Documentation · QA Studio 1.0</div>
+      <h1>How to use <em>QA Studio.</em></h1>
+      <p>
+        A step-by-step guide from installing the app to running tests in CI. Read it top to bottom
+        the first time, or jump to the task you need.
+      </p>
+      <div class="quick">
+        <span>Jump to:</span>
+        <a href="#install">Install</a>
+        <a href="#create-project">Create a project</a>
+        <a href="#record">Record a test</a>
+        <a href="#run">Run tests</a>
+        <a href="#ci">Run in CI</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+      </div>
+    </header>
+
+    <div class="wrap layout">
+      <details class="toc" id="toc" open>
+        <summary>On this page</summary>
+        <div class="list">
+          <div class="grp">Get started</div>
+          <a href="#install"><span>01</span>Install</a>
+          <a href="#first-launch"><span>02</span>First launch</a>
+          <a href="#tour"><span>03</span>The window</a>
+          <a href="#demo"><span>04</span>Try the sample project</a>
+          <div class="grp">Projects</div>
+          <a href="#create-project"><span>05</span>Create a project</a>
+          <a href="#start-app"><span>06</span>Start your app</a>
+          <a href="#import"><span>07</span>Import existing tests</a>
+          <div class="grp">Write tests</div>
+          <a href="#record"><span>08</span>Record a test</a>
+          <a href="#editor"><span>09</span>Edit steps visually</a>
+          <a href="#yaml"><span>10</span>Write tests in YAML</a>
+          <a href="#variables"><span>11</span>Variables &amp; secrets</a>
+          <a href="#data"><span>12</span>Data &amp; reusable flows</a>
+          <a href="#manual"><span>13</span>Manual &amp; hybrid tests</a>
+          <a href="#checks"><span>14</span>API, a11y &amp; visual checks</a>
+          <a href="#organise"><span>15</span>Organise tests</a>
+          <div class="grp">Run</div>
+          <a href="#run"><span>16</span>Run tests</a>
+          <a href="#debug"><span>17</span>Debug a test</a>
+          <a href="#run-manual"><span>18</span>Run a manual test</a>
+          <a href="#plans"><span>19</span>Plans &amp; schedules</a>
+          <a href="#ci"><span>20</span>Run in CI</a>
+          <div class="grp">Results</div>
+          <a href="#results"><span>21</span>Read results</a>
+          <a href="#failures"><span>22</span>Investigate a failure</a>
+          <a href="#bugs"><span>23</span>Report a bug</a>
+          <div class="grp">Reference</div>
+          <a href="#ref-actions"><span>24</span>Actions</a>
+          <a href="#ref-locators"><span>25</span>Locators</a>
+          <a href="#ref-assertions"><span>26</span>Assertions</a>
+          <a href="#shortcuts"><span>27</span>Keyboard shortcuts</a>
+          <a href="#troubleshooting"><span>28</span>Troubleshooting</a>
+        </div>
+      </details>
+
+      <main>
+        <!-- ============ GET STARTED ============ -->
+        <div class="part"><b>Part 1</b> · Get started</div>
+
+        <article id="install">
+          <h2>
+            <span class="no">01</span>Install QA Studio<a class="anchor" href="#install">#</a>
+          </h2>
+          <p class="lede">
+            The installers are self-contained. You don't need Node, Playwright or anything else on
+            your machine.
+          </p>
+          <h3>macOS (Apple Silicon and Intel)</h3>
+          <ol class="steps">
+            <li>
+              Download <code>QA-Studio-macOS-universal.dmg</code> from the
+              <a href="../#download"><b>download section</b></a
+              >.
+            </li>
+            <li>Open the <code>.dmg</code> and drag <b>QA Studio</b> into <b>Applications</b>.</li>
+            <li>
+              The first time, right-click the app in Applications and choose
+              <span class="ui">Open</span>, then <span class="ui">Open</span> again. You only need
+              to do this once.
+            </li>
+          </ol>
+          <div class="callout warn">
+            <b>If macOS says the app "is damaged" or "can't be opened"</b>
+            The 1.0 build isn't notarised by Apple yet. Run this once in Terminal, then open the app
+            normally:
+          </div>
+          <pre><code>xattr -cr "/Applications/QA Studio.app"</code></pre>
+
+          <h3>Windows 10 and 11</h3>
+          <ol class="steps">
+            <li>Download <code>QA-Studio-Windows-x64-setup.exe</code>.</li>
+            <li>
+              Run it. If SmartScreen shows "Windows protected your PC", click
+              <span class="ui">More info</span> → <span class="ui">Run anyway</span>.
+            </li>
+            <li>Follow the installer, then start QA Studio from the Start menu.</li>
+          </ol>
+
+          <h3>Linux (x64)</h3>
+          <ol class="steps">
+            <li>
+              <p><b>Any distribution:</b> download the AppImage, make it executable and run it:</p>
+              <pre><code>chmod +x QA-Studio-Linux-x64.AppImage
+./QA-Studio-Linux-x64.AppImage</code></pre>
+            </li>
+            <li>
+              <p><b>Ubuntu / Debian:</b></p>
+              <pre><code>sudo apt install ./QA-Studio-Linux-x64.deb</code></pre>
+            </li>
+            <li>
+              <p><b>Fedora / RHEL / openSUSE:</b></p>
+              <pre><code>sudo dnf install ./QA-Studio-Linux-x64.rpm</code></pre>
+            </li>
+          </ol>
+        </article>
+
+        <article id="first-launch">
+          <h2>
+            <span class="no">02</span>First launch: download a browser<a
+              class="anchor"
+              href="#first-launch"
+              >#</a
+            >
+          </h2>
+          <p class="lede">
+            QA Studio drives real browsers. The first time you open it, it needs to download one.
+          </p>
+          <ol class="steps">
+            <li>
+              Open QA Studio. The preview panel shows a notice that no browser is installed yet.
+            </li>
+            <li>
+              Click <span class="ui">Download Chromium</span>. It takes a minute or two, and the
+              progress appears in the panel.
+            </li>
+            <li>
+              <p>
+                Want Firefox or WebKit (Safari's engine) too? Open
+                <span class="ui">Settings</span> (gear icon, or <kbd>⌘/Ctrl</kbd> + <kbd>,</kbd>) →
+                <span class="ui">Browsers</span> and click <span class="ui">Download</span> next to
+                each one.
+              </p>
+            </li>
+          </ol>
+          <div class="callout">
+            <b>Tip</b>
+            Chrome and Edge use the copies already installed on your computer, so they don't need a
+            download.
+          </div>
+        </article>
+
+        <article id="tour">
+          <h2>
+            <span class="no">03</span>A tour of the window<a class="anchor" href="#tour">#</a>
+          </h2>
+          <p class="lede">Everything happens in one window with four areas.</p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>Area</th>
+                  <th>What it's for</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Top bar</td>
+                  <td>
+                    Environment, browser and device pickers, <b>Run</b>, <b>Record</b>, your app's
+                    start button, plans, variables, integrations and settings.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Left panel</td>
+                  <td>The test tree: create, import, search, filter, select and organise tests.</td>
+                </tr>
+                <tr>
+                  <td>Preview (right)</td>
+                  <td>
+                    A live browser. Type a URL, click and type in it. Tests run here so you can
+                    watch them.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Bottom panel</td>
+                  <td>
+                    Tabs for the selected test and its runs: Steps, Code, Runs, Dashboard, Coverage,
+                    Console, Network, Errors, API, A11y, Perf and Server.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>You can drag the borders between areas to resize them.</p>
+        </article>
+
+        <article id="demo">
+          <h2>
+            <span class="no">04</span>Try the sample project<a class="anchor" href="#demo">#</a>
+          </h2>
+          <p class="lede">
+            The fastest way to learn is to run the sample tests against the bundled demo website.
+          </p>
+          <ol class="steps">
+            <li>
+              On the welcome screen, click <span class="ui">Open sample project</span>, or
+              <span class="ui">Open demo project</span> in the left panel. QA Studio opens a copy,
+              so you can't break the original.
+            </li>
+            <li>
+              The tree on the left fills with tests: login, forms, tables, modals and a hybrid
+              (manual + automated) test.
+            </li>
+            <li>
+              Click a test such as <b>Sign in with valid credentials</b>, then click
+              <span class="ui">Run</span> in the top bar.
+            </li>
+            <li>
+              Watch the preview. Each element is highlighted as the test uses it, and the
+              <span class="ui">Steps</span> tab ticks off each step.
+            </li>
+            <li>
+              Try <b>Known failure</b> too (in the <b>demo</b> folder). It fails on purpose, so you
+              can see what a failure looks like (screenshot, error, expected vs actual).
+            </li>
+          </ol>
+        </article>
+
+        <!-- ============ PROJECTS ============ -->
+        <div class="part"><b>Part 2</b> · Projects</div>
+
+        <article id="create-project">
+          <h2>
+            <span class="no">05</span>Create a project<a class="anchor" href="#create-project">#</a>
+          </h2>
+          <p class="lede">
+            A QA Studio project is just a folder with a <code>qastudio.yaml</code> file and a
+            <code>tests/</code> folder. Usually it lives inside your app's own repository.
+          </p>
+          <ol class="steps">
+            <li>
+              In the left panel, click <span class="ui">New project…</span> (or the folder-plus icon
+              at the top of the panel).
+            </li>
+            <li>
+              <p>
+                <b>Folder:</b> click <span class="ui">Browse…</span> and pick your app's folder. An
+                empty folder works too.
+              </p>
+            </li>
+            <li><b>Project name:</b> anything you like. It defaults to the folder's name.</li>
+            <li>
+              <b>App URL:</b> where your app runs, for example <code>http://localhost:3000</code>.
+              Relative URLs in tests, such as <code>/login</code>, start from here.
+            </li>
+            <li>
+              <b>Start command (optional):</b> the command you'd type to start your app, for example
+              <code>npm run dev</code>. See <a href="#start-app"><b>Start your app</b></a
+              >.
+            </li>
+            <li>
+              Click <span class="ui">Create project</span>. QA Studio writes
+              <code>qastudio.yaml</code> and an empty <code>tests/</code> folder, then opens the
+              project.
+            </li>
+          </ol>
+          <div class="callout">
+            <b>Already have a folder?</b>
+            If you pick a folder with <span class="ui">Open project…</span> that has no
+            <code>qastudio.yaml</code>, QA Studio offers to create the project there.
+          </div>
+          <p>
+            Commit the folder to Git to share tests with your team. Run history, screenshots and
+            videos go into <code>.qastudio/</code> inside the project. That folder ignores itself,
+            so it's never committed.
+          </p>
+        </article>
+
+        <article id="start-app">
+          <h2>
+            <span class="no">06</span>Start your app from QA Studio<a
+              class="anchor"
+              href="#start-app"
+              >#</a
+            >
+          </h2>
+          <p class="lede">
+            You don't need a separate terminal. QA Studio can start your local app, show its output
+            and open it in the preview.
+          </p>
+          <ol class="steps">
+            <li>
+              Set a <b>start command</b> when you create the project, or later in the bottom panel's
+              <span class="ui">Server</span> tab → <span class="ui">Edit</span>.
+            </li>
+            <li>
+              Click the app button in the top bar (its tooltip reads "Start your app: …"), or
+              <span class="ui">Start app</span> in the Server tab.
+            </li>
+            <li>
+              The <span class="ui">Server</span> tab shows the command's output, just like a
+              terminal. When the App URL answers, the status turns to <b>Running</b>.
+            </li>
+            <li>Click <span class="ui">Open in preview</span> to load your app in the preview.</li>
+            <li>
+              Click <span class="ui">Stop</span> when you're done. It stops the whole process tree.
+            </li>
+          </ol>
+          <ul>
+            <li>
+              Runs start the app automatically when the URL isn't answering, so you can just press
+              Run.
+            </li>
+            <li>
+              If you already started the app yourself, QA Studio sees that the URL answers and uses
+              it ("already running").
+            </li>
+            <li>
+              On macOS and Linux the command runs through your login shell, so <code>npm</code>,
+              <code>pnpm</code> and <code>nvm</code> work even when QA Studio was opened from the
+              Dock.
+            </li>
+            <li>The app is stopped when you close QA Studio or switch project.</li>
+          </ul>
+          <p>
+            Advanced options (working folder, timeout, environment variables) go in the manifest:
+          </p>
+          <pre data-file="qastudio.yaml"><code><span class="k">webServer:</span>
+  <span class="k">command:</span> npm run dev
+  <span class="k">cwd:</span> web            <span class="c"># optional, relative to the project folder</span>
+  <span class="k">url:</span> http://localhost:3000   <span class="c"># defaults to baseUrl</span>
+  <span class="k">timeoutMs:</span> 120000   <span class="c"># how long to wait for the url</span>
+  <span class="k">env:</span> { PORT: '3000' }</code></pre>
+        </article>
+
+        <article id="import">
+          <h2>
+            <span class="no">07</span>Import existing tests<a class="anchor" href="#import">#</a>
+          </h2>
+          <p class="lede">
+            Bring in test cases you already have. Click the import icon at the top of the left
+            panel.
+          </p>
+          <h3>From CSV or Excel</h3>
+          <ol class="steps">
+            <li>Choose <span class="ui">From CSV / Excel…</span> and pick the file.</li>
+            <li>
+              Common column names from other tools are recognised: Title / Name / Summary, Section /
+              Suite, Steps, Expected Result, Priority, Tags and more.
+            </li>
+            <li>
+              New rows become manual tests. Rows whose ID already exists update that test instead.
+            </li>
+          </ol>
+          <h3>From Playwright</h3>
+          <ol class="steps">
+            <li>Choose <span class="ui">From Playwright .spec.ts…</span> and pick the spec.</li>
+            <li>
+              Each <code>test()</code> becomes a QA Studio test tagged <code>imported</code>.
+              Anything that can't be mapped becomes a raw step, with a warning in the log.
+            </li>
+          </ol>
+        </article>
+
+        <!-- ============ WRITE TESTS ============ -->
+        <div class="part"><b>Part 3</b> · Write tests</div>
+
+        <article id="record">
+          <h2><span class="no">08</span>Record a test<a class="anchor" href="#record">#</a></h2>
+          <p class="lede">The quickest way to create an automated test: just use your app.</p>
+          <ol class="steps">
+            <li>Select the test you want to record into, or select nothing to create a new one.</li>
+            <li>
+              Click <span class="ui">Record</span> in the top bar. The preview opens and a first
+              <b>navigate</b> step is added.
+            </li>
+            <li>
+              Use your app in the preview: type in the address bar, click, fill forms, choose
+              options, press keys.
+            </li>
+            <li>
+              Each action appears as a step. Typing into a field becomes one <b>fill</b> step, not
+              one step per key.
+            </li>
+            <li>Click <span class="ui">Stop recording</span>.</li>
+            <li>
+              Add checks: click <span class="ui">Add from page</span>, click an element, then pick
+              <b>Assert visible</b>, <b>Assert text</b> or <b>Assert value</b>.
+            </li>
+            <li>Save with <span class="ui">Save</span> or <kbd>⌘/Ctrl</kbd> + <kbd>S</kbd>.</li>
+          </ol>
+          <div class="callout">
+            <b>Why recorded tests don't break easily</b>
+            Each step gets the most stable locator available (role, label, test id…) plus backup
+            locators. If the main one stops matching after a redesign, a backup is used and the
+            result says it "healed".
+          </div>
+        </article>
+
+        <article id="editor">
+          <h2>
+            <span class="no">09</span>Edit steps visually<a class="anchor" href="#editor">#</a>
+          </h2>
+          <p class="lede">Build or change a test with forms instead of code.</p>
+          <ol class="steps">
+            <li>
+              In the left panel, click the <span class="ui">New</span> icon →
+              <span class="ui">New test</span> and type a title. It's created in the folder of the
+              selected test.
+            </li>
+            <li>
+              Fill in the details: priority, type, tags, owner and requirement IDs such as
+              <code>REQ-101</code>.
+            </li>
+            <li>
+              <p>Add steps in either of two ways:</p>
+              <ul>
+                <li>
+                  <span class="ui">Add step</span>: pick an action (navigate, click, fill, assert…)
+                  and fill in its fields.
+                </li>
+                <li>
+                  <span class="ui">Add from page</span>: click an element in the preview, then
+                  choose what to do with it. QA Studio suggests the best locator and shows how many
+                  elements it matches.
+                </li>
+              </ul>
+            </li>
+            <li>
+              On any target field, click <span class="ui">Pick</span> to choose the element in the
+              preview instead of typing a locator.
+            </li>
+            <li>
+              Drag steps to reorder them. Use each step's buttons to duplicate, delete or disable
+              it.
+            </li>
+            <li>
+              Click <span class="ui">Save</span>. Click <span class="ui">Revert</span> to throw away
+              changes.
+            </li>
+          </ol>
+          <p>
+            The <span class="ui">Code</span> tab shows the same test as YAML (editable, kept in sync
+            with the form) and as generated Playwright code (read-only).
+          </p>
+        </article>
+
+        <article id="yaml">
+          <h2><span class="no">10</span>Write tests in YAML<a class="anchor" href="#yaml">#</a></h2>
+          <p class="lede">
+            Every test is one <code>*.test.yaml</code> file under <code>tests/</code>, so you can
+            also write them in your own editor.
+          </p>
+          <ol class="steps">
+            <li>
+              Create a file such as <code>tests/auth/login.test.yaml</code>. The first folder level
+              is the <b>suite</b>; deeper folders are sub-folders.
+            </li>
+            <li>Write the test:</li>
+          </ol>
+          <pre data-file="tests/auth/login.test.yaml"><code><span class="k">schemaVersion:</span> 1
+<span class="k">id:</span> TC-0001              <span class="c"># unique in the project</span>
+<span class="k">title:</span> Sign in with valid credentials
+<span class="k">priority:</span> high          <span class="c"># low | medium | high | critical</span>
+<span class="k">tags:</span> [smoke, auth]
+<span class="k">type:</span> automated        <span class="c"># automated | manual | hybrid</span>
+<span class="k">steps:</span>
+  - <span class="k">id:</span> open
+    <span class="k">action:</span> navigate
+    <span class="k">value:</span> /login           <span class="c"># relative to the App URL</span>
+  - <span class="k">id:</span> email
+    <span class="k">action:</span> fill
+    <span class="k">target:</span> { by: label, text: Email }
+    <span class="k">value:</span> ada@example.com
+  - <span class="k">id:</span> submit
+    <span class="k">action:</span> click
+    <span class="k">target:</span> { by: role, role: button, name: Sign in }
+  - <span class="k">id:</span> welcome
+    <span class="k">action:</span> assert
+    <span class="k">target:</span> { by: role, role: heading }
+    <span class="k">assert:</span> { type: textContains, value: Welcome }</code></pre>
+          <ol class="steps" start="3" style="counter-reset: st 2">
+            <li>
+              Click <span class="ui">Reload tests</span> (the circular arrow in the left panel) to
+              pick up files changed outside the app.
+            </li>
+          </ol>
+          <div class="callout">
+            <b>Typos are caught</b>
+            Unknown keys are rejected, so a mistake shows up as an error on the test in the tree
+            instead of being silently ignored.
+          </div>
+        </article>
+
+        <article id="variables">
+          <h2>
+            <span class="no">11</span>Variables, environments &amp; secrets<a
+              class="anchor"
+              href="#variables"
+              >#</a
+            >
+          </h2>
+          <p class="lede">
+            Write <code>{{name}}</code> anywhere in a step, and run the same tests against local,
+            staging and production.
+          </p>
+          <ol class="steps">
+            <li>Click <span class="ui">Variables and environments</span> in the top bar.</li>
+            <li>
+              Add <b>project variables</b> (shared with the team in <code>qastudio.yaml</code>) or
+              <b>this-machine</b> variables (stored only on your computer).
+            </li>
+            <li>
+              Add an <b>environment</b>, for example <code>staging</code>, with its own base URL and
+              variables.
+            </li>
+            <li>
+              Add <b>secrets</b> such as passwords and tokens. They're stored in your operating
+              system's keychain, never in the project, and shown as <code>••••••</code> in results
+              and logs.
+            </li>
+            <li>Pick the environment in the top bar before running.</li>
+          </ol>
+          <pre data-file="a step"><code>- <span class="k">action:</span> fill
+  <span class="k">target:</span> { by: label, text: Password }
+  <span class="k">value:</span> <span class="x">"{{password}}"</span></code></pre>
+          <p>
+            <b>Generators</b> make fresh values each time: <code>{{$uuid}}</code>,
+            <code>{{$now}}</code>, <code>{{$today}}</code>, <code>{{$timestamp}}</code>,
+            <code>{{$fake.email}}</code>, <code>{{$fake.name}}</code>, <code>{{$fake.phone}}</code>
+            and more. Useful for sign-up forms.
+          </p>
+          <p>
+            When the same name is defined in several places, the most specific wins: this machine →
+            project → environment → test → data row → values captured during the run.
+          </p>
+        </article>
+
+        <article id="data">
+          <h2>
+            <span class="no">12</span>Data-driven tests &amp; reusable flows<a
+              class="anchor"
+              href="#data"
+              >#</a
+            >
+          </h2>
+          <h3>Run one test with many inputs</h3>
+          <ol class="steps">
+            <li>
+              In the editor, set the test's <b>data source</b>: a CSV, Excel or JSON file in the
+              project, or inline rows.
+            </li>
+            <li>Use the column names as variables in steps, such as <code>{{email}}</code>.</li>
+            <li>The test runs once per row, and each row gets its own result.</li>
+          </ol>
+          <pre><code><span class="k">data:</span>
+  <span class="k">file:</span> data/users.csv     <span class="c"># or inline:</span>
+  <span class="c"># rows:</span>
+  <span class="c">#   - { email: ada@example.com, password: wrong }</span></code></pre>
+          <h3>Reuse steps, such as logging in</h3>
+          <ol class="steps">
+            <li>
+              Write the shared steps once, as their own test (say <code>TC-0100</code>, "Log in").
+            </li>
+            <li>
+              In other tests, add a <b>runTest</b> step with the value <code>TC-0100</code>. Its
+              steps run inline and share the caller's variables.
+            </li>
+          </ol>
+          <div class="callout">
+            <b>Skip logging in every time</b>
+            Give a login test <code>saveAuth: admin</code>. Other tests with
+            <code>useAuth: admin</code> start already signed in. You can also save and load
+            signed-in states from the <span class="ui">Auth state</span> button in the top bar.
+          </div>
+        </article>
+
+        <article id="manual">
+          <h2>
+            <span class="no">13</span>Manual &amp; hybrid tests<a class="anchor" href="#manual"
+              >#</a
+            >
+          </h2>
+          <p class="lede">
+            Not everything should be automated. QA Studio keeps manual checks in the same place.
+          </p>
+          <ol class="steps">
+            <li>Create a test and set its type to <b>manual</b>.</li>
+            <li>
+              Add <b>manual</b> steps, each with a <b>description</b> (what to do) and an
+              <b>expected</b> result.
+            </li>
+            <li>
+              Set the type to <b>hybrid</b> to mix manual steps with automated ones. The automated
+              steps run for you, and the run pauses at each manual step.
+            </li>
+          </ol>
+          <pre><code><span class="k">type:</span> hybrid
+<span class="k">steps:</span>
+  - { <span class="k">id:</span> open, <span class="k">action:</span> navigate, <span class="k">value:</span> /signup }
+  - <span class="k">id:</span> look
+    <span class="k">action:</span> manual
+    <span class="k">description:</span> Check the logo and brand colours
+    <span class="k">expected:</span> Logo is sharp and colours match the style guide</code></pre>
+        </article>
+
+        <article id="checks">
+          <h2>
+            <span class="no">14</span>API, accessibility, performance &amp; visual checks<a
+              class="anchor"
+              href="#checks"
+              >#</a
+            >
+          </h2>
+          <p class="lede">
+            Each one has its own tab in the bottom panel, and you can turn a result into a test
+            step.
+          </p>
+          <ul>
+            <li>
+              <b>API:</b> in the <span class="ui">API</span> tab, build a request (method, URL,
+              headers, auth, body) and click Send. <span class="ui">Add as step</span> adds a
+              <b>callApi</b> step. Check status, body or a JSON path, and store values in variables
+              for later steps.
+            </li>
+            <li>
+              <b>Accessibility:</b> the <span class="ui">A11y</span> tab runs an axe-core scan of
+              the current page and groups issues by severity. Click
+              <span class="ui">Highlight</span> to see the element, or
+              <span class="ui">Add scan step</span> to keep checking it.
+            </li>
+            <li>
+              <b>Performance:</b> the <span class="ui">Perf</span> tab measures Web Vitals (TTFB,
+              FCP, LCP, CLS, INP). <span class="ui">Add budget step</span> fails the test when a
+              page gets too slow.
+            </li>
+            <li>
+              <b>Visual regression:</b> add a <b>screenshotMatch</b> assertion. The first run saves
+              a baseline. Later runs compare against it and show a side-by-side diff. Approve a new
+              baseline with one click when a change is intended.
+            </li>
+            <li>
+              <b>Responsive check:</b> the <span class="ui">Responsive check</span> button in the
+              top bar captures the page at several screen sizes at once.
+            </li>
+          </ul>
+        </article>
+
+        <article id="organise">
+          <h2><span class="no">15</span>Organise tests<a class="anchor" href="#organise">#</a></h2>
+          <ul>
+            <li>
+              <b>New folder:</b> <span class="ui">New</span> icon →
+              <span class="ui">New folder</span>.
+            </li>
+            <li>
+              <b>Move tests:</b> drag them onto a folder, or use <span class="ui">⋯</span> →
+              <span class="ui">Move to…</span>. Drag within a folder to reorder.
+            </li>
+            <li>
+              <b>Select several:</b> <kbd>⌘/Ctrl</kbd>-click or <kbd>Shift</kbd>-click. A bar
+              appears for bulk changes: priority, type, tags, owner, archive and export.
+            </li>
+            <li>
+              <b>Find tests:</b> the search box matches title, ID, tag, requirement and owner. The
+              filter icon narrows by priority, type, owner and last result.
+            </li>
+            <li>
+              <b>Coverage:</b> the <span class="ui">Coverage</span> tab lists requirements with no
+              tests, not run, passing or failing.
+            </li>
+            <li>
+              <b>History:</b> each test's Git history is in the editor, with a side-by-side diff of
+              any two versions.
+            </li>
+            <li>
+              <b>Export:</b> to Excel, CSV or Playwright <code>.spec.ts</code>, for one test or a
+              selection.
+            </li>
+          </ul>
+        </article>
+
+        <!-- ============ RUN ============ -->
+        <div class="part"><b>Part 4</b> · Run</div>
+
+        <article id="run">
+          <h2><span class="no">16</span>Run tests<a class="anchor" href="#run">#</a></h2>
+          <ol class="steps">
+            <li>
+              <p>Choose where to run, in the top bar:</p>
+              <ul>
+                <li><b>Environment:</b> which base URL and variables to use.</li>
+                <li><b>Browser:</b> Chromium, Chrome, Edge, Firefox or WebKit.</li>
+                <li>
+                  <b>Device:</b> a screen size or a phone/tablet preset. The
+                  <span class="ui">Emulation</span> button sets locale, time zone, location, dark
+                  mode and network speed.
+                </li>
+              </ul>
+            </li>
+            <li>
+              <p>Choose what to run:</p>
+              <ul>
+                <li>
+                  <b>One test:</b> click it, or <span class="ui">⋯</span> →
+                  <span class="ui">Run</span>.
+                </li>
+                <li><b>Several:</b> <kbd>⌘/Ctrl</kbd>-click or <kbd>Shift</kbd>-click them.</li>
+                <li>
+                  <b>A suite or folder:</b> click the folder name to select everything inside.
+                </li>
+              </ul>
+            </li>
+            <li>
+              Click <span class="ui">Run</span> (or press <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd>). The
+              button shows the count, such as <b>Run 5</b>.
+            </li>
+            <li>
+              Watch it in the preview. The current element is highlighted, and the
+              <span class="ui">Steps</span> tab shows each step pass or fail as it happens.
+            </li>
+            <li>Click <span class="ui">Stop</span> (the square) to end a run early.</li>
+          </ol>
+          <h3>Run options</h3>
+          <p>
+            The <span class="ui">Run options</span> button next to Run sets parallel <b>workers</b>,
+            <b>retries</b> for failed tests, and when to keep <b>video</b>, <b>trace</b> and
+            <b>DOM snapshots</b> (never, on failure, always). With more than one worker, tests run
+            in headless browsers instead of the preview.
+          </p>
+        </article>
+
+        <article id="debug">
+          <h2><span class="no">17</span>Debug a test<a class="anchor" href="#debug">#</a></h2>
+          <ol class="steps">
+            <li>Open the test and click <span class="ui">Debug</span> in the editor.</li>
+            <li>Click the dot next to a step to set a <b>breakpoint</b>. The run pauses there.</li>
+            <li>
+              While paused, use <span class="ui">Step</span> to run one step at a time, or
+              <span class="ui">Resume</span> to continue.
+            </li>
+            <li>
+              A step failed? Fix it in the editor, then click <span class="ui">Retry step</span>.
+              Only that step runs again; you don't start over.
+            </li>
+            <li>
+              Use <span class="ui">Run from here</span> on any step to skip everything before it.
+            </li>
+          </ol>
+        </article>
+
+        <article id="run-manual">
+          <h2>
+            <span class="no">18</span>Run a manual test<a class="anchor" href="#run-manual">#</a>
+          </h2>
+          <ol class="steps">
+            <li>
+              Click <span class="ui">Run manually</span> in the editor, or
+              <span class="ui">⋯</span> → <span class="ui">Run manually</span> in the tree.
+            </li>
+            <li>
+              For each step, follow the instructions, then mark it <b>Pass</b>, <b>Fail</b>,
+              <b>Blocked</b> or <b>Skip</b>.
+            </li>
+            <li>
+              Add the actual result and notes. Attach a file, or take a screenshot of the preview
+              and annotate it with arrows, boxes, text or blur.
+            </li>
+            <li>
+              In hybrid tests, use <span class="ui">Run step</span> or
+              <span class="ui">Run until next manual step</span> for the automated parts.
+            </li>
+            <li>
+              Finish the run. The result appears in <span class="ui">Runs</span> history like any
+              other.
+            </li>
+          </ol>
+        </article>
+
+        <article id="plans">
+          <h2>
+            <span class="no">19</span>Plans, schedules &amp; notifications<a
+              class="anchor"
+              href="#plans"
+              >#</a
+            >
+          </h2>
+          <ol class="steps">
+            <li>Click <span class="ui">Test plans and schedules</span> in the top bar.</li>
+            <li>
+              Create a plan: pick tests by ID, folder or tag, plus environment, browser, workers and
+              retries.
+            </li>
+            <li>
+              Optionally add a <b>schedule</b> in cron format, for example
+              <code>0 9 * * 1-5</code> (9am on weekdays). Schedules run while the app is open.
+            </li>
+            <li>
+              Turn on <b>notifications</b>: desktop, Slack or Microsoft Teams, optionally only on
+              failure.
+            </li>
+            <li>Click <span class="ui">Run</span> on a plan to run it now.</li>
+          </ol>
+        </article>
+
+        <article id="ci">
+          <h2><span class="no">20</span>Run in CI<a class="anchor" href="#ci">#</a></h2>
+          <p class="lede">
+            The <code>qastudio</code> command line runs the same tests headlessly, so CI uses the
+            files your team edits in the app.
+          </p>
+          <pre><code>qastudio run all --project ./my-project
+qastudio run smoke --env staging --browser firefox --workers 4 --retries 1 \
+  --junit results.xml --html report.html
+qastudio run TC-0001                        <span class="c"># a single test</span>
+qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an earlier run</span></code></pre>
+          <ul>
+            <li>The target is <code>all</code>, a plan ID or name, or a test ID.</li>
+            <li><code>--project</code> defaults to the current folder.</li>
+            <li>The command exits with an error code when tests fail, so the CI job fails too.</li>
+            <li>JUnit XML works with GitHub Actions, GitLab, Jenkins, Azure DevOps and others.</li>
+          </ul>
+        </article>
+
+        <!-- ============ RESULTS ============ -->
+        <div class="part"><b>Part 5</b> · Results</div>
+
+        <article id="results">
+          <h2><span class="no">21</span>Read results<a class="anchor" href="#results">#</a></h2>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tab</th>
+                  <th>What it shows</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Steps</td>
+                  <td>Each step's status, error, expected vs actual, and screenshot</td>
+                </tr>
+                <tr>
+                  <td>Runs</td>
+                  <td>Run history. Open an old run or export it as JUnit, HTML or PDF</td>
+                </tr>
+                <tr>
+                  <td>Dashboard</td>
+                  <td>Pass-rate trend, flaky tests, slowest tests, tag and requirement coverage</td>
+                </tr>
+                <tr>
+                  <td>Coverage</td>
+                  <td>Which requirements have tests, and whether they pass</td>
+                </tr>
+                <tr>
+                  <td>Console · Network · Errors</td>
+                  <td>Browser logs, requests and page errors captured during the test</td>
+                </tr>
+                <tr>
+                  <td>API · A11y · Perf</td>
+                  <td>API calls, accessibility scans and performance measurements</td>
+                </tr>
+                <tr>
+                  <td>Server</td>
+                  <td>The output of your app's start command</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article id="failures">
+          <h2>
+            <span class="no">22</span>Investigate a failure<a class="anchor" href="#failures">#</a>
+          </h2>
+          <ol class="steps">
+            <li>
+              Open the failed test's run. In <span class="ui">Steps</span>, the failed step shows
+              the error type (not found, timeout, assertion…) and expected vs actual.
+            </li>
+            <li>Click the <b>screenshot</b> to see the page at the moment it failed.</li>
+            <li>Open the <b>DOM snapshot</b> to inspect the page's HTML at that moment.</li>
+            <li>
+              Open the <b>trace</b> to replay the test action by action, with before/after
+              snapshots, console and network for each one.
+            </li>
+            <li>Watch the <b>video</b> of the whole test.</li>
+            <li>
+              Check <span class="ui">Network</span> for failed requests (export as HAR) and
+              <span class="ui">Errors</span> for JavaScript exceptions.
+            </li>
+            <li>
+              Need to test against a broken or slow API? Click <span class="ui">Mock</span> on a
+              request in the Network tab to fake its response.
+            </li>
+          </ol>
+        </article>
+
+        <article id="bugs">
+          <h2><span class="no">23</span>Report a bug<a class="anchor" href="#bugs">#</a></h2>
+          <ol class="steps">
+            <li>
+              Once: click <span class="ui">Bug reporting integrations</span> in the top bar and
+              connect Jira, GitHub, Azure DevOps or Linear. Your token is stored in the keychain.
+            </li>
+            <li>On a failed step, click <span class="ui">Report bug</span>.</li>
+            <li>
+              QA Studio drafts the issue with the reproduction steps, error, environment and
+              browser. Edit it if you like.
+            </li>
+            <li>Submit. The bug is linked to the test so you can track it later.</li>
+          </ol>
+        </article>
+
+        <!-- ============ REFERENCE ============ -->
+        <div class="part"><b>Part 6</b> · Reference</div>
+
+        <article id="ref-actions">
+          <h2><span class="no">24</span>Actions<a class="anchor" href="#ref-actions">#</a></h2>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Uses</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>navigate</code></td>
+                  <td>value (URL)</td>
+                  <td>Relative URLs use the App URL</td>
+                </tr>
+                <tr>
+                  <td><code>goBack</code> · <code>goForward</code> · <code>reload</code></td>
+                  <td>–</td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>click</code> · <code>dblclick</code> · <code>rightClick</code> ·
+                    <code>hover</code>
+                  </td>
+                  <td>target</td>
+                  <td>Button, click count and modifier keys in options</td>
+                </tr>
+                <tr>
+                  <td><code>fill</code></td>
+                  <td>target, value</td>
+                  <td>Replaces the field's content</td>
+                </tr>
+                <tr>
+                  <td><code>type</code></td>
+                  <td>target, value</td>
+                  <td>Types key by key</td>
+                </tr>
+                <tr>
+                  <td><code>press</code></td>
+                  <td>value, e.g. <code>Enter</code></td>
+                  <td>Optional target</td>
+                </tr>
+                <tr>
+                  <td><code>selectOption</code></td>
+                  <td>target, value</td>
+                  <td>By option value or label</td>
+                </tr>
+                <tr>
+                  <td><code>check</code> · <code>uncheck</code></td>
+                  <td>target</td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td><code>scroll</code></td>
+                  <td>target, or value <code>"dx,dy"</code></td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td><code>wait</code></td>
+                  <td>value (ms)</td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td><code>waitFor</code></td>
+                  <td>target</td>
+                  <td>attached · detached · visible · hidden</td>
+                </tr>
+                <tr>
+                  <td><code>waitForUrl</code></td>
+                  <td>value</td>
+                  <td>Substring or <code>/regex/</code></td>
+                </tr>
+                <tr>
+                  <td><code>evaluate</code></td>
+                  <td>value (JavaScript)</td>
+                  <td>Result can be stored in a variable</td>
+                </tr>
+                <tr>
+                  <td><code>setVariable</code></td>
+                  <td>value or target</td>
+                  <td>Captures a value for later steps</td>
+                </tr>
+                <tr>
+                  <td><code>runTest</code></td>
+                  <td>value (test ID)</td>
+                  <td>Runs another test's steps inline</td>
+                </tr>
+                <tr>
+                  <td><code>callApi</code></td>
+                  <td>value (URL)</td>
+                  <td>HTTP request with the session's cookies</td>
+                </tr>
+                <tr>
+                  <td><code>a11yScan</code></td>
+                  <td>optional CSS selector</td>
+                  <td>axe-core audit</td>
+                </tr>
+                <tr>
+                  <td><code>perfCheck</code></td>
+                  <td>budget</td>
+                  <td>Web Vitals limits</td>
+                </tr>
+                <tr>
+                  <td><code>assert</code></td>
+                  <td>assert</td>
+                  <td>See assertions below</td>
+                </tr>
+                <tr>
+                  <td><code>manual</code></td>
+                  <td>description, expected</td>
+                  <td>Done by a person</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article id="ref-locators">
+          <h2><span class="no">25</span>Locators<a class="anchor" href="#ref-locators">#</a></h2>
+          <p class="lede">
+            A locator says how to find an element. Prefer <code>role</code>, <code>label</code> and
+            <code>testId</code>; they survive design changes better than CSS.
+          </p>
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th>by</th>
+                  <th>Fields</th>
+                  <th>Example</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>role</code></td>
+                  <td>role, name</td>
+                  <td><code>{ by: role, role: button, name: Save }</code></td>
+                </tr>
+                <tr>
+                  <td><code>label</code></td>
+                  <td>text</td>
+                  <td><code>{ by: label, text: Email }</code></td>
+                </tr>
+                <tr>
+                  <td><code>text</code></td>
+                  <td>text</td>
+                  <td><code>{ by: text, text: Welcome }</code></td>
+                </tr>
+                <tr>
+                  <td><code>placeholder</code> · <code>altText</code> · <code>title</code></td>
+                  <td>text</td>
+                  <td><code>{ by: placeholder, text: Search }</code></td>
+                </tr>
+                <tr>
+                  <td><code>testId</code></td>
+                  <td>testId</td>
+                  <td><code>{ by: testId, testId: cart-total }</code></td>
+                </tr>
+                <tr>
+                  <td><code>css</code> · <code>xpath</code></td>
+                  <td>selector</td>
+                  <td><code>{ by: css, selector: '.price' }</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article id="ref-assertions">
+          <h2>
+            <span class="no">26</span>Assertions<a class="anchor" href="#ref-assertions">#</a>
+          </h2>
+          <p class="lede">Assertions retry until they pass or time out (5 seconds by default).</p>
+          <ul>
+            <li>
+              <b>State:</b> <code>visible</code> <code>hidden</code> <code>enabled</code>
+              <code>disabled</code> <code>checked</code> <code>unchecked</code>
+              <code>editable</code> <code>focused</code>
+            </li>
+            <li>
+              <b>Text:</b> <code>textEquals</code> <code>textContains</code>
+              <code>textMatches</code> (regex)
+            </li>
+            <li>
+              <b>Value &amp; attributes:</b> <code>valueEquals</code> <code>attributeEquals</code>
+              <code>attributeContains</code>
+            </li>
+            <li><b>Count:</b> <code>count</code></li>
+            <li>
+              <b>Page:</b> <code>urlEquals</code> <code>urlContains</code> <code>urlMatches</code>
+              <code>titleEquals</code> <code>titleContains</code>
+            </li>
+            <li><b>Visual:</b> <code>screenshotMatch</code></li>
+            <li>
+              <b>API:</b> <code>apiStatus</code> <code>apiBodyContains</code>
+              <code>apiJsonPath</code>
+            </li>
+          </ul>
+          <p>
+            Add <code>not: true</code> to negate any assertion, and
+            <code>ignoreCase: true</code> for text.
+          </p>
+          <p>
+            The complete file format, including every option, is in
+            <a
+              href="https://github.com/lycanbhat/QAStudio/blob/main/docs/TEST_FORMAT.md"
+              target="_blank"
+              rel="noopener"
+              ><b>TEST_FORMAT.md</b></a
+            >.
+          </p>
+        </article>
+
+        <article id="shortcuts">
+          <h2>
+            <span class="no">27</span>Keyboard shortcuts<a class="anchor" href="#shortcuts">#</a>
+          </h2>
+          <div class="tbl">
+            <table>
+              <tbody>
+                <tr>
+                  <td><kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd></td>
+                  <td>Run the selected tests</td>
+                </tr>
+                <tr>
+                  <td><kbd>⌘/Ctrl</kbd> + <kbd>S</kbd></td>
+                  <td>Save the current test</td>
+                </tr>
+                <tr>
+                  <td><kbd>⌘/Ctrl</kbd> + <kbd>,</kbd></td>
+                  <td>Open Settings</td>
+                </tr>
+                <tr>
+                  <td><kbd>Esc</kbd></td>
+                  <td>Cancel the element picker</td>
+                </tr>
+                <tr>
+                  <td><kbd>⌘/Ctrl</kbd>-click · <kbd>Shift</kbd>-click</td>
+                  <td>Select several tests</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article id="troubleshooting">
+          <h2>
+            <span class="no">28</span>Troubleshooting<a class="anchor" href="#troubleshooting">#</a>
+          </h2>
+          <h3>macOS: "QA Studio is damaged" or "can't be opened"</h3>
+          <p>
+            Run <code>xattr -cr "/Applications/QA Studio.app"</code> in Terminal once, then open the
+            app.
+          </p>
+          <h3>Windows: "Windows protected your PC"</h3>
+          <p>Click <span class="ui">More info</span> → <span class="ui">Run anyway</span>.</p>
+          <h3>"No browser installed" or a browser won't start</h3>
+          <p>
+            Open <span class="ui">Settings</span> → <span class="ui">Browsers</span> and click
+            <span class="ui">Download</span> (or <span class="ui">Reinstall</span>) for that
+            browser.
+          </p>
+          <h3>"Engine failed" or the app seems stuck</h3>
+          <p>
+            Use <span class="ui">Restart engine</span> in the top bar. If it keeps happening, open
+            <span class="ui">Settings</span> → <span class="ui">Diagnostics</span>, click
+            <span class="ui">Copy diagnostics</span> and paste it into a
+            <a href="https://github.com/lycanbhat/QAStudio/issues" target="_blank" rel="noopener"
+              ><b>GitHub issue</b></a
+            >.
+          </p>
+          <h3>My app doesn't start, or runs say the URL isn't answering</h3>
+          <p>
+            Open the <span class="ui">Server</span> tab and read the output, just as you would in a
+            terminal. Check that the <b>App URL</b> matches the port your app actually uses.
+          </p>
+          <h3>A test shows an error in the tree</h3>
+          <p>
+            The YAML has a mistake, such as an unknown key or a missing field. Open the test; the
+            editor shows the exact problem.
+          </p>
+          <h3>I edited files outside the app and don't see the changes</h3>
+          <p>Click <span class="ui">Reload tests</span> (the circular arrow in the left panel).</p>
+          <h3>A step can't find an element</h3>
+          <p>
+            Use <span class="ui">Pick</span> on the target to choose it again in the preview. The
+            editor shows how many elements a locator matches. Aim for exactly one.
+          </p>
+        </article>
+
+        <div class="next">
+          <a href="../#download"><small>Ready?</small><span>Download QA Studio →</span></a>
+          <a href="https://github.com/lycanbhat/QAStudio/issues" target="_blank" rel="noopener"
+            ><small>Stuck or found a bug?</small><span>Open an issue →</span></a
+          >
+        </div>
+      </main>
+    </div>
+
+    <footer class="wrap">
+      <span
+        >© 2026 · Developed by
+        <a href="https://akshaybhat.online" target="_blank" rel="noopener">Akshay Bhat</a></span
+      >
+      <span><a href="../">Home</a> · v1.0.0 · <a href="#top">Back to top ↑</a></span>
+    </footer>
+
+    <script>
+      // Highlight the current section in the sidebar.
+      (function () {
+        var links = {};
+        document.querySelectorAll('.toc a').forEach(function (a) {
+          links[a.getAttribute('href').slice(1)] = a;
+        });
+        var current = null;
+        var io = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (e) {
+              if (!e.isIntersecting) return;
+              if (current) current.classList.remove('on');
+              current = links[e.target.id];
+              if (current) {
+                current.classList.add('on');
+                var toc = document.getElementById('toc');
+                if (window.innerWidth > 960 && current.scrollIntoView) {
+                  var r = current.getBoundingClientRect();
+                  var t = toc.getBoundingClientRect();
+                  if (r.top < t.top || r.bottom > t.bottom)
+                    current.scrollIntoView({ block: 'nearest' });
+                }
+              }
+            });
+          },
+          { rootMargin: '-80px 0px -70% 0px' },
+        );
+        document.querySelectorAll('main article').forEach(function (a) {
+          io.observe(a);
+        });
+        // On small screens the contents start collapsed; close them after a jump.
+        var toc = document.getElementById('toc');
+        if (window.innerWidth <= 960) toc.removeAttribute('open');
+        toc.addEventListener('click', function (e) {
+          if (e.target.closest('a') && window.innerWidth <= 960) toc.removeAttribute('open');
+        });
+      })();
+
+      // Copy buttons on code blocks.
+      document.querySelectorAll('pre').forEach(function (pre) {
+        var b = document.createElement('button');
+        b.className = 'copy';
+        b.type = 'button';
+        b.textContent = 'Copy';
+        b.addEventListener('click', function () {
+          var text = pre.querySelector('code').innerText;
+          navigator.clipboard.writeText(text).then(function () {
+            b.textContent = 'Copied';
+            setTimeout(function () {
+              b.textContent = 'Copy';
+            }, 1500);
+          });
+        });
+        pre.appendChild(b);
+      });
+    </script>
+  </body>
+</html>

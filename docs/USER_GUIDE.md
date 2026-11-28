@@ -195,16 +195,16 @@ When a step fails, you can open its screenshot, DOM snapshot, trace or video, ap
 
 ## 6. Quick reference
 
-| I want to…                           | Do this                                                   |
-| ------------------------------------ | --------------------------------------------------------- |
-| Open a project                       | Left panel → **Open project…** → pick the folder          |
-| Start a new project                  | Create `qastudio.yaml` and `tests/` by hand, then open it |
-| Import from a spreadsheet            | **Import** icon → **From CSV / Excel…**                   |
-| Create a test                        | **New** icon → **New test**, or click **Record**          |
-| Add a step from the page             | Editor → **Add from page**                                |
-| Save a test                          | **Save** or ⌘/Ctrl+S                                      |
-| Run selected tests                   | **Run** in the top bar                                    |
-| Debug one test                       | Editor → **Debug**                                        |
-| Run in CI                            | `qastudio run <plan / test id / all>`                     |
-| Pick up files edited outside the app | **Reload tests** in the left panel                        |
-| Settings, theme, browsers            | Gear icon, or ⌘/Ctrl+,                                    |
+| I want to…                           | Do this                                          |
+| ------------------------------------ | ------------------------------------------------ |
+| Open a project                       | Left panel → **Open project…** → pick the folder |
+| Start a new project                  | Left panel → **New project…**                    |
+| Import from a spreadsheet            | **Import** icon → **From CSV / Excel…**          |
+| Create a test                        | **New** icon → **New test**, or click **Record** |
+| Add a step from the page             | Editor → **Add from page**                       |
+| Save a test                          | **Save** or ⌘/Ctrl+S                             |
+| Run selected tests                   | **Run** in the top bar                           |
+| Debug one test                       | Editor → **Debug**                               |
+| Run in CI                            | `qastudio run <plan / test id / all>`            |
+| Pick up files edited outside the app | **Reload tests** in the left panel               |
+| Settings, theme, browsers            | Gear icon, or ⌘/Ctrl+,                           |
