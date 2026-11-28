@@ -101,8 +101,9 @@ pub async fn project_open(state: State<'_, AppState>, path: String) -> CmdResult
 /// Open the sample project that ships with QA Studio.
 #[tauri::command]
 #[specta::specta]
-pub async fn project_open_demo(state: State<'_, AppState>) -> CmdResult<ProjectInfo> {
-    state.workspace.open(crate::workspace::demo_project_path()).await
+pub async fn project_open_demo(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<ProjectInfo> {
+    let path = crate::workspace::demo_project_copy(&app).map_err(CommandError::msg)?;
+    state.workspace.open(path).await
 }
 
 /// Re-open the last project, if it still exists.

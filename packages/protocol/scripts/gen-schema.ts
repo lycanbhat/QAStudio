@@ -48,6 +48,15 @@ function normalize(node: unknown, isRoot = false): Json {
     if (k === '$id') continue;
     out[k] = normalize(v);
   }
+  // Records: TypeBox emits a catch-all patternProperties; a plain map is the same thing.
+  const pp = out.patternProperties;
+  if (pp && typeof pp === 'object' && !Array.isArray(pp)) {
+    const keys = Object.keys(pp);
+    if (keys.length === 1 && keys[0] === '^(.*)$') {
+      delete out.patternProperties;
+      out.additionalProperties = pp[keys[0]] as Json;
+    }
+  }
   const anyOf = out.anyOf;
   if (
     Array.isArray(anyOf) &&

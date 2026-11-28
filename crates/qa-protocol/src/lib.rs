@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// Protocol version spoken by this build. Must match `PROTOCOL_VERSION` in schema.ts.
-pub const PROTOCOL_VERSION: &str = "1.2";
+pub const PROTOCOL_VERSION: &str = "1.3";
 
 /// A request (host -> sidecar) with a typed result.
 pub trait Request: Serialize {
@@ -61,6 +61,7 @@ requests! {
     "page.goBack" => PageGoBackParams -> PageGoBackResult,
     "page.goForward" => PageGoForwardParams -> PageGoForwardResult,
     "page.setViewport" => PageSetViewportParams -> PageSetViewportResult,
+    "page.screenshot" => PageScreenshotParams -> PageScreenshotResult,
     "screencast.start" => ScreencastStartParams -> ScreencastStartResult,
     "screencast.stop" => ScreencastStopParams -> ScreencastStopResult,
     "step.execute" => StepExecuteParams -> StepResult,
@@ -203,6 +204,16 @@ mod tests {
         let bad = serde_json::json!({"schemaVersion": 1, "id": "x", "title": "x",
             "steps": [{"id": "s", "action": "click", "target": {"by": "role"}}]});
         assert!(serde_json::from_value::<TestCase>(bad).is_err(), "role locator requires `role`");
+    }
+
+    #[test]
+    fn custom_fields_and_archived_round_trip() {
+        let json = serde_json::json!({"schemaVersion": 1, "id": "T", "title": "t", "archived": true,
+            "custom": {"team": "payments", "points": 3, "flaky": false}, "steps": []});
+        let tc: TestCase = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(tc.archived, Some(true));
+        // Numbers are f64 here; the YAML writer in qa-core prints whole numbers without ".0".
+        assert_eq!(serde_json::to_value(&tc).unwrap()["custom"]["team"], "payments");
     }
 
     #[test]

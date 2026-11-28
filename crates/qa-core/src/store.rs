@@ -38,6 +38,8 @@ pub enum Status {
     Stopped,
     Error,
     Interrupted,
+    /// Manual verdict: the step could not be executed.
+    Blocked,
 }
 
 impl Status {
@@ -51,6 +53,7 @@ impl Status {
             Status::Stopped => "stopped",
             Status::Error => "error",
             Status::Interrupted => "interrupted",
+            Status::Blocked => "blocked",
         }
     }
 }
@@ -67,6 +70,7 @@ impl FromStr for Status {
             "stopped" => Status::Stopped,
             "error" => Status::Error,
             "interrupted" => Status::Interrupted,
+            "blocked" => Status::Blocked,
             other => return Err(format!("unknown status {other}")),
         })
     }
@@ -79,6 +83,8 @@ fn status(s: &str) -> Status {
 #[derive(Debug, Clone)]
 pub struct NewRun<'a> {
     pub id: &'a str,
+    /// "automated" or "manual".
+    pub kind: &'a str,
     pub name: &'a str,
     pub trigger: &'a str,
     pub browser: &'a str,
@@ -116,6 +122,16 @@ pub struct StepRecord {
     pub screenshot_path: Option<String>,
     pub healed_with: Option<u32>,
     pub url: Option<String>,
+    /// Judged by a person (manual run) rather than automation.
+    #[serde(default)]
+    pub manual: bool,
+    #[serde(default)]
+    pub actual_result: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    /// Attachment file paths (screenshots added by the tester).
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -126,6 +142,7 @@ pub struct RunSummary {
     pub name: String,
     pub status: Status,
     pub trigger: String,
+    pub kind: String,
     pub browser: String,
     pub viewport_width: u32,
     pub viewport_height: u32,
@@ -156,6 +173,8 @@ pub struct TestResultDetail {
     pub error_message: Option<String>,
     pub artifact_dir: Option<String>,
     pub steps: Vec<StepRecord>,
+    /// Attachments not tied to a step.
+    pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -172,6 +191,7 @@ struct RunRow {
     name: String,
     status: String,
     trigger: String,
+    kind: String,
     browser: String,
     viewport_width: i64,
     viewport_height: i64,
@@ -202,6 +222,7 @@ impl From<RunRow> for RunSummary {
             name: r.name,
             status: status(&r.status),
             trigger: r.trigger,
+            kind: r.kind,
             browser: r.browser,
             viewport_width: u32_of(r.viewport_width),
             viewport_height: u32_of(r.viewport_height),
@@ -251,6 +272,9 @@ struct StepRow {
     screenshot_path: Option<String>,
     healed_with: Option<i64>,
     url: Option<String>,
+    manual: i64,
+    actual_result: Option<String>,
+    notes: Option<String>,
 }
 
 impl From<StepRow> for StepRecord {
@@ -271,6 +295,10 @@ impl From<StepRow> for StepRecord {
             screenshot_path: r.screenshot_path,
             healed_with: r.healed_with.map(u32_of),
             url: r.url,
+            manual: r.manual != 0,
+            actual_result: r.actual_result,
+            notes: r.notes,
+            attachments: Vec::new(),
         }
     }
 }
@@ -325,8 +353,8 @@ impl Store {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             "INSERT INTO runs (id, name, status, trigger, browser, viewport_width, viewport_height, base_url,
-                               total, started_at, created_by)
-             VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?)",
+                               total, started_at, created_by, kind)
+             VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(run.id)
         .bind(run.name)
@@ -338,6 +366,7 @@ impl Store {
         .bind(i64::try_from(tests.len()).unwrap_or(i64::MAX))
         .bind(run.started_at)
         .bind(run.created_by)
+        .bind(run.kind)
         .execute(&mut *tx)
         .await?;
         for (i, t) in tests.iter().enumerate() {
@@ -379,8 +408,9 @@ impl Store {
         sqlx::query(
             "INSERT OR REPLACE INTO step_results
                (test_result_id, step_index, step_id, action, label, status, started_at, duration_ms, error_kind,
-                error_message, expected, actual, skip_reason, screenshot_path, healed_with, url)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                error_message, expected, actual, skip_reason, screenshot_path, healed_with, url, manual,
+                actual_result, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(test_result_id)
         .bind(i64::from(s.step_index))
@@ -398,6 +428,9 @@ impl Store {
         .bind(&s.screenshot_path)
         .bind(s.healed_with.map(i64::from))
         .bind(&s.url)
+        .bind(i64::from(s.manual))
+        .bind(&s.actual_result)
+        .bind(&s.notes)
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -429,7 +462,7 @@ impl Store {
         sqlx::query(
             "UPDATE runs SET status = ?, finished_at = ?, duration_ms = ? - started_at,
                passed  = (SELECT COUNT(*) FROM test_results WHERE run_id = runs.id AND status = 'passed'),
-               failed  = (SELECT COUNT(*) FROM test_results WHERE run_id = runs.id AND status IN ('failed', 'error')),
+               failed  = (SELECT COUNT(*) FROM test_results WHERE run_id = runs.id AND status IN ('failed', 'error', 'blocked')),
                skipped = (SELECT COUNT(*) FROM test_results WHERE run_id = runs.id AND status IN ('skipped', 'stopped'))
              WHERE id = ?",
         )
@@ -486,6 +519,7 @@ impl Store {
                 error_message: t.error_message,
                 artifact_dir: t.artifact_dir,
                 steps: Vec::new(),
+                attachments: Vec::new(),
             })
             .collect();
         for s in steps {
@@ -493,7 +527,38 @@ impl Store {
                 t.steps.push(s.into());
             }
         }
+        let atts: Vec<(String, Option<i64>, String)> = sqlx::query_as(
+            "SELECT a.test_result_id, a.step_index, a.path FROM attachments a JOIN test_results t ON t.id = a.test_result_id
+             WHERE t.run_id = ? ORDER BY a.created_at",
+        )
+        .bind(run_id)
+        .fetch_all(&self.pool)
+        .await?;
+        for (tr, idx, path) in atts {
+            let Some(t) = details.iter_mut().find(|t| t.id == tr) else { continue };
+            match idx.and_then(|i| t.steps.iter_mut().find(|s| i64::from(s.step_index) == i)) {
+                Some(step) => step.attachments.push(path),
+                None => t.attachments.push(path),
+            }
+        }
         Ok(RunDetail { run: run.into(), tests: details })
+    }
+
+    pub async fn add_attachment(
+        &self,
+        test_result_id: &str,
+        step_index: Option<u32>,
+        path: &str,
+    ) -> Result<(), StoreError> {
+        sqlx::query("INSERT INTO attachments (id, test_result_id, step_index, path, created_at) VALUES (?, ?, ?, ?, ?)")
+            .bind(uuid::Uuid::now_v7().to_string())
+            .bind(test_result_id)
+            .bind(step_index.map(i64::from))
+            .bind(path)
+            .bind(now_ms())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn close(&self) {
@@ -522,6 +587,10 @@ mod tests {
             screenshot_path: None,
             healed_with: Some(1),
             url: Some("http://x".into()),
+            manual: false,
+            actual_result: None,
+            notes: None,
+            attachments: vec![],
         }
     }
 
@@ -530,6 +599,7 @@ mod tests {
         let s = Store::in_memory().await.unwrap();
         let run = NewRun {
             id: "r1",
+            kind: "automated",
             name: "Smoke",
             trigger: "ui",
             browser: "chromium",
@@ -563,6 +633,24 @@ mod tests {
         assert_eq!(d.tests[0].steps[1].healed_with, Some(1));
         assert_eq!(d.tests[1].status, Status::Passed);
         assert!(matches!(s.run_detail("nope").await, Err(StoreError::RunNotFound(_))));
+
+        // Manual verdicts and attachments.
+        let mut m = step(2, Status::Blocked);
+        m.manual = true;
+        m.actual_result = Some("Spinner never stops".into());
+        m.notes = Some("Env down".into());
+        s.record_step("t2", &m).await.unwrap();
+        s.add_attachment("t2", Some(2), "/tmp/a.png").await.unwrap();
+        s.add_attachment("t2", None, "/tmp/b.png").await.unwrap();
+        let d = s.run_detail("r1").await.unwrap();
+        let st = &d.tests[1].steps[0];
+        assert_eq!(
+            (st.status, st.manual, st.actual_result.as_deref()),
+            (Status::Blocked, true, Some("Spinner never stops"))
+        );
+        assert_eq!(st.attachments, vec!["/tmp/a.png"]);
+        assert_eq!(d.tests[1].attachments, vec!["/tmp/b.png"]);
+        assert_eq!(d.run.kind, "automated");
     }
 
     #[tokio::test]
@@ -573,6 +661,7 @@ mod tests {
             let s = Store::open(&path).await.unwrap();
             let run = NewRun {
                 id: "r1",
+                kind: "manual",
                 name: "x",
                 trigger: "ui",
                 browser: "chromium",

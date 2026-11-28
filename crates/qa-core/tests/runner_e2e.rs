@@ -95,7 +95,7 @@ async fn runs_the_demo_project() {
     let root = tmp.path().join("demo-project");
     copy_dir(&repo().join("examples/demo-project"), &root);
     let project = Project::open(&root).unwrap();
-    assert_eq!(project.tests.len(), 7, "{:?}", project.tests);
+    assert_eq!(project.tests.len(), 8, "{:?}", project.tests);
     assert!(project.tests.iter().all(|t| t.error.is_none()), "{:?}", project.tests);
 
     let (tx, mut core_rx) = mpsc::unbounded_channel();
@@ -139,16 +139,20 @@ async fn runs_the_demo_project() {
     while let Ok(e) = erx.try_recv() {
         events.push(e);
     }
-    assert!(matches!(events.first(), Some(RunEvent::RunStarted { tests, .. }) if tests.len() == 7));
+    assert!(matches!(events.first(), Some(RunEvent::RunStarted { tests, .. }) if tests.len() == 8));
     assert!(matches!(
         events.last(),
-        Some(RunEvent::RunFinished { status: Status::Failed, passed: 5, failed: 1, skipped: 1, .. })
+        Some(RunEvent::RunFinished { status: Status::Failed, passed: 6, failed: 1, skipped: 1, .. })
     ));
 
     // Persisted results.
     let d = store.run_detail(&run_id).await.unwrap();
-    assert_eq!((d.run.passed, d.run.failed, d.run.skipped), (5, 1, 1));
+    assert_eq!((d.run.passed, d.run.failed, d.run.skipped), (6, 1, 1));
     let by_id = |id: &str| d.tests.iter().find(|t| t.test_id == id).unwrap();
+    // Hybrid: automated steps ran, manual steps were skipped.
+    let hybrid = by_id("TC-0009");
+    assert_eq!(hybrid.status, Status::Passed);
+    assert_eq!(hybrid.steps.iter().filter(|s| s.skip_reason.as_deref() == Some("manual step")).count(), 2);
     let fail = by_id("TC-0006");
     assert_eq!(fail.status, Status::Failed);
     let unread = fail.steps.iter().find(|s| s.step_id == "unread").unwrap();
@@ -166,7 +170,7 @@ async fn runs_the_demo_project() {
     let form = by_id("TC-0003");
     assert!(form.steps.iter().find(|s| s.step_id == "send").unwrap().screenshot_path.is_some());
     assert_eq!(by_id("TC-0007").status, Status::Skipped);
-    assert_eq!(provider.opened.lock().unwrap().len(), 6, "manual test opens no session");
+    assert_eq!(provider.opened.lock().unwrap().len(), 7, "manual test opens no session");
 
     sidecar.shutdown().await;
 }
@@ -229,11 +233,31 @@ async fn stop_ends_the_run_quickly() {
     sidecar.shutdown().await;
 }
 
+/// Files under `dir` that Git knows about (tracked or staged), so local
+/// experiments in the sample project don't change test results.
+fn tracked(dir: &std::path::Path) -> Option<std::collections::HashSet<std::path::PathBuf>> {
+    let out = Command::new("git").arg("-C").arg(dir).args(["ls-files", "-z", "."]).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(
+        String::from_utf8_lossy(&out.stdout)
+            .split('\0')
+            .filter(|s| !s.is_empty())
+            .map(|s| dir.join(s))
+            .collect(),
+    )
+}
+
 fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    let known = tracked(from);
     for entry in walkdir::WalkDir::new(from) {
         let entry = entry.unwrap();
         let rel = entry.path().strip_prefix(from).unwrap();
         if rel.starts_with(".qastudio") {
+            continue;
+        }
+        if entry.file_type().is_file() && known.as_ref().is_some_and(|k| !k.contains(entry.path())) {
             continue;
         }
         let dest = to.join(rel);

@@ -226,11 +226,33 @@ pub type CmdResult<T> = Result<T, CommandError>;
 
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct CustomFieldInfo {
+    pub key: String,
+    pub label: String,
+    /// text | number | boolean | select
+    pub kind: String,
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RequirementInfo {
+    pub id: String,
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectInfo {
     pub root: String,
     pub name: String,
     pub base_url: Option<String>,
     pub tests: Vec<qa_core::project::TestEntry>,
+    pub folders: Vec<qa_core::manage::FolderEntry>,
+    pub custom_fields: Vec<CustomFieldInfo>,
+    pub requirements: Vec<RequirementInfo>,
+    /// Whether the project folder is inside a Git repository (version history).
+    pub git: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -300,3 +322,10 @@ pub struct PreviewOpenedEvent {
 /// Live progress of a test run.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct RunProgressEvent(pub qa_core::runner::RunEvent);
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SheetImportSummary {
+    pub report: qa_core::manage::SheetImportReport,
+    pub project: ProjectInfo,
+}

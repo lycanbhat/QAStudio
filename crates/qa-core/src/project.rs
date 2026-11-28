@@ -54,8 +54,31 @@ pub struct TestEntry {
     pub priority: Option<String>,
     pub kind: String,
     pub step_count: u32,
+    pub requirements: Vec<String>,
+    pub owner: Option<String>,
+    pub archived: bool,
+    /// Custom field values, as display strings.
+    pub custom: std::collections::BTreeMap<String, String>,
     /// Set when the file could not be loaded; the entry is then not runnable.
     pub error: Option<String>,
+}
+
+fn custom_display(t: &TestCase) -> std::collections::BTreeMap<String, String> {
+    t.custom
+        .iter()
+        .map(|(k, v)| {
+            let s = match serde_json::to_value(v).unwrap_or(serde_json::Value::Null) {
+                serde_json::Value::String(s) => s,
+                serde_json::Value::Number(n) => match n.as_f64() {
+                    #[allow(clippy::cast_possible_truncation)]
+                    Some(f) if f.fract() == 0.0 => (f as i64).to_string(),
+                    _ => n.to_string(),
+                },
+                other => other.to_string(),
+            };
+            (k.clone(), s)
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -65,11 +88,11 @@ pub struct Project {
     pub tests: Vec<TestEntry>,
 }
 
-fn invalid(path: &Path, message: impl Into<String>) -> ProjectError {
+pub(crate) fn invalid(path: &Path, message: impl Into<String>) -> ProjectError {
     ProjectError::Invalid { path: path.to_path_buf(), message: message.into() }
 }
 
-fn read(path: &Path) -> Result<String, ProjectError> {
+pub(crate) fn read(path: &Path) -> Result<String, ProjectError> {
     std::fs::read_to_string(path).map_err(|source| ProjectError::Io { path: path.to_path_buf(), source })
 }
 
@@ -179,13 +202,42 @@ fn reorder_step(v: serde_json::Value) -> serde_json::Value {
     reorder(serde_json::Value::Object(map), STEP_KEYS)
 }
 
+/// `3.0` -> `3`: custom numbers are f64 in Rust but people write integers.
+fn whole_numbers(v: serde_json::Value) -> serde_json::Value {
+    match v {
+        serde_json::Value::Number(n) => match n.as_f64() {
+            #[allow(clippy::cast_possible_truncation)]
+            Some(f) if f.fract() == 0.0 && f.abs() < 9.0e15 => serde_json::Value::from(f as i64),
+            _ => serde_json::Value::Number(n),
+        },
+        serde_json::Value::Object(m) => {
+            // Sorted keys: maps are unordered in Rust and files should diff cleanly.
+            let mut entries: Vec<(String, serde_json::Value)> =
+                m.into_iter().map(|(k, v)| (k, whole_numbers(v))).collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            serde_json::Value::Object(entries.into_iter().collect())
+        }
+        other => other,
+    }
+}
+
 /// YAML for a test, with keys in reading order (id and title first, steps last).
 pub fn serialize_test(t: &TestCase) -> Result<String, serde_yaml_ng::Error> {
     let mut v = serde_json::to_value(t).map_err(<serde_yaml_ng::Error as serde::ser::Error>::custom)?;
-    if let serde_json::Value::Object(map) = &mut v
-        && let Some(serde_json::Value::Array(steps)) = map.remove("steps")
-    {
-        map.insert("steps".into(), serde_json::Value::Array(steps.into_iter().map(reorder_step).collect()));
+    if let serde_json::Value::Object(map) = &mut v {
+        if let Some(serde_json::Value::Array(steps)) = map.remove("steps") {
+            map.insert(
+                "steps".into(),
+                serde_json::Value::Array(steps.into_iter().map(reorder_step).collect()),
+            );
+        }
+        if let Some(custom) = map.remove("custom") {
+            let steps = map.remove("steps");
+            map.insert("custom".into(), whole_numbers(custom));
+            if let Some(steps) = steps {
+                map.insert("steps".into(), steps);
+            }
+        }
     }
     serde_yaml_ng::to_string(&reorder(v, TEST_KEYS))
 }
@@ -205,7 +257,7 @@ pub fn now_rfc3339() -> String {
 }
 
 /// Write via a temp file + rename so a crash never leaves a half-written test.
-fn write_atomic(path: &Path, text: &str) -> Result<(), ProjectError> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), ProjectError> {
     let io = |source| ProjectError::Io { path: path.to_path_buf(), source };
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(io)?;
@@ -232,7 +284,7 @@ pub fn slug(title: &str) -> String {
     if s.is_empty() { "test".into() } else { s }
 }
 
-fn rel_string(root: &Path, p: &Path) -> String {
+pub(crate) fn rel_string(root: &Path, p: &Path) -> String {
     p.strip_prefix(root)
         .unwrap_or(p)
         .components()
@@ -316,6 +368,10 @@ impl Project {
                     priority: t.priority.as_ref().map(wire_name),
                     kind: t.type_.as_ref().map_or_else(|| "automated".into(), wire_name),
                     step_count: u32::try_from(t.steps.len()).unwrap_or(u32::MAX),
+                    requirements: t.requirements.clone(),
+                    owner: t.owner.clone(),
+                    archived: t.archived == Some(true),
+                    custom: custom_display(&t),
                     error: None,
                 },
                 Err(e) => TestEntry {
@@ -327,6 +383,10 @@ impl Project {
                     priority: None,
                     kind: "automated".into(),
                     step_count: 0,
+                    requirements: vec![],
+                    owner: None,
+                    archived: false,
+                    custom: Default::default(),
                     error: Some(e.to_string()),
                 },
             };
@@ -573,6 +633,14 @@ mod tests {
         let yaml = serialize_test(&t).unwrap();
         assert!(yaml.starts_with("schemaVersion: 1\nid: TC-1\ntitle: Login works\npriority: high\ntags:\n- smoke\nsteps:\n- id: s1\n  action: navigate\n"), "{yaml}");
         assert!(yaml.contains("  target:\n    by: role\n    role: button\n    name: Sign in\n"), "{yaml}");
+    }
+
+    #[test]
+    fn custom_numbers_stay_integers_in_yaml() {
+        let yaml = OK.replace("steps:", "custom:\n  points: 3\n  ratio: 0.5\n  team: payments\nsteps:");
+        let t = parse_test(Path::new("x"), &yaml).unwrap();
+        let out = serialize_test(&t).unwrap();
+        assert!(out.contains("custom:\n  points: 3\n  ratio: 0.5\n  team: payments\n"), "{out}");
     }
 
     #[test]

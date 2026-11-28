@@ -1,4 +1,5 @@
 /** Element picker, recorder and spec import/export against the demo app. */
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
@@ -282,9 +283,20 @@ describe('spec import', () => {
 
   it('round-trips every automated demo test through export and import', () => {
     const dir = new URL('../../examples/demo-project/tests', import.meta.url).pathname;
+    const git = spawnSync('git', ['-C', dir, 'ls-files', '-z', '.'], { encoding: 'utf8' });
+    const known =
+      git.status === 0
+        ? new Set(
+            git.stdout
+              .split('\0')
+              .filter(Boolean)
+              .map((f) => join(dir, f)),
+          )
+        : null;
     const tests = walk(dir)
+      .filter((f) => !known || known.has(f))
       .map((f) => parse(readFileSync(f, 'utf8')) as TestCase)
-      .filter((t) => t.type !== 'manual');
+      .filter((t) => t.type !== 'manual' && t.type !== 'hybrid'); // manual steps export as comments
     const { tests: back, warnings } = importSpec(toSpec(tests, { baseUrl: 'http://x' }));
     expect(warnings).toEqual([
       'Line 3: test.use(...) is not imported (set baseUrl in qastudio.yaml)',
@@ -366,6 +378,16 @@ describe('spec import', () => {
       context: { defaultTimeoutMs: 2000, highlightMs: 0, screenshot: 'never' },
     });
     expect(bad.error?.kind).toBe('script');
+  });
+
+  it('saves page screenshots', async () => {
+    await go('/');
+    const path = join(new URL('.', import.meta.url).pathname, `.tmp-shot-${process.pid}.png`);
+    const r = await c.call('page.screenshot', { sessionId, path });
+    expect(r).toMatchObject({ path, width: 1000, height: 800 });
+    expect(readFileSync(path).subarray(1, 4).toString()).toBe('PNG');
+    const { rmSync } = await import('node:fs');
+    rmSync(path);
   });
 
   it('exports over the protocol', async () => {

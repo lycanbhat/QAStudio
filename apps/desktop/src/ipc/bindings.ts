@@ -43,6 +43,32 @@ export const commands = {
 	locatorCount: (locatorJson: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("locator_count", { locatorJson }, options),
 	recorderStart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("recorder_start", undefined, options),
 	recorderStop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("recorder_stop", undefined, options),
+	folderCreate: (parent: string[], name: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("folder_create", { parent, name }, options),
+	folderRename: (folders: string[], name: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("folder_rename", { folders, name }, options),
+	folderDelete: (folders: string[], options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("folder_delete", { folders }, options),
+	folderReorder: (folders: string[], order: string[], options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("folder_reorder", { folders, order }, options),
+	testsMove: (ids: string[], folders: string[], options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("tests_move", { ids, folders }, options),
+	testClone: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("test_clone", { id }, options),
+	testsBulkUpdate: (ids: string[], patch: BulkPatch_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProjectInfo_Serialize>("tests_bulk_update", { ids, patch }, options),
+	testHistory: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Revision[]>("test_history", { id }, options),
+	testFileAt: (id: string, revision: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("test_file_at", { id, revision }, options),
+	sheetExport: (ids: string[], path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("sheet_export", { ids, path }, options),
+	sheetImport: (path: string, folders: string[], options?: InvokeOptions) => __TAURI_INVOKE<SheetImportSummary_Serialize>("sheet_import", { path, folders }, options),
+	manualStart: (testId: string, browser: PreviewBrowser, viewport: ViewportSize, options?: InvokeOptions) => __TAURI_INVOKE<ManualSession_Serialize>("manual_start", { testId, browser, viewport }, options),
+	manualVerdict: (stepIndex: number, verdict: Verdict_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<StepRecord_Serialize>("manual_verdict", { stepIndex, verdict }, options),
+	/**  Execute an automated step of the manual run in the previewed page. */
+	manualExecute: (stepIndex: number, options?: InvokeOptions) => __TAURI_INVOKE<StepRecord_Serialize>("manual_execute", { stepIndex }, options),
+	/**  Finish (or abandon) the manual run. Returns the final status. */
+	manualFinish: (abandon: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Status>("manual_finish", { abandon }, options),
+	/**  Attach an existing image file to the current manual run (copied into its artifacts). */
+	manualAttachFile: (stepIndex: number | null, source: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("manual_attach_file", { stepIndex, source }, options),
+	/**  Screenshot of the previewed page into the project's artifacts. Returns its path. */
+	screenshotCapture: (fullPage: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("screenshot_capture", { fullPage }, options),
+	/**
+	 *  Read an image from the project's `.qastudio/` folder as base64 (for the annotator;
+	 *  a data URL keeps the canvas exportable). Paths outside that folder are refused.
+	 */
+	artifactRead: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("artifact_read", { path }, options),
 };
 
 /** Events */
@@ -66,6 +92,37 @@ export type BoxRect = {
 	height: number | null,
 };
 
+/**  Fields to change on many tests at once. `None` leaves a field alone. */
+export type BulkPatch = BulkPatch_Serialize | BulkPatch_Deserialize;
+
+/**  Fields to change on many tests at once. `None` leaves a field alone. */
+export type BulkPatch_Deserialize = {
+	priority?: string | null,
+	kind?: string | null,
+	/**  Empty string clears the owner. */
+	owner?: string | null,
+	addTags?: string[],
+	removeTags?: string[],
+	archived?: boolean | null,
+	/**  Custom field values to set (as text; numbers/booleans are parsed by field type). */
+	setCustom?: { [key in string]: string },
+	clearCustom?: string[],
+};
+
+/**  Fields to change on many tests at once. `None` leaves a field alone. */
+export type BulkPatch_Serialize = {
+	priority: string | null,
+	kind: string | null,
+	/**  Empty string clears the owner. */
+	owner: string | null,
+	addTags: string[],
+	removeTags: string[],
+	archived: boolean | null,
+	/**  Custom field values to set (as text; numbers/booleans are parsed by field type). */
+	setCustom: { [key in string]: string },
+	clearCustom: string[],
+};
+
 /**  Error returned by every command. */
 export type CommandError = CommandError_Serialize | CommandError_Deserialize;
 
@@ -81,6 +138,33 @@ export type CommandError_Serialize = {
 	/**  JSON-RPC error code when the sidecar rejected the request. */
 	code: number | null,
 	message: string,
+};
+
+export type CustomFieldInfo = {
+	key: string,
+	label: string,
+	/**  text | number | boolean | select */
+	kind: string,
+	options: string[],
+};
+
+/**  A folder under `tests/`, including empty ones. */
+export type FolderEntry = FolderEntry_Serialize | FolderEntry_Deserialize;
+
+/**  A folder under `tests/`, including empty ones. */
+export type FolderEntry_Deserialize = {
+	folders: string[],
+	description?: string | null,
+	/**  Display order of children (file and folder names); others follow by name. */
+	order: string[],
+};
+
+/**  A folder under `tests/`, including empty ones. */
+export type FolderEntry_Serialize = {
+	folders: string[],
+	description: string | null,
+	/**  Display order of children (file and folder names); others follow by name. */
+	order: string[],
 };
 
 export type HistoryAction = "back" | "forward" | "reload";
@@ -107,6 +191,47 @@ export type KeyInput = {
 export type LoadPhase = "loading" | "domcontentloaded" | "load";
 
 export type LogLevelKind = "debug" | "info" | "warn" | "error";
+
+/**  One manual execution of one test. */
+export type ManualSession = ManualSession_Serialize | ManualSession_Deserialize;
+
+/**  One manual execution of one test. */
+export type ManualSession_Deserialize = {
+	runId: string,
+	testResultId: string,
+	testId: string,
+	title: string,
+	preconditions?: string | null,
+	steps: ManualStepInfo_Deserialize[],
+	artifactDir: string,
+};
+
+/**  One manual execution of one test. */
+export type ManualSession_Serialize = {
+	runId: string,
+	testResultId: string,
+	testId: string,
+	title: string,
+	preconditions: string | null,
+	steps: ManualStepInfo_Serialize[],
+	artifactDir: string,
+};
+
+export type ManualStepInfo = ManualStepInfo_Serialize | ManualStepInfo_Deserialize;
+
+export type ManualStepInfo_Deserialize = {
+	/**  True when a person must judge the step (manual action or manual test). */
+	manual: boolean,
+	description?: string | null,
+	expected?: string | null,
+} & RunStepInfo;
+
+export type ManualStepInfo_Serialize = {
+	/**  True when a person must judge the step (manual action or manual test). */
+	manual: boolean,
+	description: string | null,
+	expected: string | null,
+} & RunStepInfo;
 
 export type MouseButtonKind = "none" | "left" | "middle" | "right" | "back" | "forward";
 
@@ -172,6 +297,11 @@ export type ProjectInfo_Deserialize = {
 	name: string,
 	baseUrl?: string | null,
 	tests: TestEntry_Deserialize[],
+	folders: FolderEntry_Deserialize[],
+	customFields: CustomFieldInfo[],
+	requirements: RequirementInfo_Deserialize[],
+	/**  Whether the project folder is inside a Git repository (version history). */
+	git: boolean,
 };
 
 export type ProjectInfo_Serialize = {
@@ -179,6 +309,11 @@ export type ProjectInfo_Serialize = {
 	name: string,
 	baseUrl: string | null,
 	tests: TestEntry_Serialize[],
+	folders: FolderEntry_Serialize[],
+	customFields: CustomFieldInfo[],
+	requirements: RequirementInfo_Serialize[],
+	/**  Whether the project folder is inside a Git repository (version history). */
+	git: boolean,
 };
 
 /**  The recorder captured an action in the previewed page. */
@@ -187,6 +322,25 @@ export type RecorderStepEvent = {
 	/**  A `Step` (from @qastudio/protocol) as JSON. */
 	stepJson: string,
 	replaceCount: number,
+};
+
+export type RequirementInfo = RequirementInfo_Serialize | RequirementInfo_Deserialize;
+
+export type RequirementInfo_Deserialize = {
+	id: string,
+	title?: string | null,
+};
+
+export type RequirementInfo_Serialize = {
+	id: string,
+	title: string | null,
+};
+
+export type Revision = {
+	hash: string,
+	author: string,
+	date: string,
+	message: string,
 };
 
 export type RunDetail = RunDetail_Serialize | RunDetail_Deserialize;
@@ -250,6 +404,7 @@ export type RunSummary_Deserialize = {
 	name: string,
 	status: Status,
 	trigger: string,
+	kind: string,
 	browser: string,
 	viewportWidth: number,
 	viewportHeight: number,
@@ -269,6 +424,7 @@ export type RunSummary_Serialize = {
 	name: string,
 	status: Status,
 	trigger: string,
+	kind: string,
 	browser: string,
 	viewportWidth: number,
 	viewportHeight: number,
@@ -289,6 +445,24 @@ export type RunTestInfo = {
 	title: string,
 	path: string,
 	steps: RunStepInfo[],
+};
+
+export type SheetImportReport = {
+	created: string[],
+	updated: string[],
+	warnings: string[],
+};
+
+export type SheetImportSummary = SheetImportSummary_Serialize | SheetImportSummary_Deserialize;
+
+export type SheetImportSummary_Deserialize = {
+	report: SheetImportReport,
+	project: ProjectInfo_Deserialize,
+};
+
+export type SheetImportSummary_Serialize = {
+	report: SheetImportReport,
+	project: ProjectInfo_Serialize,
 };
 
 export type SidecarLogEvent = SidecarLogEvent_Serialize | SidecarLogEvent_Deserialize;
@@ -332,7 +506,9 @@ export type SidecarStatusEvent_Serialize = {
 };
 
 /**  Status of a run, a test result or a step result (each uses a subset). */
-export type Status = "queued" | "running" | "passed" | "failed" | "skipped" | "stopped" | "error" | "interrupted";
+export type Status = "queued" | "running" | "passed" | "failed" | "skipped" | "stopped" | "error" | "interrupted" | 
+/**  Manual verdict: the step could not be executed. */
+"blocked";
 
 /**  The executor located a step's target: draw it in the preview overlay. */
 export type StepHighlightEvent = {
@@ -362,6 +538,12 @@ export type StepRecord_Deserialize = {
 	screenshotPath?: string | null,
 	healedWith?: number | null,
 	url?: string | null,
+	/**  Judged by a person (manual run) rather than automation. */
+	manual?: boolean,
+	actualResult?: string | null,
+	notes?: string | null,
+	/**  Attachment file paths (screenshots added by the tester). */
+	attachments?: string[],
 };
 
 /**  A finished (or stopped/skipped) step. */
@@ -381,6 +563,12 @@ export type StepRecord_Serialize = {
 	screenshotPath: string | null,
 	healedWith: number | null,
 	url: string | null,
+	/**  Judged by a person (manual run) rather than automation. */
+	manual: boolean,
+	actualResult: string | null,
+	notes: string | null,
+	/**  Attachment file paths (screenshots added by the tester). */
+	attachments: string[],
 };
 
 export type TestDetail = TestDetail_Serialize | TestDetail_Deserialize;
@@ -420,6 +608,11 @@ export type TestEntry_Deserialize = {
 	priority?: string | null,
 	kind: string,
 	stepCount: number,
+	requirements: string[],
+	owner?: string | null,
+	archived: boolean,
+	/**  Custom field values, as display strings. */
+	custom: { [key in string]: string },
 	/**  Set when the file could not be loaded; the entry is then not runnable. */
 	error?: string | null,
 };
@@ -436,6 +629,11 @@ export type TestEntry_Serialize = {
 	priority: string | null,
 	kind: string,
 	stepCount: number,
+	requirements: string[],
+	owner: string | null,
+	archived: boolean,
+	/**  Custom field values, as display strings. */
+	custom: { [key in string]: string },
 	/**  Set when the file could not be loaded; the entry is then not runnable. */
 	error: string | null,
 };
@@ -455,6 +653,8 @@ export type TestResultDetail_Deserialize = {
 	errorMessage?: string | null,
 	artifactDir?: string | null,
 	steps: StepRecord_Deserialize[],
+	/**  Attachments not tied to a step. */
+	attachments: string[],
 };
 
 export type TestResultDetail_Serialize = {
@@ -470,6 +670,25 @@ export type TestResultDetail_Serialize = {
 	errorMessage: string | null,
 	artifactDir: string | null,
 	steps: StepRecord_Serialize[],
+	/**  Attachments not tied to a step. */
+	attachments: string[],
+};
+
+/**  The tester's verdict for one step. */
+export type Verdict = Verdict_Serialize | Verdict_Deserialize;
+
+/**  The tester's verdict for one step. */
+export type Verdict_Deserialize = {
+	status: Status,
+	actualResult?: string | null,
+	notes?: string | null,
+};
+
+/**  The tester's verdict for one step. */
+export type Verdict_Serialize = {
+	status: Status,
+	actualResult: string | null,
+	notes: string | null,
 };
 
 export type ViewportSize = {

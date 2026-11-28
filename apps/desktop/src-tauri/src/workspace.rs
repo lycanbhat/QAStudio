@@ -74,12 +74,58 @@ impl Workspace {
     }
 
     fn info(p: &Project) -> ProjectInfo {
+        let git = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&p.root)
+            .args(["rev-parse", "--is-inside-work-tree"])
+            .output()
+            .is_ok_and(|o| o.status.success());
         ProjectInfo {
             root: p.root.to_string_lossy().into(),
             name: p.manifest.name.clone(),
             base_url: p.manifest.base_url.clone(),
             tests: p.tests.clone(),
+            folders: p.folders(),
+            custom_fields: p
+                .manifest
+                .custom_fields
+                .iter()
+                .map(|d| crate::dto::CustomFieldInfo {
+                    key: d.key.clone(),
+                    label: d.label.clone(),
+                    kind: qa_core::model::wire_name(&d.type_),
+                    options: d.options.clone(),
+                })
+                .collect(),
+            requirements: p
+                .manifest
+                .requirements
+                .iter()
+                .map(|r| crate::dto::RequirementInfo { id: r.id.clone(), title: r.title.clone() })
+                .collect(),
+            git,
         }
+    }
+
+    /// Run `f` on the open project and return the refreshed project info.
+    pub async fn with_project<T>(
+        &self,
+        f: impl FnOnce(&mut Project) -> Result<T, qa_core::project::ProjectError>,
+    ) -> CmdResult<(T, ProjectInfo)> {
+        let mut guard = self.open.lock().await;
+        let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let v = f(&mut open.project).map_err(err)?;
+        Ok((v, Self::info(&open.project)))
+    }
+
+    /// Project + store for manual runs and other features.
+    pub async fn project_and_store<T>(
+        &self,
+        f: impl AsyncFnOnce(&Project, &Store) -> CmdResult<T>,
+    ) -> CmdResult<T> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        f(&open.project, &open.store).await
     }
 
     pub async fn open(&self, root: PathBuf) -> CmdResult<ProjectInfo> {
@@ -237,7 +283,13 @@ impl Workspace {
             let mut tests = Vec::with_capacity(req.test_ids.len());
             for id in &req.test_ids {
                 let (entry, case) = open.project.load_test(id).map_err(err)?;
+                if entry.archived {
+                    continue; // archived tests never run
+                }
                 tests.push(RunTest { entry, case });
+            }
+            if tests.is_empty() {
+                return Err(CommandError::msg("All selected tests are archived"));
             }
             let name = req.name.clone().unwrap_or_else(|| match tests.as_slice() {
                 [one] => one.case.title.clone(),
@@ -319,6 +371,30 @@ impl SessionProvider for PreviewProvider {
 }
 
 /// The sample project shipped in the repo (dev builds). Phase 9 bundles it.
-pub fn demo_project_path() -> PathBuf {
+pub fn demo_project_source() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../examples/demo-project"))
+}
+
+/// A working copy of the sample in the app's data folder, so experimenting never
+/// edits the shipped files. An existing copy is reused (it may hold the user's work).
+pub fn demo_project_copy(app: &AppHandle) -> Result<PathBuf, String> {
+    let dest = app.path().app_data_dir().map_err(|e| e.to_string())?.join("demo-project");
+    if dest.join(qa_core::project::MANIFEST_FILE).exists() {
+        return Ok(dest);
+    }
+    let src = demo_project_source();
+    for entry in walkdir::WalkDir::new(&src) {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let rel = entry.path().strip_prefix(&src).map_err(|e| e.to_string())?;
+        if rel.starts_with(".qastudio") {
+            continue;
+        }
+        let to = dest.join(rel);
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+        } else {
+            std::fs::copy(entry.path(), &to).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(dest)
 }

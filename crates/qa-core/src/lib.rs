@@ -6,10 +6,13 @@
 pub mod error;
 pub mod frames;
 pub mod health;
+pub mod manage;
+pub mod manual;
 pub mod model;
 pub mod project;
 pub mod rpc_client;
 pub mod runner;
+pub mod sheets;
 pub mod sidecar;
 pub mod store;
 

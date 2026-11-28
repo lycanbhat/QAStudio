@@ -1,0 +1,34 @@
+schemaVersion: 1
+id: TC-0009
+title: Login page branding (hybrid)
+description: Automation opens the page and signs in; a person checks the visuals.
+priority: medium
+type: hybrid
+tags: [visual]
+requirements: [REQ-AUTH-1]
+custom:
+  team: web
+  points: 2
+steps:
+  - id: open
+    action: navigate
+    value: /login.html
+  - id: look
+    action: manual
+    description: Look at the sign-in card
+    expected: Card is centred, labels are readable, the button is indigo
+  - id: email
+    action: fill
+    target: { by: label, text: Email }
+    value: ada@example.com
+  - id: password
+    action: fill
+    target: { by: label, text: Password }
+    value: lovelace
+  - id: sign-in
+    action: click
+    target: { by: role, role: button, name: Sign in }
+  - id: welcome
+    action: manual
+    description: Check the dashboard greeting
+    expected: '"Welcome, Ada" is shown in a large heading'

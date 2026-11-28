@@ -174,6 +174,10 @@ export const Step = Obj(
 
 // ---------------------------------------------------------------- test case
 
+export const CustomValue = Type.Union([Type.String(), Type.Number(), Type.Boolean()], {
+  $id: 'CustomValue',
+});
+
 export const Priority = StringEnum(['low', 'medium', 'high', 'critical'], { $id: 'Priority' });
 export const TestKind = StringEnum(['manual', 'automated', 'hybrid'], { $id: 'TestKind' });
 
@@ -195,6 +199,14 @@ export const TestCase = Obj(
     createdAt: Type.Optional(Type.String()),
     updatedBy: Type.Optional(Type.String()),
     updatedAt: Type.Optional(Type.String()),
+    archived: Type.Optional(
+      Type.Boolean({ description: 'Hidden from the tree by default and never run' }),
+    ),
+    custom: Type.Optional(
+      Type.Record(Type.String(), CustomValue, {
+        description: 'Values for custom fields declared in qastudio.yaml',
+      }),
+    ),
     steps: Type.Array(Step),
   },
   { $id: 'TestCase' },
@@ -205,6 +217,41 @@ export const TestCase = Obj(
 export const ScreenshotMode = StringEnum(['never', 'onFailure', 'always'], {
   $id: 'ScreenshotMode',
 });
+
+export const CustomFieldType = StringEnum(['text', 'number', 'boolean', 'select'], {
+  $id: 'CustomFieldType',
+});
+
+export const CustomFieldDef = Obj(
+  {
+    key: Type.String({ description: 'Key used in test files (custom.<key>)' }),
+    label: Type.String(),
+    type: CustomFieldType,
+    options: Type.Optional(Type.Array(Type.String(), { description: 'Choices for select fields' })),
+  },
+  { $id: 'CustomFieldDef' },
+);
+
+export const RequirementDef = Obj(
+  { id: Type.String(), title: Type.Optional(Type.String()) },
+  {
+    $id: 'RequirementDef',
+    description: 'Known requirement/story, so uncovered ones show up in coverage',
+  },
+);
+
+/** `_folder.yaml` in a tests/ folder: ordering and an optional description. */
+export const FolderMeta = Obj(
+  {
+    description: Type.Optional(Type.String()),
+    order: Type.Optional(
+      Type.Array(Type.String(), {
+        description: 'File and sub-folder names in display order; others follow by name',
+      }),
+    ),
+  },
+  { $id: 'FolderMeta' },
+);
 
 export const ProjectManifest = Obj(
   {
@@ -219,6 +266,8 @@ export const ProjectManifest = Obj(
         screenshots: Type.Optional(ScreenshotMode),
       }),
     ),
+    customFields: Type.Optional(Type.Array(CustomFieldDef)),
+    requirements: Type.Optional(Type.Array(RequirementDef)),
   },
   { $id: 'ProjectManifest' },
 );
@@ -334,4 +383,7 @@ export type ElementInfo = Static<typeof ElementInfo>;
 export type LocatorSuggestion = Static<typeof LocatorSuggestion>;
 export type ImportedTest = Static<typeof ImportedTest>;
 
-export const MODEL_ROOTS: TSchema[] = [TestCase, ProjectManifest, StepResult];
+export type CustomFieldDef = Static<typeof CustomFieldDef>;
+export type FolderMeta = Static<typeof FolderMeta>;
+
+export const MODEL_ROOTS: TSchema[] = [TestCase, ProjectManifest, StepResult, FolderMeta];

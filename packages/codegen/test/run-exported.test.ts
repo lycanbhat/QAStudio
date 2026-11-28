@@ -2,7 +2,7 @@
  * The real check for export: generate a spec for the whole demo project, run it
  * with Playwright Test against the demo site, and compare outcomes with QA Studio's.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
@@ -23,6 +23,19 @@ function walk(d: string): string[] {
   });
 }
 
+/** Only files Git knows about, so local experiments in the sample don't change results. */
+function tracked(dir: string): (p: string) => boolean {
+  const r = spawnSync('git', ['-C', dir, 'ls-files', '-z', '.'], { encoding: 'utf8' });
+  if (r.status !== 0) return () => true;
+  const set = new Set(
+    r.stdout
+      .split('\0')
+      .filter(Boolean)
+      .map((f) => join(dir, f)),
+  );
+  return (p) => set.has(p);
+}
+
 beforeAll(async () => {
   demo = await startDemoServer();
   dir = mkdtempSync(join(here, '.tmp-'));
@@ -33,7 +46,10 @@ afterAll(() => {
 });
 
 it('exported spec runs green except the intentional failure', { timeout: 120_000 }, async () => {
-  const tests = walk(join(here, '../../../examples/demo-project/tests'))
+  const dir0 = join(here, '../../../examples/demo-project/tests');
+  const isTracked = tracked(dir0);
+  const tests = walk(dir0)
+    .filter(isTracked)
     .sort()
     .map((f) => parse(readFileSync(f, 'utf8')) as TestCase);
   writeFileSync(join(dir, 'demo.spec.ts'), toSpec(tests, { baseUrl: demo.url }));
@@ -60,5 +76,5 @@ it('exported spec runs green except the intentional failure', { timeout: 120_000
   };
   expect(report.errors, r.stdout + r.stderr).toEqual([]);
   // 5 pass, TC-0006 fails on purpose, the manual test is test.fixme (skipped).
-  expect(report.stats).toMatchObject({ expected: 5, unexpected: 1, skipped: 1 });
+  expect(report.stats).toMatchObject({ expected: 6, unexpected: 1, skipped: 1 }); // + hybrid (manual steps are comments)
 });

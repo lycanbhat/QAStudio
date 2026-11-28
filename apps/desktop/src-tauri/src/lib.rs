@@ -2,6 +2,7 @@
 
 mod commands;
 mod dto;
+mod manage_cmds;
 mod preview;
 mod workspace;
 
@@ -29,6 +30,7 @@ pub struct AppState {
     pub sidecar: Sidecar,
     pub preview: Arc<Preview>,
     pub workspace: Arc<workspace::Workspace>,
+    pub manual: tokio::sync::Mutex<Option<manage_cmds::ActiveManual>>,
 }
 
 fn init_tracing() {
@@ -83,6 +85,24 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::locator_count,
             commands::recorder_start,
             commands::recorder_stop,
+            manage_cmds::folder_create,
+            manage_cmds::folder_rename,
+            manage_cmds::folder_delete,
+            manage_cmds::folder_reorder,
+            manage_cmds::tests_move,
+            manage_cmds::test_clone,
+            manage_cmds::tests_bulk_update,
+            manage_cmds::test_history,
+            manage_cmds::test_file_at,
+            manage_cmds::sheet_export,
+            manage_cmds::sheet_import,
+            manage_cmds::manual_start,
+            manage_cmds::manual_verdict,
+            manage_cmds::manual_execute,
+            manage_cmds::manual_finish,
+            manage_cmds::manual_attach_file,
+            manage_cmds::screenshot_capture,
+            manage_cmds::artifact_read,
         ])
         .events(collect_events![
             SidecarStatusEvent,
@@ -232,7 +252,7 @@ async fn forward_events(app: AppHandle, mut rx: mpsc::UnboundedReceiver<CoreEven
 
 /// Commands that bypass tauri-specta (raw binary channel payloads).
 fn raw_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![commands::preview_subscribe]
+    tauri::generate_handler![commands::preview_subscribe, manage_cmds::attachment_upload]
 }
 
 pub fn run() -> ExitCode {
@@ -264,7 +284,7 @@ pub fn run() -> ExitCode {
             tauri::async_runtime::spawn(forward_events(app.handle().clone(), rx, preview.clone()));
             let workspace =
                 Arc::new(workspace::Workspace::new(app.handle().clone(), sidecar.clone(), preview.clone()));
-            app.manage(AppState { sidecar, preview, workspace });
+            app.manage(AppState { sidecar, preview, workspace, manual: tokio::sync::Mutex::new(None) });
             Ok(())
         })
         .build(tauri::generate_context!());

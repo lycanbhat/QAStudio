@@ -184,6 +184,7 @@ pub async fn start_run(
         .create_run(
             &NewRun {
                 id: &run_id,
+                kind: "automated",
                 name: &req.name,
                 trigger: &req.trigger,
                 browser: &browser,
@@ -442,6 +443,10 @@ impl RunCtx {
                 screenshot_path: None,
                 healed_with: None,
                 url: None,
+                manual: false,
+                actual_result: None,
+                notes: None,
+                attachments: vec![],
             };
 
             // After a failure/stop, record the remaining steps so the log is complete.
@@ -527,7 +532,7 @@ impl RunCtx {
     }
 }
 
-fn from_result(base: StepRecord, r: &StepResult) -> StepRecord {
+pub(crate) fn from_result(base: StepRecord, r: &StepResult) -> StepRecord {
     let status = match r.status {
         StepStatus::Passed => Status::Passed,
         StepStatus::Failed => Status::Failed,

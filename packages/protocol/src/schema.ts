@@ -24,7 +24,7 @@ import {
   TestCase,
 } from './model.ts';
 
-export const PROTOCOL_VERSION = '1.2';
+export const PROTOCOL_VERSION = '1.3';
 
 const Empty = () => Obj({});
 
@@ -150,6 +150,19 @@ export const Requests = {
   'page.setViewport': {
     params: Obj({ sessionId: SessionId, viewport: Viewport }),
     result: Empty(),
+  },
+  /** Save a PNG screenshot of the page to `path` (chosen by the host). */
+  'page.screenshot': {
+    params: Obj({
+      sessionId: SessionId,
+      path: Type.String(),
+      fullPage: Type.Optional(Type.Boolean()),
+    }),
+    result: Obj({
+      path: Type.String(),
+      width: Type.Integer({ minimum: 0 }),
+      height: Type.Integer({ minimum: 0 }),
+    }),
   },
 
   'screencast.start': {

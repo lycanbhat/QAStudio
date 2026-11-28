@@ -6,3 +6,22 @@ baseUrl: http://127.0.0.1:4400
 defaults:
   timeoutMs: 5000
   screenshots: onFailure
+# Extra fields shown in the test details and exported to spreadsheets.
+customFields:
+  - key: team
+    label: Team
+    type: select
+    options: [web, payments, platform]
+  - key: points
+    label: Effort points
+    type: number
+# Known requirements: uncovered ones show up in the Coverage tab.
+requirements:
+  - id: REQ-AUTH-1
+    title: Users can sign in
+  - id: REQ-AUTH-2
+    title: Wrong credentials are rejected
+  - id: REQ-CONTACT-1
+    title: Contact form validates input
+  - id: REQ-EXPORT-1
+    title: Users can export their data

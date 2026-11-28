@@ -1,4 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { ErrorCode, PROTOCOL_VERSION } from '@qastudio/protocol';
@@ -125,6 +127,13 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
           await manager.session(p.sessionId).setViewport(p.viewport),
           {}
         ),
+        'page.screenshot': async (p) => {
+          const page = manager.session(p.sessionId).page;
+          await mkdir(dirname(p.path), { recursive: true });
+          const buf = await page.screenshot({ path: p.path, fullPage: p.fullPage ?? false });
+          // PNG IHDR: width/height are big-endian u32 at bytes 16..24.
+          return { path: p.path, width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+        },
         'screencast.start': (p) => manager.startScreencast(p),
         'screencast.stop': async (p) => (await manager.stopScreencast(p.streamId), {}),
         'locator.suggest': (p) => suggestAt(manager.session(p.sessionId).page, p.x, p.y),
