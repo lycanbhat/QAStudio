@@ -1126,8 +1126,8 @@
       }
       .foot-top {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        gap: 64px;
+        grid-template-columns: minmax(0, 1fr) auto auto auto;
+        gap: 72px;
         font-size: 14px;
       }
       .foot-top p {
@@ -1148,25 +1148,52 @@
       .foot-col a:hover {
         color: var(--text);
       }
-      .wordmark {
-        margin-top: 96px;
-        font: 400 clamp(64px, 19vw, 280px) / 0.85 var(--serif);
-        letter-spacing: -0.04em;
-        white-space: nowrap;
+      .outro {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 40px;
+        align-items: end;
+        padding-bottom: 56px;
+        margin-bottom: 56px;
+        border-bottom: 1px solid var(--line);
+      }
+      .outro h2 {
+        font: 400 clamp(40px, 5vw, 64px) / 1 var(--serif);
+        letter-spacing: -0.02em;
+      }
+      .outro h2 em {
+        color: var(--muted);
+      }
+      .outro p {
+        margin-top: 14px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .outro-cta {
         display: flex;
         align-items: center;
-        gap: 0.14em;
+        gap: 24px;
       }
-      .wordmark img {
-        width: 0.6em;
-        height: 0.6em;
+      .foot-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 500;
+        color: var(--text);
+        margin-bottom: 14px;
+      }
+      .foot-brand img {
+        width: 24px;
+        height: 24px;
       }
       .foot-bot {
         display: flex;
         flex-wrap: wrap;
         justify-content: space-between;
         gap: 12px;
-        margin-top: 72px;
+        margin-top: 56px;
+        padding-top: 24px;
+        border-top: 1px solid var(--line);
         font: 400 12px var(--mono);
         color: var(--faint);
       }
@@ -1250,11 +1277,20 @@
           gap: 16px;
         }
         .foot-top {
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
           gap: 40px;
         }
         .foot-top > div:first-child {
           grid-column: 1 / -1;
+        }
+        .outro {
+          grid-template-columns: 1fr;
+          gap: 28px;
+        }
+      }
+      @media (max-width: 520px) {
+        .foot-top {
+          grid-template-columns: 1fr 1fr;
         }
       }
       @media (max-width: 680px) {
@@ -2064,8 +2100,27 @@
     </section>
 
     <footer class="wrap">
+      <div class="outro">
+        <div>
+          <h2>Start testing <em>today.</em></h2>
+          <p>Free for macOS, Windows and Linux. Your first test takes about five minutes.</p>
+        </div>
+        <div class="outro-cta">
+          <a class="btn" href="#download"
+            ><svg><use href="#dl-i" /></svg>Download QA Studio</a
+          >
+          <a
+            class="link-arrow"
+            href="https://github.com/lycanbhat/QAStudio"
+            target="_blank"
+            rel="noopener"
+            >Star on GitHub →</a
+          >
+        </div>
+      </div>
       <div class="foot-top">
         <div>
+          <div class="foot-brand"><img src="logo.svg" alt="" />QA Studio</div>
           <p>
             QA Studio is a desktop app for testing web apps. You record, run, debug and report in
             one window, with Playwright underneath.
@@ -2087,14 +2142,18 @@
             >Report an issue</a
           >
         </div>
+        <div class="foot-col">
+          <span class="fh">Developer</span>
+          <a href="https://akshaybhat.online" target="_blank" rel="noopener">Akshay Bhat</a>
+          <a href="https://akshaybhat.online" target="_blank" rel="noopener">akshaybhat.online</a>
+        </div>
       </div>
-      <div class="wordmark" aria-hidden="true"><img src="logo.svg" alt="" />QA Studio</div>
       <div class="foot-bot">
         <span
-          >Developed by
+          >© 2026 · Developed by
           <a href="https://akshaybhat.online" target="_blank" rel="noopener">Akshay Bhat</a></span
         >
-        <span>© 2026 · v1.0.0</span>
+        <span>v1.0.0 · <a href="#top">Back to top ↑</a></span>
       </div>
     </footer>
 
