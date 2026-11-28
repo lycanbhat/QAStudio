@@ -43,22 +43,13 @@ Click **Open project…** in the left panel (or the folder icon at the top of th
 
 ### Create a new project
 
-The app has no "New project" button yet, and it won't open a folder that has no `qastudio.yaml` (you get a "not a QA Studio project" error). To start a new project:
+Click **New project…** in the left panel and fill in:
 
-1. Create a folder, for example `my-project/`.
-2. Add a `qastudio.yaml` inside it with at least this:
+- **Folder:** usually your app's own repository. An empty folder also works. QA Studio adds `qastudio.yaml` and a `tests/` folder to it.
+- **App URL:** where your app runs, for example `http://localhost:3000`. Relative URLs in tests start from here.
+- **Start command (optional):** for example `npm run dev`. QA Studio runs it in the project folder and shows its output in the **Server** tab. Before each run it starts the app and waits until the URL answers. Leave it empty if you start the app yourself.
 
-   ```yaml
-   schemaVersion: 1
-   name: My project
-   baseUrl: https://my-app.example.com # relative URLs in tests resolve against this
-   defaults:
-     timeoutMs: 5000
-     screenshots: onFailure # never | onFailure | always
-   ```
-
-3. Create an empty `tests/` folder next to it.
-4. Open the folder in the app with **Open project…**.
+If you pick a folder with **Open project…** that has no `qastudio.yaml`, the app offers to create the project there. You can change these settings later from the **Server** tab (**Edit**).
 
 Put the folder in Git if you want to share tests with your team. The app keeps run history and screenshots in `.qastudio/` inside the project. That folder ignores itself, so it never gets committed.
 

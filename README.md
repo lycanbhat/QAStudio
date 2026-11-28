@@ -2,6 +2,10 @@
 
 All-in-one visual test automation desktop app: test management, a no-code recorder, a live browser preview and Playwright-powered runs.
 
+**Website: <https://lycanbhat.github.io/QAStudio/>** · **Download: [latest release](https://github.com/lycanbhat/QAStudio/releases/latest)** (macOS universal, Windows x64, Linux x64)
+
+## Build from source
+
 Requirements: Node ≥ 24, pnpm, and Rust (stable). On macOS you also need the Xcode command-line tools.
 
 ```sh
@@ -16,3 +20,6 @@ pnpm dev
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md)
 - Progress: [PROGRESS.md](PROGRESS.md)
+- Releasing: [docs/RELEASING.md](docs/RELEASING.md)
+
+Developed by [Akshay Bhat](https://akshaybhat.online).

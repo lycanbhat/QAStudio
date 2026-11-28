@@ -1,0 +1,10 @@
+<svg viewBox="0 0 92 92" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="42" y2="45" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#44E3FA"/><stop offset="1" stop-color="#20C4E8"/></linearGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="42" y2="45" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3B8DFF"/><stop offset="1" stop-color="#146CF5"/></linearGradient>
+    <linearGradient id="f" x1="0" y1="0" x2="42" y2="45" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#594DF0"/><stop offset="1" stop-color="#3B2FC9"/></linearGradient>
+  </defs>
+  <rect width="42" height="45" rx="6.5" transform="translate(13 27.5) skewY(-30)" fill="url(#b)"/>
+  <rect width="42" height="45" rx="6.5" transform="translate(25 35.5) skewY(-30)" fill="url(#m)"/>
+  <rect width="42" height="45" rx="6.5" transform="translate(37 43.5) skewY(-30)" fill="url(#f)"/>
+</svg>

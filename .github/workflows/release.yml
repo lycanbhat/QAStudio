@@ -1,8 +1,8 @@
 name: Release & Installers
 
+# Manual only: releases are built locally (see docs/RELEASING.md) and uploaded with `gh release`.
+# Running this creates a separate draft release from CI builds.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 jobs:
