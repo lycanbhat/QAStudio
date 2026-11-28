@@ -28,6 +28,11 @@ await cp(resolve(root, 'examples/demo-project'), resolve(outDir, 'examples/demo-
   filter: (src) => !src.includes('.qastudio'),
 });
 
+await cp(resolve(root, 'demo-app'), resolve(outDir, 'demo-app'), {
+  recursive: true,
+  filter: (src) => !src.includes('node_modules'),
+});
+
 await mkdir(sidecarOut, { recursive: true });
 for (const entry of ['src', 'package.json', 'tsconfig.json']) {
   await cp(resolve(root, 'sidecar', entry), resolve(sidecarOut, entry), { recursive: true });

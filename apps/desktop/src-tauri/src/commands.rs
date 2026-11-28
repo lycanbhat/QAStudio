@@ -25,7 +25,14 @@ pub fn sidecar_restart(state: State<'_, AppState>) {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn preview_open(state: State<'_, AppState>, req: OpenRequest) -> CmdResult<PreviewInfo> {
+pub async fn preview_open(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    req: OpenRequest,
+) -> CmdResult<PreviewInfo> {
+    if crate::is_demo_url(&req.url) {
+        crate::ensure_demo_server(&app, &state.demo_server).await;
+    }
     let auth = match req.auth_profile.as_deref().filter(|s| !s.trim().is_empty()) {
         Some(name) => state.workspace.auth_profile_path(name).await?,
         None => None,
@@ -35,7 +42,14 @@ pub async fn preview_open(state: State<'_, AppState>, req: OpenRequest) -> CmdRe
 
 #[tauri::command]
 #[specta::specta]
-pub async fn preview_navigate(state: State<'_, AppState>, url: String) -> CmdResult<()> {
+pub async fn preview_navigate(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+) -> CmdResult<()> {
+    if crate::is_demo_url(&url) {
+        crate::ensure_demo_server(&app, &state.demo_server).await;
+    }
     state.preview.navigate(url).await
 }
 
@@ -98,14 +112,23 @@ pub fn preview_subscribe(state: State<'_, AppState>, channel: Channel<InvokeResp
 
 #[tauri::command]
 #[specta::specta]
-pub async fn project_open(state: State<'_, AppState>, path: String) -> CmdResult<ProjectInfo> {
-    state.workspace.open(std::path::PathBuf::from(path)).await
+pub async fn project_open(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> CmdResult<ProjectInfo> {
+    let info = state.workspace.open(std::path::PathBuf::from(path)).await?;
+    if info.base_url.as_deref().is_some_and(crate::is_demo_url) {
+        crate::ensure_demo_server(&app, &state.demo_server).await;
+    }
+    Ok(info)
 }
 
 /// Open the sample project that ships with QA Studio.
 #[tauri::command]
 #[specta::specta]
 pub async fn project_open_demo(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<ProjectInfo> {
+    crate::ensure_demo_server(&app, &state.demo_server).await;
     let path = crate::workspace::demo_project_copy(&app).map_err(CommandError::msg)?;
     state.workspace.open(path).await
 }
@@ -113,8 +136,15 @@ pub async fn project_open_demo(app: tauri::AppHandle, state: State<'_, AppState>
 /// Re-open the last project, if it still exists.
 #[tauri::command]
 #[specta::specta]
-pub async fn project_restore(state: State<'_, AppState>) -> CmdResult<Option<ProjectInfo>> {
-    Ok(state.workspace.restore().await)
+pub async fn project_restore(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<Option<ProjectInfo>> {
+    let restored = state.workspace.restore().await;
+    if restored.as_ref().and_then(|i| i.base_url.as_deref()).is_some_and(crate::is_demo_url) {
+        crate::ensure_demo_server(&app, &state.demo_server).await;
+    }
+    Ok(restored)
 }
 
 #[tauri::command]

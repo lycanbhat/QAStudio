@@ -297,8 +297,8 @@ export function PreviewPanel() {
                         Open demo app
                       </Button>
                       <p className="mt-2 text-xs text-muted-foreground">
-                        Serve it with <code>pnpm demo</code> (started automatically by{' '}
-                        <code>pnpm dev</code>).
+                        Bundled sample site starts automatically at{' '}
+                        <code>http://127.0.0.1:4400</code>.
                       </p>
                     </>
                   )}

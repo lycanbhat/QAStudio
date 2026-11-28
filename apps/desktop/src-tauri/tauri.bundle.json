@@ -3,7 +3,8 @@
     "resources": {
       "resources/runtime": "runtime",
       "resources/sidecar": "sidecar",
-      "resources/examples": "examples"
+      "resources/examples": "examples",
+      "resources/demo-app": "demo-app"
     }
   }
 }

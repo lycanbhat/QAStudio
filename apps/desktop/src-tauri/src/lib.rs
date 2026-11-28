@@ -7,8 +7,9 @@ mod preview;
 mod workspace;
 
 use std::path::PathBuf;
-use std::process::ExitCode;
+use std::process::{Child, ExitCode, Stdio};
 use std::sync::Arc;
+use std::time::Duration;
 
 use qa_core::{CoreEvent, Sidecar, SidecarConfig, SidecarStatus};
 use qa_protocol::{
@@ -33,6 +34,77 @@ pub struct AppState {
     pub preview: Arc<Preview>,
     pub workspace: Arc<workspace::Workspace>,
     pub manual: tokio::sync::Mutex<Option<manage_cmds::ActiveManual>>,
+    pub demo_server: tokio::sync::Mutex<Option<Child>>,
+}
+
+pub fn is_demo_url(url: &str) -> bool {
+    let trimmed = url.trim().trim_end_matches('/');
+    trimmed == "http://127.0.0.1:4400"
+        || trimmed.starts_with("http://127.0.0.1:4400/")
+        || trimmed == "http://localhost:4400"
+        || trimmed.starts_with("http://localhost:4400/")
+}
+
+fn demo_server_entry(app: &AppHandle) -> Option<PathBuf> {
+    if let Ok(res) = app.path().resource_dir() {
+        let bundled = res.join("demo-app/server.ts");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
+    }
+    let dev = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../demo-app/server.ts"));
+    dev.is_file().then_some(dev)
+}
+
+async fn demo_port_listening() -> bool {
+    matches!(
+        tokio::time::timeout(Duration::from_millis(120), tokio::net::TcpStream::connect("127.0.0.1:4400")).await,
+        Ok(Ok(_))
+    )
+}
+
+/// Start the bundled demo site on `127.0.0.1:4400` if nothing is listening there yet.
+pub async fn ensure_demo_server(app: &AppHandle, holder: &tokio::sync::Mutex<Option<Child>>) {
+    if demo_port_listening().await {
+        return;
+    }
+    let mut guard = holder.lock().await;
+    if let Some(child) = guard.as_mut()
+        && matches!(child.try_wait(), Ok(None))
+    {
+        return;
+    }
+    *guard = None;
+    if demo_port_listening().await {
+        return;
+    }
+    let Some(entry) = demo_server_entry(app) else {
+        tracing::warn!("demo-app/server.ts not found; cannot auto-start demo server");
+        return;
+    };
+    let node = node_binary(Some(app));
+    match std::process::Command::new(&node)
+        .arg(&entry)
+        .arg("4400")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => {
+            *guard = Some(child);
+            drop(guard);
+            for _ in 0..30 {
+                if demo_port_listening().await {
+                    tracing::info!("started bundled demo server on http://127.0.0.1:4400");
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            tracing::warn!("bundled demo server did not bind 127.0.0.1:4400 within 1.5s");
+        }
+        Err(e) => tracing::warn!("could not start bundled demo server: {e}"),
+    }
 }
 
 fn init_tracing() {
@@ -421,7 +493,13 @@ pub fn run() -> ExitCode {
                     sched_ws.scheduler_tick().await;
                 }
             });
-            app.manage(AppState { sidecar, preview, workspace, manual: tokio::sync::Mutex::new(None) });
+            app.manage(AppState {
+                sidecar,
+                preview,
+                workspace,
+                manual: tokio::sync::Mutex::new(None),
+                demo_server: tokio::sync::Mutex::new(None),
+            });
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -437,6 +515,10 @@ pub fn run() -> ExitCode {
         if let RunEvent::Exit = event
             && let Some(state) = handle.try_state::<AppState>()
         {
+            if let Some(mut child) = state.demo_server.blocking_lock().take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
             tauri::async_runtime::block_on(state.sidecar.shutdown());
         }
     });
@@ -449,5 +531,14 @@ mod tests {
     #[test]
     fn export_bindings() {
         super::export_bindings().unwrap();
+    }
+
+    #[test]
+    fn recognizes_demo_urls() {
+        assert!(super::is_demo_url("http://127.0.0.1:4400"));
+        assert!(super::is_demo_url("http://127.0.0.1:4400/login.html"));
+        assert!(super::is_demo_url("http://localhost:4400/"));
+        assert!(!super::is_demo_url("http://127.0.0.1:3000"));
+        assert!(!super::is_demo_url("https://example.com"));
     }
 }
