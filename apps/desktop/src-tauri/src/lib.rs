@@ -45,12 +45,20 @@ pub fn is_demo_url(url: &str) -> bool {
         || trimmed.starts_with("http://localhost:4400/")
 }
 
+/// A path inside the bundle's resources. Joined one component at a time, because on
+/// Windows the resource dir can be a `\\?\` path in which `/` is not a separator; the
+/// prefix is then dropped so Node and other child processes accept the path.
+pub fn resource_path(app: &AppHandle, parts: &[&str]) -> Option<PathBuf> {
+    let mut p = app.path().resource_dir().ok()?;
+    for part in parts {
+        p.push(part);
+    }
+    Some(dunce::simplified(&p).to_path_buf())
+}
+
 fn demo_server_entry(app: &AppHandle) -> Option<PathBuf> {
-    if let Ok(res) = app.path().resource_dir() {
-        let bundled = res.join("demo-app/server.ts");
-        if bundled.is_file() {
-            return Some(bundled);
-        }
+    if let Some(bundled) = resource_path(app, &["demo-app", "server.ts"]).filter(|p| p.is_file()) {
+        return Some(bundled);
     }
     let dev = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../demo-app/server.ts"));
     dev.is_file().then_some(dev)
@@ -118,14 +126,12 @@ pub fn node_binary(app: Option<&AppHandle>) -> PathBuf {
     if let Some(p) = std::env::var_os("QASTUDIO_NODE").filter(|v| !v.is_empty()) {
         return PathBuf::from(p);
     }
-    if let Some(res) = app.and_then(|a| a.path().resource_dir().ok()) {
-        #[cfg(target_os = "windows")]
-        let bundled = res.join("runtime/node.exe");
-        #[cfg(not(target_os = "windows"))]
-        let bundled = res.join("runtime/node");
-        if bundled.is_file() {
-            return bundled;
-        }
+    #[cfg(target_os = "windows")]
+    let exe = "node.exe";
+    #[cfg(not(target_os = "windows"))]
+    let exe = "node";
+    if let Some(bundled) = app.and_then(|a| resource_path(a, &["runtime", exe])).filter(|p| p.is_file()) {
+        return bundled;
     }
     PathBuf::from("node")
 }
@@ -134,14 +140,11 @@ pub fn node_binary(app: Option<&AppHandle>) -> PathBuf {
 fn sidecar_config(app: Option<&AppHandle>) -> SidecarConfig {
     let node = node_binary(app);
     let entry = std::env::var("QASTUDIO_SIDECAR_ENTRY").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| {
-        if let Some(res) = app.and_then(|a| a.path().resource_dir().ok()) {
-            let bundled_ts = res.join("sidecar/src/index.ts");
-            if bundled_ts.is_file() {
-                return bundled_ts.to_string_lossy().into_owned();
-            }
-            let bundled_js = res.join("sidecar/index.mjs");
-            if bundled_js.is_file() {
-                return bundled_js.to_string_lossy().into_owned();
+        if let Some(app) = app {
+            for parts in [&["sidecar", "src", "index.ts"][..], &["sidecar", "index.mjs"][..]] {
+                if let Some(p) = resource_path(app, parts).filter(|p| p.is_file()) {
+                    return p.to_string_lossy().into_owned();
+                }
             }
         }
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../../sidecar/src/index.ts").to_string()

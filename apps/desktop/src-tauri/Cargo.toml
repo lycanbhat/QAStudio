@@ -20,6 +20,7 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 base64.workspace = true
 walkdir.workspace = true
+dunce = "1"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

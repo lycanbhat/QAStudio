@@ -1089,10 +1089,8 @@ fn playwright_cache_dir() -> Option<PathBuf> {
 
 fn playwright_cli_path(app: &AppHandle) -> Option<PathBuf> {
     let mut candidates = Vec::new();
-    if let Ok(res) = app.path().resource_dir() {
-        candidates.push(res.join("sidecar/node_modules/playwright-core/cli.js"));
-        candidates.push(res.join("node_modules/playwright-core/cli.js"));
-    }
+    candidates.extend(crate::resource_path(app, &["sidecar", "node_modules", "playwright-core", "cli.js"]));
+    candidates.extend(crate::resource_path(app, &["node_modules", "playwright-core", "cli.js"]));
     let dev_root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."));
     candidates.push(dev_root.join("sidecar/node_modules/playwright-core/cli.js"));
     candidates.push(dev_root.join("node_modules/playwright-core/cli.js"));
@@ -1169,11 +1167,10 @@ impl SessionProvider for PreviewProvider {
 
 /// Locate the sample project: bundled app resource in packaged builds, repo copy in dev.
 pub fn demo_project_source(app: &AppHandle) -> PathBuf {
-    if let Ok(res) = app.path().resource_dir() {
-        let bundled = res.join("examples/demo-project");
-        if bundled.join(qa_core::project::MANIFEST_FILE).exists() {
-            return bundled;
-        }
+    if let Some(bundled) = crate::resource_path(app, &["examples", "demo-project"])
+        && bundled.join(qa_core::project::MANIFEST_FILE).exists()
+    {
+        return bundled;
     }
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../examples/demo-project"))
 }
