@@ -200,7 +200,40 @@
         overflow-y: auto;
         padding-bottom: 40px;
         font-size: 14px;
-        scrollbar-width: thin;
+        padding-right: 10px;
+        overscroll-behavior: contain;
+      }
+      /* Sidebar scrollbar: thin and faint, brighter while the pointer is over the sidebar. */
+      .toc::-webkit-scrollbar {
+        width: 6px;
+      }
+      .toc::-webkit-scrollbar-track {
+        background: transparent;
+        margin: 4px 0 40px;
+      }
+      .toc::-webkit-scrollbar-thumb {
+        background: rgba(236, 235, 231, 0.07);
+        border-radius: 999px;
+      }
+      .toc:hover::-webkit-scrollbar-thumb {
+        background: rgba(236, 235, 231, 0.18);
+      }
+      .toc::-webkit-scrollbar-thumb:hover {
+        background: rgba(111, 227, 246, 0.6);
+      }
+      .toc::-webkit-scrollbar-thumb:active {
+        background: var(--accent);
+      }
+      /* Firefox has no ::-webkit-scrollbar; use the standard properties there only, since
+         setting them in Chrome turns the custom scrollbar above off. */
+      @supports not selector(::-webkit-scrollbar) {
+        .toc {
+          scrollbar-width: thin;
+          scrollbar-color: rgba(236, 235, 231, 0.12) transparent;
+        }
+        .toc:hover {
+          scrollbar-color: rgba(236, 235, 231, 0.28) transparent;
+        }
       }
       .toc summary {
         display: none;
