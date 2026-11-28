@@ -12,6 +12,12 @@ const outDir = resolve(root, 'apps/desktop/src-tauri/resources');
 const sidecarOut = resolve(outDir, 'sidecar');
 const tscBin = resolve(root, 'node_modules/.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
 const nodeBinSrc = process.env.QA_STUDIO_NODE_BIN || process.execPath;
+// Node refuses to spawn .cmd shims without a shell (CVE-2024-27980), so use one on Windows.
+const isWin = process.platform === 'win32';
+const quote = (a: string) => (isWin && /\s/.test(a) ? `"${a}"` : a);
+const run = (cmd: string, args: string[]) =>
+  execFileSync(quote(cmd), args.map(quote), { cwd: root, stdio: 'inherit', shell: isWin });
+const slash = (p: string) => p.replace(/\\/g, '/');
 const nodeBinDest = resolve(outDir, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node');
 
 await rm(outDir, { recursive: true, force: true });
@@ -25,7 +31,7 @@ if (process.platform !== 'win32') {
 
 await cp(resolve(root, 'examples/demo-project'), resolve(outDir, 'examples/demo-project'), {
   recursive: true,
-  filter: (src) => !src.includes('.qastudio'),
+  filter: (src) => !slash(src).includes('/.qastudio'),
 });
 
 await cp(resolve(root, 'demo-app'), resolve(outDir, 'demo-app'), {
@@ -40,17 +46,20 @@ for (const entry of ['src', 'package.json', 'tsconfig.json']) {
 
 const deployTmp = await mkdtemp(join(tmpdir(), 'qastudio-sidecar-deploy-'));
 try {
-  execFileSync(
-    process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-    ['--filter', '@qastudio/sidecar', 'deploy', '--prod', '--legacy', deployTmp],
-    { cwd: root, stdio: 'inherit' },
-  );
+  run(isWin ? 'pnpm.cmd' : 'pnpm', [
+    '--filter',
+    '@qastudio/sidecar',
+    'deploy',
+    '--prod',
+    '--legacy',
+    deployTmp,
+  ]);
 
   // Dereference symlinks so macOS .app bundling/signing sees real files with no broken links.
   await cp(resolve(deployTmp, 'node_modules'), resolve(sidecarOut, 'node_modules'), {
     recursive: true,
     dereference: true,
-    filter: (src) => !src.endsWith('/.pnpm') && !src.includes('/.pnpm/'),
+    filter: (src) => !slash(src).endsWith('/.pnpm') && !slash(src).includes('/.pnpm/'),
   });
 
   // Node 24 refuses to strip TypeScript types from files under `node_modules/`,
@@ -77,7 +86,7 @@ try {
         include: [resolve(pkgSrc, 'src/**/*.ts')],
       }),
     );
-    execFileSync(tscBin, ['-p', emitTsConfig], { cwd: root, stdio: 'inherit' });
+    run(tscBin, ['-p', emitTsConfig]);
 
     const rawPkg = await readFile(resolve(pkgSrc, 'package.json'), 'utf8');
     const pkgJson = JSON.parse(rawPkg) as {
