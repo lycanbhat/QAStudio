@@ -8,7 +8,7 @@
       name="description"
       content="QA Studio is a free desktop app for QA teams: record tests without code, watch them run in a live browser, mix manual and automated steps, and export to Playwright. macOS, Windows and Linux."
     />
-    <meta name="theme-color" content="#070a14" />
+    <meta name="theme-color" content="#0b0b0c" />
     <meta property="og:title" content="QA Studio: visual test automation for every tester" />
     <meta
       property="og:description"
@@ -20,29 +20,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
-        --bg: #070a14;
-        --bg-2: #0b1020;
-        --surface: #0f1528;
-        --surface-2: #141b33;
-        --border: rgba(148, 163, 184, 0.13);
-        --border-strong: rgba(148, 163, 184, 0.24);
-        --text: #e7ebf3;
-        --muted: #97a3b8;
-        --faint: #64748b;
-        --cyan: #44e3fa;
-        --blue: #3b8dff;
-        --indigo: #6d5ff5;
-        --green: #34d399;
-        --red: #f87171;
-        --amber: #fbbf24;
-        --grad: linear-gradient(120deg, var(--cyan), var(--blue) 45%, var(--indigo));
-        --radius: 14px;
-        --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        --bg: #0b0b0c;
+        --bg-raise: #111113;
+        --line: rgba(236, 235, 231, 0.09);
+        --line-2: rgba(236, 235, 231, 0.16);
+        --text: #ecebe7;
+        --text-2: #b9b8b3;
+        --muted: #807f7a;
+        --faint: #55554f;
+        --accent: #6fe3f6;
+        --pass: #7bd88f;
+        --fail: #ff7a6b;
+        --warn: #f0c062;
+        --serif: 'Instrument Serif', 'Times New Roman', serif;
+        --sans: Geist, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        --gutter: max(16px, calc((100vw - 1200px) / 2));
         color-scheme: dark;
       }
       * {
@@ -55,61 +53,39 @@
         margin: 0;
         background: var(--bg);
         color: var(--text);
-        font:
-          16px/1.6 Inter,
-          system-ui,
-          -apple-system,
-          'Segoe UI',
-          sans-serif;
+        font: 400 16px/1.6 var(--sans);
         -webkit-font-smoothing: antialiased;
         overflow-x: hidden;
+      }
+      /* Very light film grain so flat black doesn't look digital. */
+      body::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 100;
+        opacity: 0.05;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
       }
       a {
         color: inherit;
         text-decoration: none;
       }
+      ::selection {
+        background: var(--accent);
+        color: #000;
+      }
       .wrap {
-        width: min(1160px, 100% - 32px);
-        margin-inline: auto;
-      }
-      .grad-text {
-        background: var(--grad);
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
-      }
-      .eyebrow {
-        font: 500 12px/1 var(--mono);
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--cyan);
+        padding-inline: var(--gutter);
       }
       h1,
       h2,
       h3 {
-        line-height: 1.15;
-        letter-spacing: -0.02em;
         margin: 0;
+        font-weight: 400;
       }
-      h2 {
-        font-size: clamp(28px, 4vw, 42px);
-        font-weight: 800;
-      }
-      .section {
-        padding: 104px 0;
-        position: relative;
-      }
-      .section-head {
-        max-width: 720px;
-        margin-bottom: 52px;
-      }
-      .section-head p {
-        color: var(--muted);
-        font-size: 18px;
-        margin: 16px 0 0;
-      }
-      .section-head h2 {
-        margin-top: 14px;
+      p {
+        margin: 0;
       }
 
       /* ---------- Nav ---------- */
@@ -117,1395 +93,1472 @@
         position: sticky;
         top: 0;
         z-index: 50;
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
-        background: rgba(7, 10, 20, 0.72);
-        border-bottom: 1px solid var(--border);
+        background: rgba(11, 11, 12, 0.82);
+        backdrop-filter: saturate(140%) blur(12px);
+        -webkit-backdrop-filter: saturate(140%) blur(12px);
+        border-bottom: 1px solid var(--line);
       }
       .nav-in {
         display: flex;
         align-items: center;
-        gap: 28px;
-        height: 64px;
+        height: 60px;
+        gap: 32px;
       }
       .brand {
         display: flex;
         align-items: center;
         gap: 10px;
-        font-weight: 800;
-        font-size: 18px;
-        letter-spacing: -0.02em;
+        font-weight: 500;
+        letter-spacing: -0.01em;
       }
       .brand img {
-        width: 30px;
-        height: 30px;
+        width: 22px;
+        height: 22px;
+      }
+      .brand .ver {
+        font: 400 11px var(--mono);
+        color: var(--muted);
+        border: 1px solid var(--line-2);
+        border-radius: 4px;
+        padding: 1px 5px;
       }
       .nav-links {
         display: flex;
-        gap: 24px;
-        margin-left: 12px;
+        gap: 28px;
         font-size: 14px;
         color: var(--muted);
+        margin-left: auto;
+      }
+      .nav-links a {
+        transition: color 0.15s;
       }
       .nav-links a:hover {
         color: var(--text);
       }
-      .nav-cta {
-        margin-left: auto;
+      .nav-right {
         display: flex;
-        gap: 10px;
+        align-items: center;
+        gap: 18px;
+        font-size: 14px;
+      }
+      .gh {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--text-2);
+      }
+      .gh:hover {
+        color: var(--text);
+      }
+      .gh svg {
+        width: 16px;
+        height: 16px;
       }
 
       /* ---------- Buttons ---------- */
       .btn {
         display: inline-flex;
         align-items: center;
-        gap: 9px;
-        padding: 11px 18px;
-        border-radius: 10px;
-        font-weight: 600;
+        gap: 10px;
+        height: 44px;
+        padding: 0 20px;
+        border-radius: 999px;
+        background: var(--text);
+        color: #0b0b0c;
+        font-weight: 500;
         font-size: 15px;
-        border: 1px solid var(--border-strong);
-        background: rgba(255, 255, 255, 0.03);
-        transition:
-          transform 0.15s,
-          background 0.15s,
-          border-color 0.15s,
-          box-shadow 0.15s;
         white-space: nowrap;
+        transition:
+          background 0.2s,
+          transform 0.2s;
       }
       .btn:hover {
-        transform: translateY(-1px);
-        background: rgba(255, 255, 255, 0.07);
-        border-color: rgba(148, 163, 184, 0.4);
+        background: #fff;
+      }
+      .btn:active {
+        transform: scale(0.98);
       }
       .btn svg {
-        width: 18px;
-        height: 18px;
-        flex: none;
+        width: 16px;
+        height: 16px;
       }
-      .btn-primary {
-        border: 0;
-        background: var(--grad);
-        color: #050816;
-        box-shadow: 0 8px 32px -8px rgba(59, 141, 255, 0.65);
+      .btn.sm {
+        height: 34px;
+        padding: 0 14px;
+        font-size: 13px;
       }
-      .btn-primary:hover {
-        background: var(--grad);
-        box-shadow: 0 12px 40px -8px rgba(59, 141, 255, 0.85);
+      .link-arrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-2);
+        font-size: 15px;
+        border-bottom: 1px solid var(--line-2);
+        padding-bottom: 2px;
+        transition:
+          color 0.15s,
+          border-color 0.15s;
       }
-      .btn-sm {
-        padding: 8px 14px;
-        font-size: 14px;
+      .link-arrow:hover {
+        color: var(--text);
+        border-color: var(--text);
       }
 
       /* ---------- Hero ---------- */
       .hero {
-        position: relative;
-        padding: 88px 0 40px;
-        text-align: center;
-        isolation: isolate;
+        padding-top: 112px;
+        padding-bottom: 72px;
       }
-      .glow {
-        position: absolute;
-        inset: -200px 0 auto;
-        height: 760px;
-        z-index: -1;
-        background:
-          radial-gradient(600px 340px at 22% 30%, rgba(68, 227, 250, 0.16), transparent 70%),
-          radial-gradient(620px 380px at 78% 26%, rgba(109, 95, 245, 0.22), transparent 70%),
-          radial-gradient(700px 400px at 50% 70%, rgba(59, 141, 255, 0.14), transparent 70%);
-        pointer-events: none;
-      }
-      .grid-bg {
-        position: absolute;
-        inset: 0;
-        z-index: -1;
-        background-image:
-          linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
-        background-size: 56px 56px;
-        mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
-        -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
-      }
-      .pill {
-        display: inline-flex;
+      .kicker {
+        display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 6px 14px 6px 6px;
-        border: 1px solid var(--border-strong);
-        border-radius: 999px;
-        background: rgba(15, 21, 40, 0.7);
-        font-size: 13px;
+        gap: 12px;
+        font: 400 13px var(--mono);
         color: var(--muted);
       }
-      .pill b {
-        background: var(--grad);
-        color: #050816;
-        border-radius: 999px;
-        padding: 2px 9px;
-        font-size: 12px;
+      .kicker .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--pass);
+        box-shadow: 0 0 0 4px rgba(123, 216, 143, 0.12);
       }
       .hero h1 {
-        font-size: clamp(40px, 7vw, 76px);
-        font-weight: 800;
-        letter-spacing: -0.035em;
-        margin: 26px auto 0;
-        max-width: 940px;
+        margin-top: 36px;
+        font-family: var(--serif);
+        font-size: clamp(56px, 10.5vw, 148px);
+        line-height: 0.92;
+        letter-spacing: -0.025em;
       }
-      .hero .lead {
-        font-size: clamp(17px, 2vw, 20px);
+      .hero h1 em {
         color: var(--muted);
-        max-width: 720px;
-        margin: 24px auto 0;
+      }
+      .hero-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 48px;
+        align-items: end;
+        margin-top: 48px;
+      }
+      .lead {
+        max-width: 560px;
+        font-size: 19px;
+        line-height: 1.55;
+        color: var(--text-2);
+        font-weight: 300;
+      }
+      .lead b {
+        color: var(--text);
+        font-weight: 400;
       }
       .hero-cta {
         display: flex;
-        justify-content: center;
-        flex-wrap: wrap;
-        gap: 12px;
-        margin-top: 38px;
+        align-items: center;
+        gap: 28px;
       }
-      .hero-note {
-        margin-top: 16px;
-        font-size: 13px;
+      .hero-meta {
+        margin-top: 18px;
+        font: 400 12px var(--mono);
         color: var(--faint);
       }
-      .hero-note a {
-        color: var(--muted);
-        text-decoration: underline;
-        text-underline-offset: 3px;
-      }
 
-      /* ---------- App mock ---------- */
-      .mock-wrap {
-        margin: 64px auto 0;
-        max-width: 1100px;
-        position: relative;
+      /* ---------- Window illustration ---------- */
+      .plate {
+        margin: 88px 0 0;
       }
-      .mock-wrap::before {
-        content: '';
-        position: absolute;
-        inset: -1px;
-        border-radius: 17px;
-        background: linear-gradient(
-          160deg,
-          rgba(68, 227, 250, 0.55),
-          rgba(59, 141, 255, 0.15) 40%,
-          rgba(109, 95, 245, 0.5)
-        );
-        z-index: -1;
+      .plate figcaption {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 16px;
+        font: 400 12px var(--mono);
+        color: var(--muted);
       }
-      .mock {
-        border-radius: 16px;
-        background: #0a0f1d;
+      .win {
+        border-radius: 12px;
+        background: #0e0e10;
+        border: 1px solid var(--line-2);
         overflow: hidden;
-        text-align: left;
-        box-shadow:
-          0 50px 120px -30px rgba(59, 141, 255, 0.35),
-          0 30px 60px -30px rgba(0, 0, 0, 0.8);
         font-size: 12px;
+        box-shadow:
+          0 1px 0 rgba(255, 255, 255, 0.04) inset,
+          0 60px 120px -40px rgba(0, 0, 0, 0.9);
       }
-      .mock-top {
+      .win-bar {
         display: flex;
         align-items: center;
-        gap: 10px;
-        height: 42px;
+        gap: 8px;
+        height: 40px;
         padding: 0 14px;
-        border-bottom: 1px solid var(--border);
-        background: #0d1324;
+        border-bottom: 1px solid var(--line);
+        background: #121214;
       }
-      .dots {
+      .lights {
         display: flex;
-        gap: 6px;
+        gap: 7px;
+        margin-right: 10px;
       }
-      .dots i {
+      .lights i {
         width: 11px;
         height: 11px;
         border-radius: 50%;
-        background: #334155;
+        background: #2a2a2d;
       }
-      .dots i:nth-child(1) {
-        background: #f87171;
-      }
-      .dots i:nth-child(2) {
-        background: #fbbf24;
-      }
-      .dots i:nth-child(3) {
-        background: #34d399;
-      }
-      .mock-brand {
+      .wb-brand {
         display: flex;
         align-items: center;
         gap: 6px;
-        font-weight: 700;
-        margin-left: 8px;
+        font-weight: 500;
+        margin-right: 8px;
       }
-      .mock-brand img {
-        width: 16px;
+      .wb-brand img {
+        width: 14px;
       }
-      .chip {
-        border: 1px solid var(--border-strong);
+      .sel {
+        color: var(--muted);
+        border: 1px solid var(--line);
         border-radius: 6px;
         padding: 3px 8px;
-        color: var(--muted);
         font-size: 11px;
         white-space: nowrap;
       }
-      .chip.run {
-        background: var(--grad);
-        border: 0;
-        color: #050816;
-        font-weight: 700;
+      .wb-spacer {
+        flex: 1;
       }
-      .chip.rec {
-        color: #fca5a5;
-        border-color: rgba(248, 113, 113, 0.4);
+      .wb-rec {
+        color: var(--text-2);
+        font-size: 11px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
       }
-      .mock-body {
+      .wb-rec::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--fail);
+      }
+      .wb-run {
+        background: var(--text);
+        color: #0b0b0c;
+        border-radius: 6px;
+        padding: 3px 10px;
+        font-weight: 500;
+        font-size: 11px;
+      }
+      .win-body {
         display: grid;
-        grid-template-columns: 220px 1fr;
-        height: 520px;
+        grid-template-columns: 232px minmax(0, 1fr);
+        height: 540px;
       }
       .tree {
-        border-right: 1px solid var(--border);
-        padding: 12px 10px;
-        background: #0b1121;
+        border-right: 1px solid var(--line);
+        padding: 14px 10px;
         color: var(--muted);
         overflow: hidden;
+        background: #0c0c0e;
       }
-      .tree .search {
-        border: 1px solid var(--border);
+      .tree .q {
+        border: 1px solid var(--line);
         border-radius: 6px;
         padding: 5px 8px;
         color: var(--faint);
-        margin-bottom: 10px;
+        margin-bottom: 14px;
       }
-      .tree .folder {
-        color: var(--text);
-        font-weight: 600;
-        margin: 8px 0 4px;
+      .tree .f {
+        color: var(--text-2);
+        margin: 12px 6px 4px;
+        font-size: 11px;
       }
       .tree .t {
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 8px;
         padding: 4px 6px;
         border-radius: 5px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .tree .t.sel {
-        background: rgba(59, 141, 255, 0.16);
+      .tree .t.on {
+        background: rgba(236, 235, 231, 0.06);
         color: var(--text);
       }
-      .st {
-        width: 7px;
-        height: 7px;
+      .s {
+        width: 6px;
+        height: 6px;
         border-radius: 50%;
         flex: none;
+        background: #3a3a3e;
       }
-      .st-p {
-        background: var(--green);
+      .s.pass {
+        background: var(--pass);
       }
-      .st-f {
-        background: var(--red);
+      .s.fail {
+        background: var(--fail);
       }
-      .st-r {
-        background: var(--blue);
-        box-shadow: 0 0 0 3px rgba(59, 141, 255, 0.25);
-        animation: pulse 1.4s infinite;
+      .s.run {
+        background: var(--accent);
+        animation: blink 1s steps(2) infinite;
       }
-      .st-n {
-        background: #475569;
-      }
-      @keyframes pulse {
+      @keyframes blink {
         50% {
-          box-shadow: 0 0 0 6px rgba(59, 141, 255, 0);
+          opacity: 0.25;
         }
       }
-      .right {
+      .main {
         display: grid;
-        grid-template-rows: 1fr 196px;
+        grid-template-rows: minmax(0, 1fr) 200px;
+        grid-template-columns: minmax(0, 1fr);
         min-width: 0;
       }
-      .preview {
-        position: relative;
+      .pv {
         padding: 14px;
-        background: radial-gradient(circle at 70% 0, rgba(59, 141, 255, 0.08), transparent 60%);
         min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
       }
-      .urlbar {
+      .url {
         display: flex;
         align-items: center;
-        gap: 8px;
-        border: 1px solid var(--border);
-        border-radius: 7px;
-        padding: 5px 10px;
+        font: 400 11px var(--mono);
         color: var(--muted);
-        font-family: var(--mono);
-        font-size: 11px;
-        background: #0b1121;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 10px;
       }
-      .urlbar .lock {
-        color: var(--green);
+      .url .live {
+        margin-left: auto;
+        color: var(--accent);
       }
-      .site {
-        margin-top: 12px;
-        height: calc(100% - 42px);
-        border-radius: 10px;
-        background: #f8fafc;
-        color: #0f172a;
+      .page {
+        flex: 1;
+        border-radius: 8px;
+        background: #f4f3ef;
+        color: #18181b;
         display: grid;
         place-items: center;
         position: relative;
         overflow: hidden;
       }
-      .login {
-        width: min(270px, 80%);
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 18px;
-        box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.25);
+      .form {
+        width: min(280px, 82%);
       }
-      .login h4 {
-        margin: 0 0 12px;
-        font-size: 15px;
+      .form h4 {
+        font: 400 28px/1 var(--serif);
+        margin: 0 0 18px;
+        letter-spacing: -0.01em;
       }
       .field {
-        border: 1px solid #cbd5e1;
-        border-radius: 7px;
-        padding: 7px 9px;
-        margin-bottom: 9px;
-        color: #334155;
-        font-size: 11px;
         position: relative;
-      }
-      .field.hl {
-        margin-top: 30px;
-        outline: 2px solid var(--blue);
-        outline-offset: 2px;
-        background: rgba(59, 141, 255, 0.06);
-      }
-      .field.hl::after {
-        content: 'getByLabel("Email")';
-        position: absolute;
-        left: -2px;
-        top: -26px;
-        background: var(--blue);
-        color: #fff;
-        font: 500 10px var(--mono);
-        padding: 3px 7px;
-        border-radius: 5px;
-        white-space: nowrap;
-      }
-      .login .go {
-        background: #1d4ed8;
-        color: #fff;
-        border-radius: 7px;
-        text-align: center;
-        padding: 7px;
-        font-weight: 600;
+        border: 1px solid #d6d4cd;
+        background: #fff;
+        border-radius: 6px;
+        padding: 8px 10px;
+        margin-bottom: 10px;
+        color: #18181b;
         font-size: 11px;
+        height: 33px;
+        transition: box-shadow 0.2s;
       }
-      .cursor {
+      .btn-page {
+        background: #18181b;
+        color: #f4f3ef;
+        border-radius: 6px;
+        text-align: center;
+        padding: 9px;
+        font-size: 11px;
+        font-weight: 500;
+        position: relative;
+        transition: box-shadow 0.2s;
+      }
+      .hit {
+        box-shadow:
+          0 0 0 2px #f4f3ef,
+          0 0 0 4px #0891b2;
+      }
+      .tag {
         position: absolute;
-        width: 18px;
-        right: 34%;
-        bottom: 26%;
-        filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+        left: 0;
+        top: -22px;
+        background: #0891b2;
+        color: #fff;
+        font: 400 10px var(--mono);
+        padding: 2px 6px;
+        border-radius: 4px;
+        white-space: nowrap;
+        opacity: 0;
+        transition: opacity 0.2s;
       }
-      .bottom {
-        border-top: 1px solid var(--border);
-        background: #0b1121;
+      .hit .tag {
+        opacity: 1;
+      }
+      .done {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        opacity: 0;
+        transition: opacity 0.35s;
+        background: #f4f3ef;
+      }
+      .done h4 {
+        font: 400 34px var(--serif);
+        margin: 0;
+        display: inline-block;
+        position: relative;
+        padding: 0 6px;
+        border-radius: 4px;
+      }
+      .done p {
+        color: #71717a;
+        font-size: 11px;
+        margin-top: 6px;
+      }
+      .page.finished .done {
+        opacity: 1;
+      }
+      .dock {
+        border-top: 1px solid var(--line);
+        background: #0c0c0e;
         display: flex;
         flex-direction: column;
         min-height: 0;
       }
-      .tabs {
+      .dock-tabs {
         display: flex;
-        gap: 2px;
-        padding: 6px 10px 0;
-        border-bottom: 1px solid var(--border);
+        gap: 18px;
+        padding: 0 14px;
+        height: 34px;
+        align-items: center;
+        border-bottom: 1px solid var(--line);
         color: var(--faint);
         font-size: 11px;
-        overflow: hidden;
         white-space: nowrap;
+        overflow: hidden;
       }
-      .tabs span {
-        padding: 5px 9px;
-      }
-      .tabs .on {
+      .dock-tabs .on {
         color: var(--text);
-        border-bottom: 2px solid var(--blue);
+      }
+      .dock-tabs .sum {
+        margin-left: auto;
+        font-family: var(--mono);
+        color: var(--muted);
       }
       .steps {
-        padding: 8px 12px;
-        font-family: var(--mono);
-        font-size: 11px;
+        padding: 8px;
         display: grid;
-        gap: 3px;
+        gap: 2px;
+        font: 400 11px var(--mono);
         overflow: hidden;
       }
-      .step {
+      .st {
         display: grid;
-        grid-template-columns: 18px 22px 1fr auto;
-        align-items: center;
-        gap: 6px;
-        padding: 3px 6px;
-        border-radius: 5px;
-        color: #cbd5e1;
-        white-space: nowrap;
-        overflow: hidden;
-      }
-      .step.cur {
-        background: rgba(59, 141, 255, 0.12);
-      }
-      .step .n {
-        color: var(--faint);
-      }
-      .step .ok {
-        color: var(--green);
-      }
-      .step .ms {
-        color: var(--faint);
-      }
-      .step .act {
-        color: var(--cyan);
-      }
-      .step em {
-        font-style: normal;
-        color: #c4b5fd;
-      }
-
-      /* ---------- Logos strip ---------- */
-      .strip {
-        padding: 36px 0 12px;
-        text-align: center;
-        color: var(--faint);
-        font-size: 13px;
-      }
-      .strip-row {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 12px 34px;
-        margin-top: 16px;
-        color: var(--muted);
-        font-weight: 600;
-        font-size: 15px;
-      }
-      .strip-row span {
-        display: inline-flex;
-        align-items: center;
+        grid-template-columns: 20px 16px minmax(0, 1fr) 56px;
         gap: 8px;
+        align-items: center;
+        padding: 4px 6px;
+        border-radius: 5px;
+        color: var(--faint);
+        white-space: nowrap;
+        transition:
+          background 0.2s,
+          color 0.2s;
       }
-      .strip-row svg {
-        width: 18px;
-        height: 18px;
-        opacity: 0.85;
+      .st > span:nth-child(3) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .st .ic::before {
+        content: '○';
+      }
+      .st .ms {
+        text-align: right;
+      }
+      .st.cur {
+        background: rgba(111, 227, 246, 0.08);
+        color: var(--text);
+      }
+      .st.cur .ic::before {
+        content: '●';
+        color: var(--accent);
+      }
+      .st.ok {
+        color: var(--text-2);
+      }
+      .st.ok .ic::before {
+        content: '✓';
+        color: var(--pass);
+      }
+      .st b {
+        font-weight: 400;
+        color: var(--text);
+      }
+      .st i {
+        font-style: normal;
+        color: var(--accent);
       }
 
-      /* ---------- Cards ---------- */
-      .grid {
-        display: grid;
-        gap: 18px;
-      }
-      .g3 {
-        grid-template-columns: repeat(3, 1fr);
-      }
-      .g4 {
-        grid-template-columns: repeat(4, 1fr);
-      }
-      .g2 {
-        grid-template-columns: repeat(2, 1fr);
-      }
-      .card {
-        position: relative;
-        background: linear-gradient(180deg, var(--surface), var(--bg-2));
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        padding: 26px;
-        transition:
-          border-color 0.2s,
-          transform 0.2s;
-      }
-      .card:hover {
-        border-color: rgba(59, 141, 255, 0.4);
-        transform: translateY(-2px);
-      }
-      .card h3 {
-        font-size: 18px;
-        font-weight: 700;
-        margin-top: 18px;
-      }
-      .card p {
-        color: var(--muted);
-        margin: 10px 0 0;
-        font-size: 15px;
-      }
-      .icon {
-        width: 44px;
-        height: 44px;
-        border-radius: 11px;
-        display: grid;
-        place-items: center;
-        background: linear-gradient(135deg, rgba(68, 227, 250, 0.16), rgba(109, 95, 245, 0.2));
-        border: 1px solid rgba(99, 179, 255, 0.28);
-        color: var(--cyan);
-      }
-      .icon svg {
-        width: 22px;
-        height: 22px;
-      }
-      .tags {
+      /* ---------- Works with ---------- */
+      .works {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 14px;
+        gap: 10px 28px;
+        align-items: baseline;
+        padding: 28px 0;
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+        color: var(--text-2);
       }
-      .tags span {
-        font: 500 11px var(--mono);
-        color: var(--muted);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 3px 7px;
-        background: rgba(255, 255, 255, 0.02);
+      .works .lbl {
+        font: 400 12px var(--mono);
+        color: var(--faint);
+        margin-right: 8px;
       }
 
-      /* ---------- Feature spotlight ---------- */
+      /* ---------- Sections ---------- */
+      section {
+        padding-top: 140px;
+      }
+      .sec-head {
+        display: grid;
+        grid-template-columns: 200px minmax(0, 1fr);
+        gap: 32px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line-2);
+        margin-bottom: 72px;
+      }
+      .sec-no {
+        font: 400 12px var(--mono);
+        color: var(--muted);
+        padding-top: 10px;
+      }
+      .sec-no span {
+        color: var(--text);
+      }
+      .sec-head h2 {
+        font-family: var(--serif);
+        font-size: clamp(40px, 5.6vw, 76px);
+        line-height: 1;
+        letter-spacing: -0.02em;
+        max-width: 900px;
+      }
+      .sec-head h2 em {
+        color: var(--muted);
+      }
+      .sec-head p {
+        max-width: 620px;
+        margin-top: 24px;
+        font-size: 18px;
+        font-weight: 300;
+        color: var(--text-2);
+      }
+
+      /* Features as an index */
+      .index {
+        display: grid;
+        grid-template-columns: 200px minmax(0, 1fr);
+        gap: 32px;
+      }
+      .rows {
+        border-top: 1px solid var(--line);
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 56px minmax(0, 0.9fr) minmax(0, 1.4fr);
+        gap: 24px;
+        padding: 26px 0;
+        border-bottom: 1px solid var(--line);
+        transition: background 0.2s;
+      }
+      .row:hover {
+        background: linear-gradient(90deg, rgba(236, 235, 231, 0.025), transparent 80%);
+      }
+      .row .n {
+        font: 400 12px var(--mono);
+        color: var(--faint);
+        padding-top: 6px;
+        transition: color 0.2s;
+      }
+      .row:hover .n {
+        color: var(--accent);
+      }
+      .row h3 {
+        font-size: 21px;
+        font-weight: 500;
+        letter-spacing: -0.015em;
+        line-height: 1.3;
+      }
+      .row p {
+        color: var(--muted);
+        font-size: 15.5px;
+      }
+
+      /* Spotlights */
+      .spots {
+        display: grid;
+        gap: 140px;
+        margin-top: 140px;
+      }
       .spot {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 56px;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        gap: 72px;
         align-items: center;
-        margin-top: 88px;
       }
-      .spot.rev .spot-text {
+      .spot.flip > .copy {
         order: 2;
       }
-      .spot-text h3 {
-        font-size: clamp(24px, 3vw, 32px);
-        font-weight: 800;
-        margin-top: 12px;
-      }
-      .spot-text > p {
+      .copy .k {
+        font: 400 12px var(--mono);
         color: var(--muted);
+      }
+      .copy h3 {
+        font-family: var(--serif);
+        font-size: clamp(34px, 3.8vw, 52px);
+        line-height: 1.02;
+        letter-spacing: -0.015em;
+        margin-top: 18px;
+      }
+      .copy > p {
+        margin-top: 20px;
+        color: var(--text-2);
+        font-weight: 300;
         font-size: 17px;
       }
-      .checks {
+      .copy ul {
         list-style: none;
         padding: 0;
-        margin: 22px 0 0;
-        display: grid;
-        gap: 12px;
+        margin: 28px 0 0;
+        border-top: 1px solid var(--line);
       }
-      .checks li {
-        display: flex;
-        gap: 12px;
-        color: #cbd5e1;
+      .copy li {
+        padding: 12px 0 12px 26px;
+        border-bottom: 1px solid var(--line);
+        color: var(--text-2);
+        font-size: 15px;
+        position: relative;
       }
-      .checks li::before {
-        content: '';
-        flex: none;
-        width: 20px;
-        height: 20px;
-        margin-top: 2px;
-        border-radius: 6px;
-        background:
-          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23050816' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
-            center/13px no-repeat,
-          var(--grad);
+      .copy li::before {
+        content: '—';
+        position: absolute;
+        left: 0;
+        color: var(--faint);
       }
-      .panel {
-        border-radius: var(--radius);
-        border: 1px solid var(--border);
-        background: linear-gradient(180deg, var(--surface), #0a0f1e);
-        padding: 22px;
-        font-family: var(--mono);
-        font-size: 13px;
+      .copy code {
+        font: 400 13.5px var(--mono);
+        color: var(--text);
+      }
+      .card {
+        border: 1px solid var(--line-2);
+        border-radius: 12px;
+        background: var(--bg-raise);
         overflow: hidden;
-        box-shadow: 0 30px 80px -40px rgba(59, 141, 255, 0.4);
       }
-      .panel .ph {
+      .card-h {
         display: flex;
         justify-content: space-between;
-        color: var(--faint);
-        font-size: 11px;
-        margin-bottom: 14px;
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--line);
+        font: 400 11px var(--mono);
+        color: var(--muted);
       }
-      pre.yaml {
+      .card-b {
+        padding: 20px 22px;
+      }
+      pre.code {
         margin: 0;
-        line-height: 1.75;
-        color: #cbd5e1;
+        font: 400 13px/1.8 var(--mono);
+        color: var(--text-2);
         white-space: pre;
         overflow-x: auto;
       }
-      .k {
-        color: #7dd3fc;
+      .c-k {
+        color: var(--muted);
       }
-      .s {
-        color: #a5f3c4;
+      .c-v {
+        color: var(--text);
       }
-      .c {
-        color: #64748b;
+      .c-x {
+        color: var(--accent);
       }
-      .v {
-        color: #c4b5fd;
-      }
-      .manual-row {
+      .mr {
         display: grid;
-        grid-template-columns: 1fr auto;
+        grid-template-columns: 26px minmax(0, 1fr) auto;
         gap: 12px;
-        align-items: center;
-        padding: 10px 12px;
-        border: 1px solid var(--border);
-        border-radius: 9px;
-        margin-bottom: 8px;
-        font-family: Inter, sans-serif;
+        align-items: start;
+        padding: 13px 0;
+        border-bottom: 1px solid var(--line);
         font-size: 14px;
-        color: #cbd5e1;
       }
-      .manual-row small {
-        display: block;
+      .mr:last-child {
+        border-bottom: 0;
+      }
+      .mr .n {
+        font: 400 11px var(--mono);
         color: var(--faint);
-        font-size: 12px;
+        padding-top: 3px;
       }
-      .badge {
-        font: 600 11px var(--mono);
-        padding: 4px 9px;
-        border-radius: 999px;
+      .mr small {
+        display: block;
+        color: var(--muted);
+        font-size: 12.5px;
+        margin-top: 2px;
       }
-      .b-pass {
-        background: rgba(52, 211, 153, 0.14);
-        color: var(--green);
+      .res {
+        font: 400 11px var(--mono);
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding-top: 2px;
       }
-      .b-fail {
-        background: rgba(248, 113, 113, 0.14);
-        color: var(--red);
+      .res::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
       }
-      .b-auto {
-        background: rgba(59, 141, 255, 0.16);
-        color: #93c5fd;
+      .res.p {
+        color: var(--pass);
       }
-      .b-block {
-        background: rgba(251, 191, 36, 0.14);
-        color: var(--amber);
+      .res.f {
+        color: var(--fail);
       }
-      .bars {
+      .res.b {
+        color: var(--warn);
+      }
+      .res.a {
+        color: var(--muted);
+      }
+      .chart {
         display: flex;
         align-items: flex-end;
-        gap: 6px;
-        height: 120px;
-        margin: 4px 0 16px;
+        gap: 5px;
+        height: 150px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 1px;
       }
-      .bars i {
+      .chart i {
         flex: 1;
-        border-radius: 4px 4px 0 0;
-        background: linear-gradient(180deg, var(--cyan), var(--blue));
-        opacity: 0.85;
+        background: rgba(236, 235, 231, 0.16);
+        border-radius: 2px 2px 0 0;
       }
-      .bars i.lo {
-        background: linear-gradient(180deg, #fb923c, var(--red));
+      .chart i.hi {
+        background: var(--text);
       }
-      .kpis {
+      .chart i.lo {
+        background: var(--fail);
+        opacity: 0.8;
+      }
+      .axis {
+        display: flex;
+        justify-content: space-between;
+        font: 400 10px var(--mono);
+        color: var(--faint);
+        margin-top: 8px;
+      }
+      .stats {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        gap: 10px;
-        font-family: Inter, sans-serif;
+        margin-top: 22px;
+        border-top: 1px solid var(--line);
       }
-      .kpi {
-        border: 1px solid var(--border);
-        border-radius: 9px;
-        padding: 10px 12px;
+      .stats div {
+        padding: 16px 0 2px;
       }
-      .kpi b {
+      .stats div + div {
+        padding-left: 18px;
+        border-left: 1px solid var(--line);
+      }
+      .stats b {
         display: block;
-        font-size: 20px;
+        font: 400 34px/1 var(--serif);
       }
-      .kpi span {
-        color: var(--faint);
+      .stats span {
         font-size: 12px;
+        color: var(--muted);
       }
 
-      /* ---------- Audience ---------- */
-      .who .card h3 {
+      /* Audience */
+      .who {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border-top: 1px solid var(--line);
+      }
+      .who > div {
+        padding: 28px 28px 8px 0;
+      }
+      .who > div + div {
+        padding-left: 28px;
+        border-left: 1px solid var(--line);
+      }
+      .who .r {
+        font: 400 12px var(--mono);
+        color: var(--accent);
+      }
+      .who h3 {
+        font-size: 20px;
+        font-weight: 500;
+        letter-spacing: -0.015em;
         margin-top: 14px;
+        line-height: 1.3;
       }
-      .who .role {
-        font: 500 12px var(--mono);
-        color: var(--cyan);
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
+      .who p {
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 15px;
       }
-      .quote {
-        margin-top: 18px;
-        padding-top: 16px;
-        border-top: 1px dashed var(--border-strong);
-        color: #cbd5e1;
-        font-size: 14px;
+      .who code {
+        font: 400 13px var(--mono);
+        color: var(--text-2);
       }
 
-      /* ---------- Steps ---------- */
+      /* How */
       .how {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 28px;
         counter-reset: s;
       }
-      .how .card::before {
+      .how > div {
         counter-increment: s;
-        content: '0' counter(s);
-        font: 600 13px var(--mono);
-        color: var(--faint);
+        border-top: 1px solid var(--line-2);
+        padding-top: 22px;
       }
-      .how .card h3 {
+      .how > div::before {
+        content: counter(s);
+        display: block;
+        font: 400 64px/1 var(--serif);
+        color: var(--faint);
+        margin-bottom: 26px;
+      }
+      .how h3 {
+        font-size: 19px;
+        font-weight: 500;
+      }
+      .how p {
         margin-top: 10px;
+        color: var(--muted);
+        font-size: 15px;
       }
 
-      /* ---------- Compare ---------- */
-      .table-wrap {
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
+      /* Compare */
+      .tbl {
         overflow-x: auto;
-        background: var(--bg-2);
+        border-top: 1px solid var(--line-2);
       }
       table {
         width: 100%;
+        min-width: 900px;
         border-collapse: collapse;
-        min-width: 880px;
-        font-size: 14px;
+        font-size: 14.5px;
       }
       th,
       td {
-        padding: 13px 16px;
-        border-bottom: 1px solid var(--border);
+        padding: 15px 12px;
+        border-bottom: 1px solid var(--line);
         text-align: center;
+        font-weight: 400;
       }
       th:first-child,
       td:first-child {
         text-align: left;
-        color: #cbd5e1;
-        position: sticky;
-        left: 0;
-        background: var(--bg-2);
-        z-index: 1;
+        padding-left: 0;
+        color: var(--text-2);
+        width: 30%;
       }
       thead th {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--muted);
-        background: var(--surface);
         vertical-align: bottom;
-      }
-      thead th:first-child {
-        background: var(--surface);
+        padding-top: 22px;
+        padding-bottom: 18px;
+        color: var(--text-2);
+        font-size: 14px;
       }
       thead th small {
         display: block;
-        font-weight: 400;
+        font: 400 11px var(--mono);
         color: var(--faint);
-        font-size: 11px;
+        margin-top: 4px;
       }
-      tbody tr:last-child td {
-        border-bottom: 0;
+      thead th.me {
+        color: var(--text);
+      }
+      thead th.me img {
+        width: 18px;
+        display: block;
+        margin: 0 auto 8px;
+      }
+      td.me,
+      th.me {
+        background: rgba(236, 235, 231, 0.035);
       }
       tbody tr:hover td {
-        background: rgba(255, 255, 255, 0.02);
-      }
-      tbody tr:hover td:first-child {
-        background: #0e1427;
-      }
-      .us {
-        background: linear-gradient(180deg, rgba(59, 141, 255, 0.12), rgba(109, 95, 245, 0.08));
-      }
-      thead th.us {
-        color: var(--text);
-        background: linear-gradient(180deg, rgba(59, 141, 255, 0.28), rgba(109, 95, 245, 0.16));
-      }
-      thead th.us img {
-        width: 20px;
-        display: block;
-        margin: 0 auto 6px;
+        background: rgba(236, 235, 231, 0.02);
       }
       .y,
-      .p,
-      .x {
-        display: inline-grid;
-        place-items: center;
-        width: 24px;
-        height: 24px;
-        border-radius: 7px;
-        font-weight: 700;
-        font-size: 13px;
+      .h,
+      .o {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        vertical-align: middle;
       }
       .y {
-        background: rgba(52, 211, 153, 0.15);
-        color: var(--green);
+        background: var(--text);
       }
-      .p {
-        background: rgba(251, 191, 36, 0.13);
-        color: var(--amber);
+      td.me .y {
+        background: var(--accent);
+        box-shadow: 0 0 0 4px rgba(111, 227, 246, 0.14);
       }
-      .x {
-        background: rgba(148, 163, 184, 0.08);
-        color: #475569;
+      .h {
+        background: linear-gradient(90deg, var(--text-2) 50%, transparent 50%);
+        box-shadow: inset 0 0 0 1px var(--text-2);
       }
-      td.txt {
-        color: var(--muted);
+      .o {
+        box-shadow: inset 0 0 0 1px var(--faint);
+      }
+      td.t {
         font-size: 13px;
+        color: var(--muted);
+      }
+      td.me.t {
+        color: var(--text);
       }
       .legend {
         display: flex;
         flex-wrap: wrap;
-        gap: 18px;
-        margin-top: 16px;
-        color: var(--faint);
+        gap: 10px 28px;
+        margin-top: 22px;
         font-size: 13px;
+        color: var(--muted);
         align-items: center;
       }
       .legend span {
         display: inline-flex;
+        gap: 9px;
         align-items: center;
-        gap: 7px;
       }
-      .legend .y,
-      .legend .p,
-      .legend .x {
-        width: 20px;
-        height: 20px;
-        font-size: 11px;
+      .legend .note {
+        flex-basis: 100%;
+        color: var(--faint);
+        font-size: 12.5px;
       }
 
-      /* ---------- Download ---------- */
+      /* Download */
       .dl {
-        position: relative;
-        border-radius: 22px;
-        padding: 64px 48px;
-        text-align: center;
-        overflow: hidden;
-        border: 1px solid rgba(99, 179, 255, 0.3);
-        background:
-          radial-gradient(500px 260px at 15% 0%, rgba(68, 227, 250, 0.18), transparent 70%),
-          radial-gradient(520px 300px at 85% 100%, rgba(109, 95, 245, 0.25), transparent 70%),
-          var(--surface);
+        border-top: 1px solid var(--line-2);
       }
-      .dl > img {
-        width: 72px;
+      .dl-row {
+        display: grid;
+        grid-template-columns: 200px minmax(0, 1fr) auto;
+        gap: 32px;
+        align-items: center;
+        padding: 30px 0;
+        border-bottom: 1px solid var(--line);
       }
-      .dl h2 {
-        margin-top: 18px;
-      }
-      .dl > p {
-        color: var(--muted);
-        max-width: 560px;
-        margin: 14px auto 0;
+      .dl-row.me .os::after {
+        content: 'your system';
+        display: block;
+        font: 400 11px var(--mono);
+        color: var(--accent);
+        margin-top: 8px;
       }
       .os {
+        font: 400 40px/1 var(--serif);
+      }
+      .files {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 16px;
-        margin-top: 38px;
-        text-align: left;
+        gap: 6px;
       }
-      .os .card {
-        padding: 22px;
-        background: rgba(7, 10, 20, 0.55);
-      }
-      .os .card.me {
-        border-color: rgba(68, 227, 250, 0.55);
-        box-shadow: 0 0 0 1px rgba(68, 227, 250, 0.25) inset;
-      }
-      .os-h {
+      .file {
         display: flex;
-        align-items: center;
-        gap: 12px;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        align-items: baseline;
+        font: 400 13px var(--mono);
+        color: var(--text-2);
       }
-      .os-h svg {
-        width: 28px;
-        height: 28px;
-      }
-      .os-h b {
-        font-size: 17px;
-      }
-      .os-h small {
-        display: block;
-        color: var(--faint);
-        font-size: 12px;
-      }
-      .os .btns {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        margin-top: 18px;
-      }
-      .os .btn {
-        justify-content: center;
-        width: 100%;
-      }
-      .os .hint {
-        margin-top: 12px;
-        font-size: 12px;
+      .file .sz {
         color: var(--faint);
       }
-      .os .hint code {
-        font-family: var(--mono);
-        font-size: 11px;
-        color: var(--muted);
-      }
-      .dl .more {
-        margin-top: 26px;
-        font-size: 14px;
-        color: var(--muted);
-      }
-      .dl .more a {
+      .file a:hover {
+        color: var(--text);
         text-decoration: underline;
         text-underline-offset: 3px;
       }
-
-      /* ---------- Footer ---------- */
-      footer {
-        border-top: 1px solid var(--border);
-        padding: 40px 0 56px;
-        margin-top: 104px;
-        color: var(--faint);
-        font-size: 14px;
+      .req {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 8px;
       }
-      .foot {
+      .req code {
+        font: 400 12px var(--mono);
+        color: var(--text-2);
+      }
+      .dl-foot {
         display: flex;
         flex-wrap: wrap;
-        gap: 20px;
-        align-items: center;
         justify-content: space-between;
-      }
-      .foot a {
+        gap: 12px;
+        margin-top: 22px;
+        font-size: 13px;
         color: var(--muted);
       }
-      .foot a:hover {
+      .dl-foot a {
+        border-bottom: 1px solid var(--line-2);
+      }
+      .dl-foot a:hover {
         color: var(--text);
       }
-      .foot-links {
-        display: flex;
-        gap: 22px;
-        flex-wrap: wrap;
+
+      /* Footer */
+      footer {
+        margin-top: 180px;
+        border-top: 1px solid var(--line);
+        padding-top: 56px;
+        padding-bottom: 40px;
+        overflow: hidden;
       }
-      .credit a {
-        background: var(--grad);
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
-        font-weight: 700;
+      .foot-top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 64px;
+        font-size: 14px;
+      }
+      .foot-top p {
+        color: var(--muted);
+        max-width: 380px;
+      }
+      .foot-col {
+        display: grid;
+        gap: 10px;
+        align-content: start;
+        color: var(--text-2);
+      }
+      .foot-col .fh {
+        font: 400 12px var(--mono);
+        color: var(--faint);
+        margin-bottom: 4px;
+      }
+      .foot-col a:hover {
+        color: var(--text);
+      }
+      .wordmark {
+        margin-top: 96px;
+        font: 400 clamp(64px, 19vw, 280px) / 0.85 var(--serif);
+        letter-spacing: -0.04em;
+        white-space: nowrap;
+        display: flex;
+        align-items: center;
+        gap: 0.14em;
+      }
+      .wordmark img {
+        width: 0.6em;
+        height: 0.6em;
+      }
+      .foot-bot {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 72px;
+        font: 400 12px var(--mono);
+        color: var(--faint);
+      }
+      .foot-bot a {
+        color: var(--text-2);
+      }
+      .foot-bot a:hover {
+        color: var(--accent);
       }
 
-      /* ---------- Reveal ---------- */
-      .reveal {
+      /* Reveal */
+      .rv {
         opacity: 0;
-        transform: translateY(18px);
+        transform: translateY(14px);
         transition:
-          opacity 0.7s ease,
-          transform 0.7s ease;
+          opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+          transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
       }
-      .reveal.in {
+      .rv.vis {
         opacity: 1;
         transform: none;
       }
       @media (prefers-reduced-motion: reduce) {
-        .reveal {
+        html {
+          scroll-behavior: auto;
+        }
+        .rv {
           opacity: 1;
           transform: none;
           transition: none;
         }
-        .st-r {
+        .s.run {
           animation: none;
-        }
-        html {
-          scroll-behavior: auto;
         }
       }
 
-      /* ---------- Responsive ---------- */
-      @media (max-width: 980px) {
-        .g4 {
-          grid-template-columns: repeat(2, 1fr);
-        }
-        .g3 {
-          grid-template-columns: repeat(2, 1fr);
-        }
-        .spot,
-        .spot.rev {
-          grid-template-columns: 1fr;
-          gap: 32px;
-        }
-        .spot.rev .spot-text {
-          order: 0;
-        }
-        .os {
-          grid-template-columns: 1fr;
-        }
+      /* Responsive */
+      @media (max-width: 1020px) {
         .nav-links {
           display: none;
         }
+        .nav-right {
+          margin-left: auto;
+        }
+        .hero-row {
+          grid-template-columns: 1fr;
+          gap: 32px;
+        }
+        .sec-head,
+        .index {
+          grid-template-columns: 1fr;
+          gap: 16px;
+        }
+        .index > .sec-no {
+          display: none;
+        }
+        .spot,
+        .spot.flip {
+          grid-template-columns: 1fr;
+          gap: 40px;
+        }
+        .spot.flip > .copy {
+          order: 0;
+        }
+        .who,
+        .how {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .who > div:nth-child(3) {
+          padding-left: 0;
+          border-left: 0;
+        }
+        .who > div:nth-child(n + 3) {
+          border-top: 1px solid var(--line);
+        }
+        .how {
+          row-gap: 48px;
+        }
+        .dl-row {
+          grid-template-columns: 1fr;
+          gap: 16px;
+        }
+        .foot-top {
+          grid-template-columns: 1fr 1fr;
+          gap: 40px;
+        }
+        .foot-top > div:first-child {
+          grid-column: 1 / -1;
+        }
       }
-      @media (max-width: 720px) {
-        .section {
-          padding: 72px 0;
-        }
-        .g2,
-        .g3,
-        .g4 {
-          grid-template-columns: 1fr;
-        }
-        .mock-body {
-          grid-template-columns: 1fr;
-          height: 460px;
-        }
-        .tree {
-          display: none;
-        }
-        .mock-top .chip.hide-sm {
-          display: none;
-        }
-        .dl {
-          padding: 44px 18px;
-        }
-        .nav-cta .btn-gh span {
-          display: none;
-        }
+      @media (max-width: 680px) {
         .hero {
-          padding-top: 56px;
+          padding-top: 72px;
         }
-        .kpis {
-          grid-template-columns: 1fr 1fr 1fr;
+        .hero-cta {
+          flex-wrap: wrap;
+          gap: 20px;
+        }
+        section {
+          padding-top: 104px;
+        }
+        .row {
+          grid-template-columns: 36px minmax(0, 1fr);
+        }
+        .row p {
+          grid-column: 2;
+        }
+        .win-body {
+          grid-template-columns: minmax(0, 1fr);
+          height: 500px;
+        }
+        .tree,
+        .win-bar .sel,
+        .wb-rec {
+          display: none;
+        }
+        .who,
+        .how {
+          grid-template-columns: 1fr;
+        }
+        .who > div,
+        .who > div + div {
+          padding-left: 0;
+          padding-right: 0;
+          border-left: 0;
+        }
+        .who > div + div {
+          border-top: 1px solid var(--line);
+        }
+        .nav-right .gh span {
+          display: none;
+        }
+        .plate figcaption span:last-child {
+          display: none;
         }
       }
     </style>
   </head>
   <body>
-    <!-- Icon sprite -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
-      <defs>
-        <symbol id="i-gh" viewBox="0 0 24 24">
-          <path
-            fill="currentColor"
-            d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
-          />
-        </symbol>
-        <symbol id="i-apple" viewBox="0 0 24 24">
-          <path
-            fill="currentColor"
-            d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.78-3.33-1.8-1.42-.15-2.77.83-3.49.83-.72 0-1.83-.81-3.01-.79-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.21.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.59-.75 2.99-.75 1.39 0 1.79.75 3.01.72 1.24-.02 2.03-1.13 2.79-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.71ZM14.08 5.83c.64-.77 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.77-.97 2.82 1.03.08 2.07-.52 2.71-1.28Z"
-          />
-        </symbol>
-        <symbol id="i-win" viewBox="0 0 24 24">
-          <path
-            fill="currentColor"
-            d="M2 4.3 10 3.2v7.7H2V4.3Zm9-1.2L22 1.6v9.3H11V3.1ZM2 12h8v7.8l-8-1.1V12Zm9 0h11v9.4l-11-1.5V12Z"
-          />
-        </symbol>
-        <symbol id="i-linux" viewBox="0 0 24 24">
-          <path
-            fill="currentColor"
-            d="M12 2c-2.2 0-3.6 1.9-3.6 4.6 0 1.3.2 2.3-.5 3.6C6.6 12.3 5 14.4 5 17c0 .7.1 1.3.4 1.9-.7.3-1.4.9-1.4 1.6 0 1 1.3 1.5 3 1.5 1.1 0 2-.3 2.6-.8.8.2 1.6.3 2.4.3s1.6-.1 2.4-.3c.6.5 1.5.8 2.6.8 1.7 0 3-.5 3-1.5 0-.7-.7-1.3-1.4-1.6.3-.6.4-1.2.4-1.9 0-2.6-1.6-4.7-2.9-6.8-.7-1.3-.5-2.3-.5-3.6C15.6 3.9 14.2 2 12 2Zm-1.6 4.1c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1Zm3.2 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1ZM12 9.2c.8 0 1.9.5 1.9 1s-1.1 1.2-1.9 1.2-1.9-.7-1.9-1.2 1.1-1 1.9-1Z"
-          />
-        </symbol>
-        <symbol id="i-dl" viewBox="0 0 24 24">
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
-          />
-        </symbol>
-        <symbol id="i-arrow" viewBox="0 0 24 24">
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M5 12h14m-6-6 6 6-6 6"
-          />
-        </symbol>
-      </defs>
+      <symbol id="gh-i" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+        />
+      </symbol>
+      <symbol id="dl-i" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"
+        />
+      </symbol>
     </svg>
 
     <nav>
       <div class="wrap nav-in">
-        <a class="brand" href="#top"><img src="logo.svg" alt="" /> QA Studio</a>
+        <a class="brand" href="#top"
+          ><img src="logo.svg" alt="" />QA Studio <span class="ver">1.0</span></a
+        >
         <div class="nav-links">
           <a href="#features">Features</a>
           <a href="#who">Who it's for</a>
           <a href="#how">How it works</a>
           <a href="#compare">Compare</a>
-          <a href="#download">Download</a>
         </div>
-        <div class="nav-cta">
-          <a
-            class="btn btn-sm btn-gh"
-            href="https://github.com/lycanbhat/QAStudio"
-            target="_blank"
-            rel="noopener"
-            ><svg><use href="#i-gh" /></svg><span>GitHub</span></a
+        <div class="nav-right">
+          <a class="gh" href="https://github.com/lycanbhat/QAStudio" target="_blank" rel="noopener"
+            ><svg><use href="#gh-i" /></svg><span>GitHub</span></a
           >
-          <a class="btn btn-sm btn-primary" href="#download"
-            ><svg><use href="#i-dl" /></svg>Download</a
-          >
+          <a class="btn sm" href="#download">Download</a>
         </div>
       </div>
     </nav>
 
-    <header class="hero" id="top">
-      <div class="glow"></div>
-      <div class="grid-bg"></div>
-      <div class="wrap">
-        <a class="pill" href="https://github.com/lycanbhat/QAStudio/releases/latest"
-          ><b>v1.0</b> Now available for macOS, Windows &amp; Linux</a
-        >
-        <h1>Test like a pro.<br /><span class="grad-text">No code required.</span></h1>
+    <header class="hero wrap" id="top">
+      <div class="kicker"><span class="dot"></span>Version 1.0 · macOS, Windows &amp; Linux</div>
+      <h1>Test like a pro.<br /><em>No code required.</em></h1>
+      <div class="hero-row">
         <p class="lead">
-          QA Studio is a desktop app for testing web apps. You record tests, watch them run in a
-          live browser, mix manual and automated checks, and share the evidence in one place.
-          Playwright runs it underneath.
+          QA Studio is a desktop app for testing web apps. You
+          <b>record tests, watch them run in a live browser, mix manual and automated checks</b>,
+          and share the evidence in one place. Playwright runs it underneath.
         </p>
-        <div class="hero-cta">
-          <a class="btn btn-primary" href="#download" id="hero-dl"
-            ><svg><use href="#i-dl" /></svg><span>Download for free</span></a
-          >
-          <a class="btn" href="https://github.com/lycanbhat/QAStudio" target="_blank" rel="noopener"
-            ><svg><use href="#i-gh" /></svg>View on GitHub</a
-          >
+        <div>
+          <div class="hero-cta">
+            <a class="btn" href="#download" id="hero-dl"
+              ><svg><use href="#dl-i" /></svg><span>Download for free</span></a
+            >
+            <a
+              class="link-arrow"
+              href="https://github.com/lycanbhat/QAStudio"
+              target="_blank"
+              rel="noopener"
+              >View on GitHub →</a
+            >
+          </div>
+          <div class="hero-meta">Free · runs on your machine · tests live in your repo</div>
         </div>
-        <p class="hero-note">
-          Free · runs on your machine · tests saved as readable files in your own repo
-        </p>
+      </div>
 
-        <div class="mock-wrap reveal" aria-label="Illustration of the QA Studio window">
-          <div class="mock">
-            <div class="mock-top">
-              <div class="dots"><i></i><i></i><i></i></div>
-              <div class="mock-brand"><img src="logo.svg" alt="" />QA Studio</div>
-              <span class="chip hide-sm">Staging ▾</span>
-              <span class="chip hide-sm">Chromium ▾</span>
-              <span class="chip hide-sm">iPhone 15 ▾</span>
-              <span style="margin-left: auto"></span>
-              <span class="chip rec">● Record</span>
-              <span class="chip run">▶ Run</span>
-            </div>
-            <div class="mock-body">
-              <aside class="tree">
-                <div class="search">⌕ Search tests, tags, REQ-…</div>
-                <div class="folder">▾ auth</div>
-                <div class="t sel"><i class="st st-r"></i>TC-0001 · Log in with email</div>
-                <div class="t"><i class="st st-p"></i>TC-0002 · Wrong password</div>
-                <div class="t"><i class="st st-p"></i>TC-0003 · Reset password</div>
-                <div class="folder">▾ checkout</div>
-                <div class="t"><i class="st st-p"></i>TC-0004 · Add to cart</div>
-                <div class="t"><i class="st st-f"></i>TC-0005 · Apply coupon</div>
-                <div class="t"><i class="st st-p"></i>TC-0006 · Pay with card</div>
-                <div class="folder">▾ manual</div>
-                <div class="t"><i class="st st-n"></i>TC-0009 · Email looks right</div>
-                <div class="t"><i class="st st-n"></i>TC-0010 · Data-driven login</div>
-              </aside>
-              <div class="right">
-                <div class="preview">
-                  <div class="urlbar">
-                    <span class="lock">●</span> https://staging.your-app.com/login
-                  </div>
-                  <div class="site">
-                    <div class="login">
-                      <h4>Welcome back</h4>
-                      <div class="field hl">qa.tester@example.com</div>
-                      <div class="field">••••••••••</div>
-                      <div class="go">Sign in</div>
+      <figure class="plate rv">
+        <div class="win" role="img" aria-label="Illustration of QA Studio running a login test">
+          <div class="win-bar">
+            <div class="lights"><i></i><i></i><i></i></div>
+            <div class="wb-brand"><img src="logo.svg" alt="" />QA Studio</div>
+            <span class="sel">Staging</span>
+            <span class="sel">Chromium</span>
+            <span class="sel">Desktop 1280</span>
+            <span class="wb-spacer"></span>
+            <span class="wb-rec">Record</span>
+            <span class="wb-run">Run</span>
+          </div>
+          <div class="win-body">
+            <aside class="tree">
+              <div class="q">Search tests, tags, REQ-…</div>
+              <div class="f">auth</div>
+              <div class="t on"><i class="s run" id="tree-dot"></i>Log in with email</div>
+              <div class="t"><i class="s pass"></i>Wrong password</div>
+              <div class="t"><i class="s pass"></i>Reset password</div>
+              <div class="f">checkout</div>
+              <div class="t"><i class="s pass"></i>Add to cart</div>
+              <div class="t"><i class="s fail"></i>Apply coupon</div>
+              <div class="t"><i class="s pass"></i>Pay with card</div>
+              <div class="f">manual</div>
+              <div class="t"><i class="s"></i>Welcome email looks right</div>
+              <div class="t"><i class="s"></i>Data-driven login</div>
+            </aside>
+            <div class="main">
+              <div class="pv">
+                <div class="url">
+                  staging.your-app.com<span id="url-path">/login</span
+                  ><span class="live">● live</span>
+                </div>
+                <div class="page" id="page">
+                  <div class="form">
+                    <h4>Welcome back</h4>
+                    <div class="field" data-el="1">
+                      <span class="tag">getByLabel('Email')</span><span class="typed"></span>
                     </div>
-                    <svg class="cursor" viewBox="0 0 24 24">
-                      <path
-                        d="M4 2l15 9.5-6.6 1.3L9.7 20 4 2Z"
-                        fill="#0f172a"
-                        stroke="#fff"
-                        stroke-width="1.6"
-                        stroke-linejoin="round"
-                      />
-                    </svg>
+                    <div class="field" data-el="2">
+                      <span class="tag">getByLabel('Password')</span><span class="typed"></span>
+                    </div>
+                    <div class="btn-page" data-el="3">
+                      <span class="tag">getByRole('button', 'Sign in')</span>Sign in
+                    </div>
+                  </div>
+                  <div class="done">
+                    <div>
+                      <h4 data-el="4">
+                        <span class="tag">getByRole('heading', 'Dashboard')</span>Dashboard
+                      </h4>
+                      <p>Signed in as qa.tester@example.com</p>
+                    </div>
                   </div>
                 </div>
-                <div class="bottom">
-                  <div class="tabs">
-                    <span class="on">Steps</span><span>Code</span><span>Runs</span
-                    ><span>Network</span><span>Console</span><span>A11y</span><span>Dashboard</span>
+              </div>
+              <div class="dock">
+                <div class="dock-tabs">
+                  <span class="on">Steps</span><span>Code</span><span>Runs</span><span>Network</span
+                  ><span>Console</span><span>A11y</span
+                  ><span class="sum" id="sum">ready · 5 steps</span>
+                </div>
+                <div class="steps" id="steps">
+                  <div class="st">
+                    <span>01</span><span class="ic"></span><span><b>navigate</b> /login</span
+                    ><span class="ms"></span>
                   </div>
-                  <div class="steps">
-                    <div class="step">
-                      <span class="n">1</span><span class="ok">✓</span
-                      ><span><span class="act">navigate</span> /login</span
-                      ><span class="ms">412 ms</span>
-                    </div>
-                    <div class="step cur">
-                      <span class="n">2</span><span style="color: var(--blue)">◉</span
-                      ><span><span class="act">fill</span> Email ← <em>{{user.email}}</em></span
-                      ><span class="ms">…</span>
-                    </div>
-                    <div class="step">
-                      <span class="n">3</span><span class="ms">○</span
-                      ><span><span class="act">fill</span> Password ← <em>{{secret.pw}}</em></span
-                      ><span class="ms"></span>
-                    </div>
-                    <div class="step">
-                      <span class="n">4</span><span class="ms">○</span
-                      ><span><span class="act">click</span> button "Sign in"</span
-                      ><span class="ms"></span>
-                    </div>
-                    <div class="step">
-                      <span class="n">5</span><span class="ms">○</span
-                      ><span><span class="act">assert</span> heading "Dashboard" is visible</span
-                      ><span class="ms"></span>
-                    </div>
+                  <div class="st">
+                    <span>02</span><span class="ic"></span
+                    ><span><b>fill</b> Email ← <i>{{user.email}}</i></span
+                    ><span class="ms"></span>
+                  </div>
+                  <div class="st">
+                    <span>03</span><span class="ic"></span
+                    ><span><b>fill</b> Password ← <i>{{secret.password}}</i></span
+                    ><span class="ms"></span>
+                  </div>
+                  <div class="st">
+                    <span>04</span><span class="ic"></span><span><b>click</b> button "Sign in"</span
+                    ><span class="ms"></span>
+                  </div>
+                  <div class="st">
+                    <span>05</span><span class="ic"></span
+                    ><span><b>assert</b> heading "Dashboard" is visible</span
+                    ><span class="ms"></span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+        <figcaption>
+          <span>Fig. 1: a recorded login test running in the live preview</span
+          ><span>Illustration</span>
+        </figcaption>
+      </figure>
     </header>
 
-    <div class="strip wrap">
-      Runs real browsers and fits the tools your team already uses
-      <div class="strip-row">
+    <div class="wrap">
+      <div class="works">
+        <span class="lbl">Runs on / works with</span>
         <span>Chromium</span><span>Chrome</span><span>Edge</span><span>Firefox</span
-        ><span>WebKit / Safari</span><span>Jira</span><span>GitHub</span><span>Azure DevOps</span
+        ><span>WebKit</span><span>Jira</span><span>GitHub</span><span>Azure DevOps</span
         ><span>Linear</span><span>Slack</span><span>Teams</span>
       </div>
     </div>
 
-    <!-- ================= Features ================= -->
-    <section class="section" id="features">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <div class="eyebrow">Everything in one window</div>
-          <h2>
-            From the first click to the bug report, <span class="grad-text">all in one app</span>
-          </h2>
+    <!-- 01 Features -->
+    <section id="features" class="wrap">
+      <div class="sec-head rv">
+        <div class="sec-no"><span>01</span> / Features</div>
+        <div>
+          <h2>From the first click to the bug report, <em>in one window.</em></h2>
           <p>
             Most QA teams juggle a test-case spreadsheet, a recorder, a runner, screenshots and a
             bug tracker. QA Studio puts all of it in one app that runs on your machine.
           </p>
         </div>
-
-        <div class="grid g3">
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="8" />
-                <circle cx="12" cy="12" r="3" fill="currentColor" />
-              </svg>
-            </div>
+      </div>
+      <div class="index">
+        <div class="sec-no"></div>
+        <div class="rows">
+          <div class="row rv">
+            <span class="n">01</span>
             <h3>No-code recorder</h3>
             <p>
               Click through your app and QA Studio writes the steps: clicks, typing, selects, keys
               and navigation. Each step gets stable locators, plus backups in case the page changes.
             </p>
           </div>
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="4" width="18" height="14" rx="2" />
-                <path d="M3 9h18M8 21h8" />
-              </svg>
-            </div>
+          <div class="row rv">
+            <span class="n">02</span>
             <h3>Live browser preview</h3>
             <p>
               A real browser inside the app. Click and type in it, pick elements to target, and
               watch every step run with the element it uses highlighted.
             </p>
           </div>
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M4 6h16M4 12h10M4 18h7" />
-                <path d="m16 15 2 2 4-4" />
-              </svg>
-            </div>
+          <div class="row rv">
+            <span class="n">03</span>
             <h3>Visual step editor</h3>
             <p>
               Add, reorder, disable and edit steps in a form. There are 21 actions and 20 assertions
               that retry until they pass. The YAML and Playwright code stay in sync.
             </p>
           </div>
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M9 11l3 3L22 4" />
-                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-              </svg>
-            </div>
+          <div class="row rv">
+            <span class="n">04</span>
             <h3>Manual &amp; hybrid runs</h3>
             <p>
               Not everything should be automated. Mark steps Pass, Fail, Blocked or Skip, add notes
               and annotated screenshots, and let automated steps run between the manual ones.
             </p>
           </div>
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 7h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-                <path d="M3 7V5a2 2 0 0 1 2-2h4l2 2" />
-              </svg>
-            </div>
+          <div class="row rv">
+            <span class="n">05</span>
             <h3>Test case management</h3>
             <p>
               Organise tests in folders with priorities, tags, owners and requirement IDs. Filter,
               bulk-edit, and see coverage gaps. Import and export CSV or Excel.
             </p>
           </div>
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M10 8v8l6-4-6-4Z" />
-              </svg>
-            </div>
+          <div class="row rv">
+            <span class="n">06</span>
             <h3>Step-through debugger</h3>
             <p>
               Set breakpoints, pause, step and skip. Fix a failing step and retry just that step, or
               start a run from any step without replaying the whole test.
             </p>
           </div>
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M15 10l5-3v10l-5-3" />
-                <rect x="3" y="6" width="12" height="12" rx="2" />
-              </svg>
-            </div>
+          <div class="row rv">
+            <span class="n">07</span>
             <h3>Evidence for every failure</h3>
             <p>
               Each failure comes with video, a trace viewer with before and after snapshots, console
               logs, network requests (exportable as HAR), page errors and a DOM snapshot.
             </p>
           </div>
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M4 17l6-6-6-6M12 19h8" />
-              </svg>
-            </div>
-            <h3>API, a11y &amp; performance</h3>
+          <div class="row rv">
+            <span class="n">08</span>
+            <h3>API, accessibility &amp; performance</h3>
             <p>
               Build API calls and chain their values into UI tests. Run axe-core accessibility
               scans, check Web Vitals budgets, and compare screenshots against approved baselines.
             </p>
           </div>
-          <div class="card reveal">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="5" y="2" width="14" height="20" rx="2" />
-                <path d="M11 18h2" />
-              </svg>
-            </div>
+          <div class="row rv">
+            <span class="n">09</span>
             <h3>Every browser &amp; device</h3>
             <p>
               Run on Chromium, Chrome, Edge, Firefox and WebKit. Emulate phones and tablets, plus
@@ -1514,57 +1567,56 @@
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- ================= Spotlights ================= -->
-    <section class="section" style="padding-top: 0">
-      <div class="wrap">
-        <div class="spot reveal">
-          <div class="spot-text">
-            <div class="eyebrow">Tests you own</div>
-            <h3>Plain, readable files in your own repo</h3>
+      <div class="spots">
+        <div class="spot rv">
+          <div class="copy">
+            <div class="k">Tests you own</div>
+            <h3>Plain, readable files in your own repo.</h3>
             <p>
               Every test is a short YAML file next to your code. Anyone can read it, review it in a
               pull request, and see its history in Git. Nothing is locked in a vendor's cloud.
             </p>
-            <ul class="checks">
+            <ul>
               <li>Variables, environments and secrets stored in the system keychain</li>
               <li>Data-driven runs from CSV, Excel or JSON</li>
               <li>Reusable sub-flows such as "log in as admin"</li>
               <li>Export any test to Playwright code, or import a Playwright spec</li>
             </ul>
           </div>
-          <div class="panel">
-            <div class="ph"><span>tests/auth/login.test.yaml</span><span>YAML</span></div>
-            <pre class="yaml"><span class="k">schemaVersion</span>: <span class="s">1</span>
-<span class="k">id</span>: <span class="s">TC-0001</span>
-<span class="k">title</span>: <span class="s">Log in with email</span>
-<span class="k">priority</span>: <span class="s">high</span>
-<span class="k">tags</span>: [<span class="s">smoke</span>, <span class="s">auth</span>]
-<span class="k">requirements</span>: [<span class="s">REQ-101</span>]
-<span class="k">steps</span>:
-  - <span class="k">action</span>: <span class="s">navigate</span>
-    <span class="k">value</span>: <span class="s">/login</span>
-  - <span class="k">action</span>: <span class="s">fill</span>
-    <span class="k">target</span>: { <span class="k">by</span>: <span class="s">label</span>, <span class="k">text</span>: <span class="s">Email</span> }
-    <span class="k">value</span>: <span class="v">"{{user.email}}"</span>
-  - <span class="k">action</span>: <span class="s">click</span>
-    <span class="k">target</span>: { <span class="k">by</span>: <span class="s">role</span>, <span class="k">role</span>: <span class="s">button</span>, <span class="k">name</span>: <span class="s">Sign in</span> }
-  - <span class="k">action</span>: <span class="s">assert</span>
-    <span class="k">target</span>: { <span class="k">by</span>: <span class="s">role</span>, <span class="k">role</span>: <span class="s">heading</span>, <span class="k">name</span>: <span class="s">Dashboard</span> }
-    <span class="k">assert</span>: { <span class="k">type</span>: <span class="s">visible</span> }</pre>
+          <div class="card">
+            <div class="card-h"><span>tests/auth/login.test.yaml</span><span>yaml</span></div>
+            <div class="card-b">
+              <pre class="code"><span class="c-k">schemaVersion:</span> <span class="c-v">1</span>
+<span class="c-k">id:</span> <span class="c-v">TC-0001</span>
+<span class="c-k">title:</span> <span class="c-v">Log in with email</span>
+<span class="c-k">priority:</span> <span class="c-v">high</span>
+<span class="c-k">tags:</span> <span class="c-v">[smoke, auth]</span>
+<span class="c-k">requirements:</span> <span class="c-v">[REQ-101]</span>
+<span class="c-k">steps:</span>
+  - <span class="c-k">action:</span> <span class="c-v">navigate</span>
+    <span class="c-k">value:</span> <span class="c-v">/login</span>
+  - <span class="c-k">action:</span> <span class="c-v">fill</span>
+    <span class="c-k">target:</span> <span class="c-v">{ by: label, text: Email }</span>
+    <span class="c-k">value:</span> <span class="c-x">"{{user.email}}"</span>
+  - <span class="c-k">action:</span> <span class="c-v">click</span>
+    <span class="c-k">target:</span> <span class="c-v">{ by: role, role: button, name: Sign in }</span>
+  - <span class="c-k">action:</span> <span class="c-v">assert</span>
+    <span class="c-k">target:</span> <span class="c-v">{ by: role, role: heading, name: Dashboard }</span>
+    <span class="c-k">assert:</span> <span class="c-v">{ type: visible }</span></pre>
+            </div>
           </div>
         </div>
 
-        <div class="spot rev reveal">
-          <div class="spot-text">
-            <div class="eyebrow">Manual + automated</div>
-            <h3>Automate the boring steps, check the rest yourself</h3>
+        <div class="spot flip rv">
+          <div class="copy">
+            <div class="k">Manual + automated</div>
+            <h3>Automate the boring steps. Check the rest yourself.</h3>
             <p>
               Some checks need a person, such as "does this email look right?". Hybrid tests run the
               automated steps, then stop for you to decide. The results go into the same history.
             </p>
-            <ul class="checks">
+            <ul>
               <li>Pass, Fail, Blocked or Skip per step, with actual result and notes</li>
               <li>Screenshot annotation: arrows, boxes, text and blur for private data</li>
               <li>
@@ -1573,443 +1625,481 @@
               </li>
             </ul>
           </div>
-          <div class="panel" style="font-family: Inter, sans-serif">
-            <div class="ph"><span>Manual run · TC-0009</span><span>3 / 5</span></div>
-            <div class="manual-row">
-              <div>Open the sign-up page<small>Automated step</small></div>
-              <span class="badge b-auto">AUTO ✓</span>
+          <div class="card">
+            <div class="card-h">
+              <span>Manual run · Welcome email</span><span>4 of 5 done</span>
             </div>
-            <div class="manual-row">
-              <div>Register with a new email<small>Automated step</small></div>
-              <span class="badge b-auto">AUTO ✓</span>
-            </div>
-            <div class="manual-row">
-              <div>Welcome email shows the right name<small>Checked by a tester</small></div>
-              <span class="badge b-pass">PASS</span>
-            </div>
-            <div class="manual-row">
-              <div>
-                Logo renders in dark-mode email clients<small
-                  >Note: logo invisible in Outlook</small
-                >
+            <div class="card-b" style="padding-top: 6px; padding-bottom: 6px">
+              <div class="mr">
+                <span class="n">01</span>
+                <div>Open the sign-up page<small>Automated</small></div>
+                <span class="res a">auto</span>
               </div>
-              <span class="badge b-fail">FAIL</span>
-            </div>
-            <div class="manual-row">
-              <div>Unsubscribe link works<small>Waiting on staging mail server</small></div>
-              <span class="badge b-block">BLOCKED</span>
+              <div class="mr">
+                <span class="n">02</span>
+                <div>Register with a new email<small>Automated</small></div>
+                <span class="res a">auto</span>
+              </div>
+              <div class="mr">
+                <span class="n">03</span>
+                <div>Welcome email shows the right name<small>Checked by a tester</small></div>
+                <span class="res p">pass</span>
+              </div>
+              <div class="mr">
+                <span class="n">04</span>
+                <div>
+                  Logo renders in dark-mode email clients<small
+                    >Note: logo invisible in Outlook · screenshot attached</small
+                  >
+                </div>
+                <span class="res f">fail</span>
+              </div>
+              <div class="mr">
+                <span class="n">05</span>
+                <div>Unsubscribe link works<small>Waiting on staging mail server</small></div>
+                <span class="res b">blocked</span>
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="spot reveal">
-          <div class="spot-text">
-            <div class="eyebrow">Plans, CI &amp; reports</div>
-            <h3>Know your quality at a glance</h3>
+        <div class="spot rv">
+          <div class="copy">
+            <div class="k">Plans, CI &amp; reports</div>
+            <h3>Know your quality at a glance.</h3>
             <p>
               Save test plans, schedule them, and get Slack or Teams alerts when something breaks.
               The dashboard shows pass-rate trends, flaky tests, slow tests and requirement
               coverage.
             </p>
-            <ul class="checks">
-              <li>
-                <code style="font-family: var(--mono); font-size: 14px">qastudio run smoke</code>
-                command-line runner for any CI
-              </li>
+            <ul>
+              <li><code>qastudio run smoke</code> command-line runner for any CI</li>
               <li>JUnit XML, HTML and PDF reports</li>
               <li>Parallel workers and retries, plus automatic flaky-test detection</li>
             </ul>
           </div>
-          <div class="panel" style="font-family: Inter, sans-serif">
-            <div class="ph"><span>Dashboard · last 14 runs</span><span>Pass rate</span></div>
-            <div class="bars">
-              <i style="height: 72%"></i><i style="height: 78%"></i><i style="height: 80%"></i
-              ><i class="lo" style="height: 54%"></i><i style="height: 84%"></i
-              ><i style="height: 88%"></i><i style="height: 86%"></i><i style="height: 90%"></i
-              ><i style="height: 91%"></i><i class="lo" style="height: 66%"></i
-              ><i style="height: 93%"></i><i style="height: 95%"></i><i style="height: 94%"></i
-              ><i style="height: 97%"></i>
-            </div>
-            <div class="kpis">
-              <div class="kpi"><b class="grad-text">97%</b><span>pass rate</span></div>
-              <div class="kpi"><b style="color: var(--amber)">2</b><span>flaky tests</span></div>
-              <div class="kpi"><b>48/52</b><span>reqs covered</span></div>
+          <div class="card">
+            <div class="card-h"><span>Dashboard · pass rate</span><span>last 14 runs</span></div>
+            <div class="card-b">
+              <div class="chart">
+                <i style="height: 70%"></i><i style="height: 76%"></i><i style="height: 79%"></i
+                ><i class="lo" style="height: 52%"></i><i style="height: 83%"></i
+                ><i style="height: 87%"></i><i style="height: 85%"></i><i style="height: 89%"></i
+                ><i style="height: 91%"></i><i class="lo" style="height: 64%"></i
+                ><i style="height: 93%"></i><i style="height: 95%"></i><i style="height: 94%"></i
+                ><i class="hi" style="height: 97%"></i>
+              </div>
+              <div class="axis"><span>run 1</span><span>today</span></div>
+              <div class="stats">
+                <div><b>97%</b><span>pass rate</span></div>
+                <div><b>2</b><span>flaky tests</span></div>
+                <div><b>48/52</b><span>requirements covered</span></div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ================= Who ================= -->
-    <section class="section who" id="who" style="padding-top: 24px">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <div class="eyebrow">Built for testers everywhere</div>
-          <h2>One tool, <span class="grad-text">the whole QA team</span></h2>
+    <!-- 02 Who -->
+    <section id="who" class="wrap">
+      <div class="sec-head rv">
+        <div class="sec-no"><span>02</span> / Who it's for</div>
+        <div>
+          <h2>One tool for <em>the whole QA team.</em></h2>
           <p>
             Some testers spend their days on exploratory testing, and some keep a thousand-test
             regression suite green. Either way, QA Studio helps them ship with confidence, and
             nobody needs to write code first.
           </p>
         </div>
-        <div class="grid g4">
-          <div class="card reveal">
-            <div class="role">Manual testers</div>
-            <h3>Automate without learning to code</h3>
-            <p>
-              Record what you already do by hand. Keep the steps that need human judgement as manual
-              checks, so you can grow into automation one step at a time.
-            </p>
-          </div>
-          <div class="card reveal">
-            <div class="role">Automation engineers</div>
-            <h3>Real Playwright underneath</h3>
-            <p>
-              Stable locators, retries, mocks, API chaining and signed-in sessions you can reuse.
-              Export to <code>.spec.ts</code> whenever you want full control.
-            </p>
-          </div>
-          <div class="card reveal">
-            <div class="role">QA leads</div>
-            <h3>Coverage you can show</h3>
-            <p>
-              Link tests to requirements, track flaky tests, schedule plans and export reports for
-              stakeholders. Everyone works from the same files.
-            </p>
-          </div>
-          <div class="card reveal">
-            <div class="role">Developers</div>
-            <h3>Bug reports you can act on</h3>
-            <p>
-              Every failure comes with video, a trace, network, console and DOM evidence. The
-              reproduction steps are already written, so there's no "works on my machine".
-            </p>
-          </div>
+      </div>
+      <div class="who rv">
+        <div>
+          <div class="r">Manual testers</div>
+          <h3>Automate without learning to code</h3>
+          <p>
+            Record what you already do by hand. Keep the steps that need human judgement as manual
+            checks, so you can grow into automation one step at a time.
+          </p>
+        </div>
+        <div>
+          <div class="r">Automation engineers</div>
+          <h3>Real Playwright underneath</h3>
+          <p>
+            Stable locators, retries, mocks, API chaining and signed-in sessions you can reuse.
+            Export to <code>.spec.ts</code> whenever you want full control.
+          </p>
+        </div>
+        <div>
+          <div class="r">QA leads</div>
+          <h3>Coverage you can show</h3>
+          <p>
+            Link tests to requirements, track flaky tests, schedule plans and export reports for
+            stakeholders. Everyone works from the same files.
+          </p>
+        </div>
+        <div>
+          <div class="r">Developers</div>
+          <h3>Bug reports you can act on</h3>
+          <p>
+            Every failure comes with video, a trace, network, console and DOM evidence. The
+            reproduction steps are already written, so there's no "works on my machine".
+          </p>
         </div>
       </div>
     </section>
 
-    <!-- ================= How ================= -->
-    <section class="section" id="how" style="padding-top: 24px">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <div class="eyebrow">How it works</div>
-          <h2>Your first test in <span class="grad-text">under five minutes</span></h2>
+    <!-- 03 How -->
+    <section id="how" class="wrap">
+      <div class="sec-head rv">
+        <div class="sec-no"><span>03</span> / How it works</div>
+        <div>
+          <h2>Your first test in <em>under five minutes.</em></h2>
         </div>
-        <div class="grid g4 how">
-          <div class="card reveal">
-            <h3>Create a project</h3>
-            <p>
-              Point QA Studio at your app's folder and its URL. It can also start your dev server
-              and shows its output in the app.
-            </p>
-          </div>
-          <div class="card reveal">
-            <h3>Record</h3>
-            <p>Hit Record and use your app as normal. Steps and assertions appear as you go.</p>
-          </div>
-          <div class="card reveal">
-            <h3>Run &amp; debug</h3>
-            <p>
-              Run in any browser or device and watch it live. Pause on a breakpoint, fix a step,
-              retry.
-            </p>
-          </div>
-          <div class="card reveal">
-            <h3>Share</h3>
-            <p>
-              Commit the YAML, run it in CI with the CLI, and send failures to your bug tracker in
-              one click.
-            </p>
-          </div>
+      </div>
+      <div class="how rv">
+        <div>
+          <h3>Create a project</h3>
+          <p>
+            Point QA Studio at your app's folder and its URL. It can also start your dev server and
+            shows its output in the app.
+          </p>
+        </div>
+        <div>
+          <h3>Record</h3>
+          <p>Hit Record and use your app as normal. Steps and assertions appear as you go.</p>
+        </div>
+        <div>
+          <h3>Run &amp; debug</h3>
+          <p>
+            Run in any browser or device and watch it live. Pause on a breakpoint, fix a step,
+            retry.
+          </p>
+        </div>
+        <div>
+          <h3>Share</h3>
+          <p>
+            Commit the YAML, run it in CI with the CLI, and send failures to your bug tracker in one
+            click.
+          </p>
         </div>
       </div>
     </section>
 
-    <!-- ================= Compare ================= -->
-    <section class="section" id="compare" style="padding-top: 24px">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <div class="eyebrow">Compare</div>
-          <h2>How QA Studio <span class="grad-text">stacks up</span></h2>
+    <!-- 04 Compare -->
+    <section id="compare" class="wrap">
+      <div class="sec-head rv">
+        <div class="sec-no"><span>04</span> / Compare</div>
+        <div>
+          <h2>How it <em>compares.</em></h2>
           <p>
             Each of these is a great tool for what it does. Most specialise in either authoring
             automation or managing test cases. QA Studio does both in one free desktop app.
           </p>
         </div>
-        <div class="table-wrap reveal">
-          <table>
-            <thead>
-              <tr>
-                <th>Capability</th>
-                <th class="us"><img src="logo.svg" alt="" />QA Studio</th>
-                <th>Selenium IDE<small>record &amp; playback</small></th>
-                <th>Cypress<small>code-first runner</small></th>
-                <th>Playwright Test<small>code-first runner</small></th>
-                <th>Katalon Studio<small>low-code suite</small></th>
-                <th>TestRail<small>test management</small></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Record tests without code</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>Edit steps visually (no code)</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>Live browser preview inside the tool</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>Manual &amp; hybrid test runs</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="y">✓</span></td>
-              </tr>
-              <tr>
-                <td>Test case management &amp; requirement coverage</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="y">✓</span></td>
-              </tr>
-              <tr>
-                <td>Chromium, Firefox &amp; WebKit</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>Video, trace, network &amp; console evidence</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>Built-in API, accessibility &amp; performance checks</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>Step debugger with retry-a-step</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>Tests as readable files in your Git repo</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>Export to Playwright code</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>CI command line &amp; JUnit reports</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="x">✕</span></td>
-              </tr>
-              <tr>
-                <td>One-click bug reports (Jira, GitHub, Azure, Linear)</td>
-                <td class="us"><span class="y">✓</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="p">~</span></td>
-                <td><span class="x">✕</span></td>
-                <td><span class="y">✓</span></td>
-                <td><span class="y">✓</span></td>
-              </tr>
-              <tr>
-                <td>Coding needed</td>
-                <td class="us txt" style="color: var(--green)">None</td>
-                <td class="txt">None</td>
-                <td class="txt">JavaScript</td>
-                <td class="txt">TS / JS / Python / Java / .NET</td>
-                <td class="txt">Optional</td>
-                <td class="txt">n/a</td>
-              </tr>
-              <tr>
-                <td>Price</td>
-                <td class="us txt" style="color: var(--green)">Free</td>
-                <td class="txt">Free</td>
-                <td class="txt">Free + paid Cloud</td>
-                <td class="txt">Free</td>
-                <td class="txt">Free tier + paid</td>
-                <td class="txt">Paid</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="legend">
-          <span><i class="y">✓</i> Built in</span>
-          <span><i class="p">~</i> Partial, via plugins, add-ons or paid tiers</span>
-          <span><i class="x">✕</i> Not available</span>
-          <span style="flex-basis: 100%"
-            >Based on each product's public documentation as of November 2026. Products change
-            often, so check the vendor's site for the latest. All trademarks belong to their
-            owners.</span
-          >
-        </div>
+      </div>
+      <div class="tbl rv">
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th class="me"><img src="logo.svg" alt="" />QA Studio</th>
+              <th>Selenium IDE<small>record &amp; playback</small></th>
+              <th>Cypress<small>code-first</small></th>
+              <th>Playwright Test<small>code-first</small></th>
+              <th>Katalon Studio<small>low-code</small></th>
+              <th>TestRail<small>management</small></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Record tests without code</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>Edit steps visually (no code)</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>Live browser preview inside the tool</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>Manual &amp; hybrid test runs</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+            </tr>
+            <tr>
+              <td>Test case management &amp; requirement coverage</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+            </tr>
+            <tr>
+              <td>Chromium, Firefox &amp; WebKit</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>Video, trace, network &amp; console evidence</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>Built-in API, accessibility &amp; performance checks</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>Step debugger with retry-a-step</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>Tests as readable files in your Git repo</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>Export to Playwright code</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>CI command line &amp; JUnit reports</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+            </tr>
+            <tr>
+              <td>One-click bug reports (Jira, GitHub, Azure, Linear)</td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+            </tr>
+            <tr>
+              <td>Coding needed</td>
+              <td class="me t">None</td>
+              <td class="t">None</td>
+              <td class="t">JavaScript</td>
+              <td class="t">TS, JS, Python, Java, .NET</td>
+              <td class="t">Optional</td>
+              <td class="t">n/a</td>
+            </tr>
+            <tr>
+              <td>Price</td>
+              <td class="me t">Free</td>
+              <td class="t">Free</td>
+              <td class="t">Free + paid Cloud</td>
+              <td class="t">Free</td>
+              <td class="t">Free tier + paid</td>
+              <td class="t">Paid</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="legend">
+        <span><i class="y"></i>Built in</span>
+        <span><i class="h"></i>Partial, via plugins, add-ons or paid tiers</span>
+        <span><i class="o"></i>Not available</span>
+        <span class="note"
+          >Based on each product's public documentation as of November 2026. Products change often,
+          so check the vendor's site for the latest. All trademarks belong to their owners.</span
+        >
       </div>
     </section>
 
-    <!-- ================= Download ================= -->
-    <section class="section" id="download" style="padding-top: 24px">
-      <div class="wrap">
-        <div class="dl reveal">
-          <img src="logo.svg" alt="QA Studio logo" />
-          <h2>Get <span class="grad-text">QA Studio 1.0</span></h2>
+    <!-- 05 Download -->
+    <section id="download" class="wrap">
+      <div class="sec-head rv">
+        <div class="sec-no"><span>05</span> / Download</div>
+        <div>
+          <h2>Get QA Studio <em>1.0.</em></h2>
           <p>
             Free for macOS, Windows and Linux. It comes with everything it needs to run, plus a
             sample project and demo app to try right away.
           </p>
-          <div class="os">
-            <div class="card" data-os="mac">
-              <div class="os-h">
-                <svg><use href="#i-apple" /></svg>
-                <div><b>macOS</b><small>Apple Silicon &amp; Intel · macOS 11+</small></div>
-              </div>
-              <div class="btns">
+        </div>
+      </div>
+      <div class="dl rv">
+        <div class="dl-row" data-os="mac">
+          <div class="os">macOS</div>
+          <div>
+            <div class="files">
+              <div class="file">
                 <a
-                  class="btn btn-primary"
                   href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-macOS-universal.dmg"
-                  ><svg><use href="#i-dl" /></svg>Download .dmg</a
-                >
+                  >QA-Studio-macOS-universal.dmg</a
+                ><span class="sz">112 MB · Apple Silicon &amp; Intel · macOS 11+</span>
               </div>
-              <p class="hint">
-                First launch: right-click the app → <b>Open</b>, or run
-                <code>xattr -cr "/Applications/QA Studio.app"</code>
-              </p>
             </div>
-            <div class="card" data-os="win">
-              <div class="os-h">
-                <svg><use href="#i-win" /></svg>
-                <div><b>Windows</b><small>Windows 10 &amp; 11 · x64</small></div>
-              </div>
-              <div class="btns">
+            <div class="req">
+              First launch: right-click the app → Open, or run
+              <code>xattr -cr "/Applications/QA Studio.app"</code>
+            </div>
+          </div>
+          <a
+            class="btn"
+            href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-macOS-universal.dmg"
+            ><svg><use href="#dl-i" /></svg>Download .dmg</a
+          >
+        </div>
+        <div class="dl-row" data-os="win">
+          <div class="os">Windows</div>
+          <div>
+            <div class="files">
+              <div class="file">
                 <a
-                  class="btn btn-primary"
                   href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Windows-x64-setup.exe"
-                  ><svg><use href="#i-dl" /></svg>Download installer</a
-                >
+                  >QA-Studio-Windows-x64-setup.exe</a
+                ><span class="sz">38 MB · Windows 10 &amp; 11 · x64</span>
               </div>
-              <p class="hint">If SmartScreen appears: <b>More info → Run anyway</b>.</p>
             </div>
-            <div class="card" data-os="linux">
-              <div class="os-h">
-                <svg><use href="#i-linux" /></svg>
-                <div><b>Linux</b><small>x64 · Ubuntu 22.04+, Fedora and others</small></div>
-              </div>
-              <div class="btns">
+            <div class="req">If SmartScreen appears: More info → Run anyway.</div>
+          </div>
+          <a
+            class="btn"
+            href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Windows-x64-setup.exe"
+            ><svg><use href="#dl-i" /></svg>Download .exe</a
+          >
+        </div>
+        <div class="dl-row" data-os="linux">
+          <div class="os">Linux</div>
+          <div>
+            <div class="files">
+              <div class="file">
                 <a
-                  class="btn btn-primary"
                   href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Linux-x64.AppImage"
-                  ><svg><use href="#i-dl" /></svg>AppImage</a
-                >
-                <div style="display: flex; gap: 8px">
-                  <a
-                    class="btn btn-sm"
-                    href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Linux-x64.deb"
-                    >.deb</a
-                  >
-                  <a
-                    class="btn btn-sm"
-                    href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Linux-x64.rpm"
-                    >.rpm</a
-                  >
-                </div>
+                  >QA-Studio-Linux-x64.AppImage</a
+                ><span class="sz">136 MB · any distro</span>
+              </div>
+              <div class="file">
+                <a
+                  href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Linux-x64.deb"
+                  >QA-Studio-Linux-x64.deb</a
+                ><span class="sz">68 MB · Ubuntu 22.04+, Debian</span>
+              </div>
+              <div class="file">
+                <a
+                  href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Linux-x64.rpm"
+                  >QA-Studio-Linux-x64.rpm</a
+                ><span class="sz">68 MB · Fedora, RHEL, openSUSE</span>
               </div>
             </div>
           </div>
-          <p class="more">
-            All versions, checksums and release notes are on
-            <a href="https://github.com/lycanbhat/QAStudio/releases" target="_blank" rel="noopener"
-              >GitHub Releases</a
-            >.
-          </p>
+          <a
+            class="btn"
+            href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Linux-x64.AppImage"
+            ><svg><use href="#dl-i" /></svg>AppImage</a
+          >
         </div>
+      </div>
+      <div class="dl-foot">
+        <span
+          >All versions, checksums and release notes are on
+          <a href="https://github.com/lycanbhat/QAStudio/releases" target="_blank" rel="noopener"
+            >GitHub Releases</a
+          >.</span
+        >
+        <a
+          href="https://github.com/lycanbhat/QAStudio/blob/main/docs/USER_GUIDE.md"
+          target="_blank"
+          rel="noopener"
+          >Read the user guide</a
+        >
       </div>
     </section>
 
-    <footer>
-      <div class="wrap foot">
-        <a class="brand" href="#top"><img src="logo.svg" alt="" /> QA Studio</a>
-        <div class="foot-links">
+    <footer class="wrap">
+      <div class="foot-top">
+        <div>
+          <p>
+            QA Studio is a desktop app for testing web apps. You record, run, debug and report in
+            one window, with Playwright underneath.
+          </p>
+        </div>
+        <div class="foot-col">
+          <span class="fh">Product</span>
           <a href="#features">Features</a>
           <a href="#compare">Compare</a>
+          <a href="#download">Download</a>
+        </div>
+        <div class="foot-col">
+          <span class="fh">Project</span>
           <a href="https://github.com/lycanbhat/QAStudio" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/lycanbhat/QAStudio/releases" target="_blank" rel="noopener"
             >Releases</a
-          >
-          <a
-            href="https://github.com/lycanbhat/QAStudio/blob/main/docs/USER_GUIDE.md"
-            target="_blank"
-            rel="noopener"
-            >User guide</a
           >
           <a href="https://github.com/lycanbhat/QAStudio/issues" target="_blank" rel="noopener"
             >Report an issue</a
           >
         </div>
-        <div class="credit">
-          Developed by
-          <a href="https://akshaybhat.online" target="_blank" rel="noopener">Akshay Bhat</a> · ©
-          2026
-        </div>
+      </div>
+      <div class="wordmark" aria-hidden="true"><img src="logo.svg" alt="" />QA Studio</div>
+      <div class="foot-bot">
+        <span
+          >Developed by
+          <a href="https://akshaybhat.online" target="_blank" rel="noopener">Akshay Bhat</a></span
+        >
+        <span>© 2026 · v1.0.0</span>
       </div>
     </footer>
 
     <script>
-      // Highlight the visitor's OS and point the hero button at its installer.
+      // Point the hero button at the visitor's OS and mark its download row.
       (function () {
         var ua = navigator.userAgent || '';
         var os = /Mac/i.test(ua)
@@ -2021,18 +2111,18 @@
               : null;
         if (!os) return;
         var names = { mac: 'macOS', win: 'Windows', linux: 'Linux' };
-        var card = document.querySelector('[data-os="' + os + '"]');
-        if (card) card.classList.add('me');
+        var row = document.querySelector('[data-os="' + os + '"]');
+        if (row) row.classList.add('me');
         var label = document.querySelector('#hero-dl span');
         if (label) label.textContent = 'Download for ' + names[os];
       })();
 
-      // Fade sections in as they scroll into view.
+      // Reveal on scroll.
       (function () {
-        var els = document.querySelectorAll('.reveal');
+        var els = document.querySelectorAll('.rv');
         if (!('IntersectionObserver' in window)) {
           els.forEach(function (e) {
-            e.classList.add('in');
+            e.classList.add('vis');
           });
           return;
         }
@@ -2040,16 +2130,89 @@
           function (entries) {
             entries.forEach(function (en) {
               if (en.isIntersecting) {
-                en.target.classList.add('in');
+                en.target.classList.add('vis');
                 io.unobserve(en.target);
               }
             });
           },
-          { rootMargin: '0px 0px -8% 0px' },
+          { rootMargin: '0px 0px -6% 0px' },
         );
         els.forEach(function (e) {
           io.observe(e);
         });
+      })();
+
+      // Play the login test in the window illustration, on a loop.
+      (function () {
+        var steps = Array.prototype.slice.call(document.querySelectorAll('#steps .st'));
+        var page = document.getElementById('page');
+        var sum = document.getElementById('sum');
+        var dot = document.getElementById('tree-dot');
+        var path = document.getElementById('url-path');
+        var els = {};
+        document.querySelectorAll('[data-el]').forEach(function (e) {
+          els[e.getAttribute('data-el')] = e;
+        });
+        var typed = { 1: 'qa.tester@example.com', 2: '••••••••••' };
+        var times = ['412 ms', '186 ms', '143 ms', '608 ms', '95 ms'];
+        var DONE = 'passed · 5 / 5 · 1.4 s';
+
+        function clearAll() {
+          steps.forEach(function (s) {
+            s.className = 'st';
+            s.querySelector('.ms').textContent = '';
+          });
+          Object.keys(els).forEach(function (k) {
+            els[k].classList.remove('hit');
+          });
+          document.querySelectorAll('.typed').forEach(function (t) {
+            t.textContent = '';
+          });
+          page.classList.remove('finished');
+          path.textContent = '/login';
+          dot.className = 's run';
+        }
+        function finish(i) {
+          steps[i].className = 'st ok';
+          steps[i].querySelector('.ms').textContent = times[i];
+          if (els[i]) els[i].classList.remove('hit');
+          if (typed[i]) els[i].querySelector('.typed').textContent = typed[i];
+        }
+        function complete() {
+          sum.textContent = DONE;
+          dot.className = 's pass';
+        }
+
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          steps.forEach(function (_, i) {
+            finish(i);
+          });
+          page.classList.add('finished');
+          path.textContent = '/dashboard';
+          return complete();
+        }
+
+        var i = 0;
+        function tick() {
+          if (i === 0) clearAll();
+          if (i > 0) finish(i - 1);
+          if (i === 4) {
+            page.classList.add('finished');
+            path.textContent = '/dashboard';
+          }
+          if (i < steps.length) {
+            steps[i].className = 'st cur';
+            if (els[i]) els[i].classList.add('hit');
+            sum.textContent = 'running · ' + i + ' / 5';
+            i++;
+            setTimeout(tick, 1100);
+          } else {
+            complete();
+            i = 0;
+            setTimeout(tick, 3200);
+          }
+        }
+        setTimeout(tick, 900);
       })();
     </script>
   </body>
