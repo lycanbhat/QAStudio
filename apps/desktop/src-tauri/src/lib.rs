@@ -103,6 +103,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             manage_cmds::manual_attach_file,
             manage_cmds::screenshot_capture,
             manage_cmds::artifact_read,
+            manage_cmds::variables_info,
+            manage_cmds::variables_save,
+            manage_cmds::secret_set,
+            manage_cmds::devices_list,
+            manage_cmds::run_debug,
         ])
         .events(collect_events![
             SidecarStatusEvent,

@@ -60,6 +60,8 @@ pub enum PreviewBrowser {
     Chromium,
     Chrome,
     Msedge,
+    Firefox,
+    Webkit,
 }
 
 impl From<PreviewBrowser> for qa_protocol::BrowserName {
@@ -68,6 +70,8 @@ impl From<PreviewBrowser> for qa_protocol::BrowserName {
             PreviewBrowser::Chromium => Self::Chromium,
             PreviewBrowser::Chrome => Self::Chrome,
             PreviewBrowser::Msedge => Self::Msedge,
+            PreviewBrowser::Firefox => Self::Firefox,
+            PreviewBrowser::Webkit => Self::Webkit,
         }
     }
 }
@@ -86,6 +90,46 @@ pub struct OpenRequest {
     pub viewport: ViewportSize,
     /// Show a real browser window in addition to the in-app preview.
     pub headed: bool,
+    #[serde(default)]
+    pub emulation: Option<EmulationInput>,
+}
+
+/// Device / locale / network emulation chosen in the top bar.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EmulationInput {
+    pub device: Option<String>,
+    pub locale: Option<String>,
+    pub timezone_id: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    /// light | dark
+    pub color_scheme: Option<String>,
+    /// none | fast3g | slow3g | offline
+    pub throttling: Option<String>,
+}
+
+impl EmulationInput {
+    pub fn to_protocol(&self) -> Option<qa_protocol::Emulation> {
+        let mut v = serde_json::Map::new();
+        let mut put = |k: &str, val: Option<serde_json::Value>| {
+            if let Some(val) = val {
+                v.insert(k.into(), val);
+            }
+        };
+        put("device", self.device.clone().filter(|d| !d.is_empty()).map(Into::into));
+        put("locale", self.locale.clone().filter(|d| !d.is_empty()).map(Into::into));
+        put("timezoneId", self.timezone_id.clone().filter(|d| !d.is_empty()).map(Into::into));
+        put("colorScheme", self.color_scheme.clone().filter(|d| d == "light" || d == "dark").map(Into::into));
+        put("throttling", self.throttling.clone().filter(|d| d != "none" && !d.is_empty()).map(Into::into));
+        if let (Some(lat), Some(lng)) = (self.latitude, self.longitude) {
+            put("geolocation", Some(serde_json::json!({"latitude": lat, "longitude": lng})));
+        }
+        if v.is_empty() {
+            return None;
+        }
+        serde_json::from_value(serde_json::Value::Object(v)).ok()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -291,6 +335,73 @@ pub struct RunStartRequest {
     pub browser: PreviewBrowser,
     pub viewport: ViewportSize,
     pub name: Option<String>,
+    /// Environment name from qastudio.yaml (base URL, variables, secrets).
+    pub environment: Option<String>,
+    pub emulation: Option<EmulationInput>,
+    /// Parallel workers (> 1 runs in the background, headless).
+    pub workers: Option<u32>,
+    pub retries: Option<u32>,
+    /// Run headless in the background instead of in the preview.
+    pub background: Option<bool>,
+    pub debug: Option<DebugInput>,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugInput {
+    pub breakpoints: Vec<String>,
+    pub pause_on_failure: bool,
+    /// "Run from here": start at this step, keeping the current page.
+    pub start_at: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SecretInfo {
+    pub name: String,
+    /// Whether a value is stored in the OS keychain (values are never sent to the UI).
+    pub is_set: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvironmentInfo {
+    pub name: String,
+    pub base_url: Option<String>,
+    pub variables: std::collections::BTreeMap<String, String>,
+    pub secrets: Vec<SecretInfo>,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvironmentInput {
+    pub name: String,
+    pub base_url: Option<String>,
+    pub variables: std::collections::BTreeMap<String, String>,
+    pub secrets: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VariablesInfo {
+    /// App-wide (this machine) variables.
+    pub global: std::collections::BTreeMap<String, String>,
+    /// qastudio.yaml `variables:`.
+    pub project: std::collections::BTreeMap<String, String>,
+    pub environments: Vec<EnvironmentInfo>,
+    /// `{{$fake.email}}` and friends.
+    pub generators: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceInfoDto {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub device_scale_factor: f64,
+    pub is_mobile: bool,
+    pub browser: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

@@ -5,17 +5,24 @@ use std::sync::Arc;
 
 use qa_core::Sidecar;
 use qa_core::project::Project;
-use qa_core::runner::{BoxFuture, RunHandle, RunRequest, RunTest, SessionProvider};
+use qa_core::runner::{
+    BoxFuture, DebugCommand, DebugOptions, HeadlessProvider, RunHandle, RunRequest, RunTest, SessionProvider,
+    SessionSpec,
+};
+use qa_core::secrets::{KeychainStore, SecretStore};
 use qa_core::store::Store;
+use qa_core::vars::Vars;
 use qa_protocol::BrowserName;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 use tokio::sync::{Mutex, mpsc};
 
 use crate::dto::{
-    CmdResult, CommandError, PreviewBrowser, PreviewOpenedEvent, ProjectInfo, RunProgressEvent,
-    RunStartRequest, TestDetail, ViewportSize,
+    CmdResult, CommandError, EmulationInput, EnvironmentInfo, EnvironmentInput, PreviewBrowser,
+    PreviewOpenedEvent, ProjectInfo, RunProgressEvent, RunStartRequest, SecretInfo, TestDetail,
+    VariablesInfo, ViewportSize,
 };
 use crate::preview::Preview;
 
@@ -220,9 +227,21 @@ impl Workspace {
         let (tests, base_url) = {
             let guard = self.open.lock().await;
             let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let load = |id: &str| open.project.load_test(id).ok().map(|(_, c)| c);
             let mut tests = Vec::new();
             for id in test_ids {
-                tests.push(open.project.load_test(id).map_err(err)?.1);
+                let mut case = open.project.load_test(id).map_err(err)?.1;
+                case.steps = qa_core::flows::expand(&case, &load)
+                    .map_err(|e| CommandError::msg(format!("{id}: {e}")))?;
+                if let Some(ds) = case.data.as_mut()
+                    && ds.file.is_some()
+                {
+                    // Inline the rows so the exported spec is self-contained.
+                    let rows = qa_core::data::load_rows(&open.project.root, ds).map_err(err)?;
+                    ds.rows = rows.into_iter().map(|r| r.into_iter().collect()).collect();
+                    ds.file = None;
+                }
+                tests.push(case);
             }
             (tests, open.project.manifest.base_url.clone())
         };
@@ -270,6 +289,173 @@ impl Workspace {
             .is_some_and(|r| !r.is_finished())
     }
 
+    // ------------------------------------------------------------ variables
+
+    fn global_vars_file(&self) -> Option<PathBuf> {
+        self.app.path().app_config_dir().ok().map(|d| d.join("variables.json"))
+    }
+
+    pub fn global_vars(&self) -> BTreeMap<String, String> {
+        self.global_vars_file()
+            .and_then(|f| std::fs::read(f).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_global_vars(&self, vars: &BTreeMap<String, String>) -> CmdResult<()> {
+        let file = self.global_vars_file().ok_or_else(|| CommandError::msg("no config folder"))?;
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(err)?;
+        }
+        std::fs::write(&file, serde_json::to_vec_pretty(vars).map_err(err)?).map_err(err)
+    }
+
+    /// Variables for a run: global → project → environment (+ keychain secrets).
+    /// Returns them with the environment's base URL override, if any.
+    pub fn build_vars(
+        &self,
+        project: &Project,
+        environment: Option<&str>,
+    ) -> CmdResult<(Vars, Option<String>)> {
+        let mut vars = Vars::new();
+        vars.extend(self.global_vars());
+        vars.extend(project.manifest.variables.iter().map(|(k, v)| (k.clone(), v.clone())));
+        let mut base_url = None;
+        if let Some(name) = environment.filter(|n| !n.is_empty()) {
+            let env = project
+                .manifest
+                .environments
+                .iter()
+                .find(|e| e.name == name)
+                .ok_or_else(|| CommandError::msg(format!("Unknown environment \"{name}\"")))?;
+            vars.extend(env.variables.iter().map(|(k, v)| (k.clone(), v.clone())));
+            for secret in &env.secrets {
+                let key = qa_core::secrets::secret_key(&project.root, name, secret);
+                match KeychainStore.get(&key) {
+                    Ok(Some(v)) => vars.set_secret(secret.clone(), v),
+                    Ok(None) => tracing::warn!("secret {secret} of environment {name} is not set"),
+                    Err(e) => tracing::warn!("{e}"),
+                }
+            }
+            base_url = env.base_url.clone();
+        }
+        Ok((vars, base_url))
+    }
+
+    pub async fn variables_info(&self) -> CmdResult<VariablesInfo> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let p = &open.project;
+        let environments = p
+            .manifest
+            .environments
+            .iter()
+            .map(|e| EnvironmentInfo {
+                name: e.name.clone(),
+                base_url: e.base_url.clone(),
+                variables: e.variables.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                secrets: e
+                    .secrets
+                    .iter()
+                    .map(|s| SecretInfo {
+                        name: s.clone(),
+                        is_set: KeychainStore
+                            .get(&qa_core::secrets::secret_key(&p.root, &e.name, s))
+                            .ok()
+                            .flatten()
+                            .is_some(),
+                    })
+                    .collect(),
+            })
+            .collect();
+        Ok(VariablesInfo {
+            global: self.global_vars(),
+            project: p.manifest.variables.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            environments,
+            generators: qa_core::vars::GENERATORS.iter().map(|g| (*g).to_string()).collect(),
+        })
+    }
+
+    /// Save project variables and environments into qastudio.yaml.
+    pub async fn save_environments(
+        &self,
+        project_vars: BTreeMap<String, String>,
+        envs: Vec<EnvironmentInput>,
+    ) -> CmdResult<()> {
+        let mut guard = self.open.lock().await;
+        let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let mut m = open.project.manifest.clone();
+        m.variables = project_vars.into_iter().collect();
+        m.environments = serde_json::from_value(
+            serde_json::to_value(
+                envs.iter()
+                    .map(|e| {
+                        serde_json::json!({
+                            "name": e.name.trim(),
+                            "baseUrl": e.base_url.clone().filter(|b| !b.trim().is_empty()),
+                            "variables": e.variables,
+                            "secrets": e.secrets,
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .map_err(err)?,
+        )
+        .map_err(err)?;
+        let mut names = std::collections::HashSet::new();
+        for e in &m.environments {
+            if e.name.is_empty() || !names.insert(e.name.clone()) {
+                return Err(CommandError::msg(format!(
+                    "Environment names must be unique and non-empty (\"{}\")",
+                    e.name
+                )));
+            }
+        }
+        open.project.save_manifest(m).map_err(err)
+    }
+
+    pub async fn set_secret(&self, environment: &str, name: &str, value: Option<&str>) -> CmdResult<()> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let key = qa_core::secrets::secret_key(&open.project.root, environment, name);
+        match value {
+            Some(v) => KeychainStore.set(&key, v).map_err(err),
+            None => KeychainStore.delete(&key).map_err(err),
+        }
+    }
+
+    /// Tests ready to run: sub-flows expanded, one entry per data row.
+    fn prepare_tests(project: &Project, ids: &[String]) -> CmdResult<Vec<RunTest>> {
+        let load = |id: &str| project.load_test(id).ok().map(|(_, c)| c);
+        let mut out = vec![];
+        for id in ids {
+            let (entry, mut case) = project.load_test(id).map_err(err)?;
+            if entry.archived {
+                continue; // archived tests never run
+            }
+            case.steps =
+                qa_core::flows::expand(&case, &load).map_err(|e| CommandError::msg(format!("{id}: {e}")))?;
+            match &case.data {
+                Some(ds) => {
+                    let rows = qa_core::data::load_rows(&project.root, ds)
+                        .map_err(|e| CommandError::msg(format!("{id}: {e}")))?;
+                    if rows.is_empty() {
+                        return Err(CommandError::msg(format!("{id}: the data source has no rows")));
+                    }
+                    for (i, row) in rows.into_iter().enumerate() {
+                        out.push(RunTest {
+                            entry: entry.clone(),
+                            case: case.clone(),
+                            iteration: Some((i, row)),
+                        });
+                    }
+                }
+                None => out.push(RunTest { entry, case, iteration: None }),
+            }
+        }
+        Ok(out)
+    }
+
     pub async fn start_run(&self, req: RunStartRequest) -> CmdResult<String> {
         if self.run_active() {
             return Err(CommandError::msg("A run is already in progress"));
@@ -277,17 +463,12 @@ impl Workspace {
         if req.test_ids.is_empty() {
             return Err(CommandError::msg("Select at least one test"));
         }
+        let workers = req.workers.unwrap_or(1).clamp(1, 8) as usize;
+        let background = req.background.unwrap_or(false) || workers > 1;
         let (request, store) = {
             let guard = self.open.lock().await;
             let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
-            let mut tests = Vec::with_capacity(req.test_ids.len());
-            for id in &req.test_ids {
-                let (entry, case) = open.project.load_test(id).map_err(err)?;
-                if entry.archived {
-                    continue; // archived tests never run
-                }
-                tests.push(RunTest { entry, case });
-            }
+            let tests = Self::prepare_tests(&open.project, &req.test_ids)?;
             if tests.is_empty() {
                 return Err(CommandError::msg("All selected tests are archived"));
             }
@@ -295,14 +476,36 @@ impl Workspace {
                 [one] => one.case.title.clone(),
                 many => format!("{} tests", many.len()),
             });
+            let (vars, env_base) = self.build_vars(&open.project, req.environment.as_deref())?;
             let mut r = RunRequest::for_project(&open.project, name, tests);
+            r.vars = vars;
+            if env_base.is_some() {
+                r.base_url = env_base;
+            }
             r.browser = req.browser.into();
             r.viewport = (req.viewport.width, req.viewport.height);
-            r.highlight_ms = UI_HIGHLIGHT_MS;
+            r.emulation = req.emulation.as_ref().and_then(EmulationInput::to_protocol);
+            r.highlight_ms = if background { 0 } else { UI_HIGHLIGHT_MS };
+            r.workers = workers;
+            r.retries = req.retries.unwrap_or(0).min(5);
+            r.debug = req.debug.as_ref().map(|d| DebugOptions {
+                breakpoints: d.breakpoints.clone(),
+                pause_on_failure: d.pause_on_failure,
+                start_at: d.start_at,
+            });
+            if r.debug.is_some() && background {
+                return Err(CommandError::msg(
+                    "Debugging runs in the preview: turn off background / parallel",
+                ));
+            }
             (r, open.store.clone())
         };
 
-        let provider = Arc::new(PreviewProvider { app: self.app.clone(), preview: self.preview.clone() });
+        let provider: Arc<dyn SessionProvider> = if background {
+            Arc::new(HeadlessProvider::new(self.sidecar.clone()))
+        } else {
+            Arc::new(PreviewProvider { app: self.app.clone(), preview: self.preview.clone() })
+        };
         let (tx, mut rx) = mpsc::unbounded_channel();
         let handle = qa_core::runner::start_run(self.sidecar.clone(), store, provider, request, tx)
             .await
@@ -316,6 +519,12 @@ impl Workspace {
         let run_id = handle.run_id.clone();
         *self.run.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
         Ok(run_id)
+    }
+
+    pub fn debug(&self, cmd: DebugCommand) {
+        if let Some(r) = self.run.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
+            r.debug(cmd);
+        }
     }
 
     pub fn stop_run(&self) {
@@ -341,22 +550,22 @@ fn preview_browser(b: BrowserName) -> Result<PreviewBrowser, qa_core::CoreError>
         BrowserName::Chromium => Ok(PreviewBrowser::Chromium),
         BrowserName::Chrome => Ok(PreviewBrowser::Chrome),
         BrowserName::Msedge => Ok(PreviewBrowser::Msedge),
-        other => Err(qa_core::CoreError::Protocol(format!("{other:?} is not supported yet"))),
+        BrowserName::Firefox => Ok(PreviewBrowser::Firefox),
+        BrowserName::Webkit => Ok(PreviewBrowser::Webkit),
     }
 }
 
 impl SessionProvider for PreviewProvider {
-    fn open_session(
-        &self,
-        browser: BrowserName,
-        viewport: (u32, u32),
-    ) -> BoxFuture<'_, Result<String, qa_core::CoreError>> {
+    fn open_session<'a>(
+        &'a self,
+        spec: &'a SessionSpec,
+    ) -> BoxFuture<'a, Result<String, qa_core::CoreError>> {
         Box::pin(async move {
-            let kind = preview_browser(browser)?;
-            let size = ViewportSize { width: viewport.0, height: viewport.1 };
+            let kind = preview_browser(spec.browser)?;
+            let size = ViewportSize { width: spec.viewport.0, height: spec.viewport.1 };
             let (session_id, browser_version) = self
                 .preview
-                .open_run_session(kind, size)
+                .open_run_session(kind, size, spec.emulation.clone(), spec.reuse)
                 .await
                 .map_err(|e| qa_core::CoreError::Protocol(e.message))?;
             let _ = PreviewOpenedEvent { session_id: session_id.clone(), browser_version }.emit(&self.app);

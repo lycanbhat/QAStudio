@@ -513,6 +513,36 @@ impl Project {
         self.entry(&id).cloned()
     }
 
+    /// Replace the manifest (environments, variables… edited in the app) and write it.
+    /// Keys keep a reading order; YAML comments in the file are not preserved.
+    pub fn save_manifest(&mut self, manifest: ProjectManifest) -> Result<(), ProjectError> {
+        const KEYS: &[&str] = &[
+            "schemaVersion",
+            "name",
+            "baseUrl",
+            "defaults",
+            "variables",
+            "environments",
+            "customFields",
+            "requirements",
+        ];
+        let path = self.root.join(MANIFEST_FILE);
+        let mut v = serde_json::to_value(&manifest).map_err(|e| invalid(&path, e.to_string()))?;
+        if let serde_json::Value::Object(map) = &mut v
+            && let Some(serde_json::Value::Array(envs)) = map.remove("environments")
+        {
+            let envs =
+                envs.into_iter().map(|e| reorder(e, &["name", "baseUrl", "variables", "secrets"])).collect();
+            map.insert("environments".into(), serde_json::Value::Array(envs));
+        }
+        let v = reorder(v, KEYS);
+        let text = serde_yaml_ng::to_string(&v).map_err(|e| invalid(&path, e.to_string()))?;
+        parse_manifest(&path, &text)?;
+        write_atomic(&path, &text)?;
+        self.manifest = manifest;
+        Ok(())
+    }
+
     /// Whether a test is runnable as automation (manual tests are not).
     pub fn is_manual(case: &TestCase) -> bool {
         matches!(case.type_, Some(TestKind::Manual))
@@ -641,6 +671,23 @@ mod tests {
         let t = parse_test(Path::new("x"), &yaml).unwrap();
         let out = serialize_test(&t).unwrap();
         assert!(out.contains("custom:\n  points: 3\n  ratio: 0.5\n  team: payments\n"), "{out}");
+    }
+
+    #[test]
+    fn saves_manifest_with_environments() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), MANIFEST_FILE, "schemaVersion: 1\nname: P\nbaseUrl: http://a\n");
+        let mut p = Project::open(dir.path()).unwrap();
+        let mut m = p.manifest.clone();
+        m.environments = serde_json::from_value(serde_json::json!([
+            {"name": "qa", "baseUrl": "https://qa.example", "variables": {"user": "ada"}, "secrets": ["password"]}
+        ]))
+        .unwrap();
+        m.variables.insert("greeting".into(), "hi".into());
+        p.save_manifest(m).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(MANIFEST_FILE)).unwrap();
+        assert!(text.starts_with("schemaVersion: 1\nname: P\nbaseUrl: http://a\nvariables:\n  greeting: hi\nenvironments:\n- name: qa\n"), "{text}");
+        assert_eq!(Project::open(dir.path()).unwrap().manifest.environments[0].secrets, vec!["password"]);
     }
 
     #[test]

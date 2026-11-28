@@ -14,9 +14,20 @@ const TYPES: Record<string, string> = {
 };
 
 export function startDemoServer(port = 0): Promise<{ server: Server; url: string }> {
+  // /flaky/<key>: the first visit per key shows "Flaky fail", later visits "Flaky ok"
+  // (for testing retries).
+  const flaky = new Map<string, number>();
   const server = createServer((req, res) => {
     void (async () => {
       const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+      if (path.startsWith('/flaky/')) {
+        const n = (flaky.get(path) ?? 0) + 1;
+        flaky.set(path, n);
+        const title = n === 1 ? 'Flaky fail' : 'Flaky ok';
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        res.end(`<!doctype html><title>${title}</title><h1>${title} (visit ${n})</h1>`);
+        return;
+      }
       const rel = normalize(path === '/' ? '/index.html' : path).replace(/^(\.\.[/\\])+/, '');
       try {
         const body = await readFile(join(ROOT, rel));

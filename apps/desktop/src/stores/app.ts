@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { LogLevelKind, PreviewBrowser, SidecarStatusEvent, ViewportSize } from '@/ipc';
+import type {
+  EmulationInput,
+  LogLevelKind,
+  PreviewBrowser,
+  SidecarStatusEvent,
+  ViewportSize,
+} from '@/ipc';
 
 export type PreviewStatus = 'idle' | 'opening' | 'open' | 'closed' | 'error';
 
@@ -43,6 +49,11 @@ interface AppStore {
   };
   browser: PreviewBrowser;
   viewport: ViewportSize;
+  /** Environment name from qastudio.yaml (null = none). */
+  environment: string | null;
+  emulation: EmulationInput;
+  /** Run options. */
+  runOptions: { workers: number; retries: number; background: boolean };
   stats: PreviewStats;
   logs: LogEntry[];
 
@@ -50,6 +61,9 @@ interface AppStore {
   patchPreview(p: Partial<AppStore['preview']>): void;
   setBrowser(b: PreviewBrowser): void;
   setViewport(v: ViewportSize): void;
+  setEnvironment(e: string | null): void;
+  setEmulation(e: EmulationInput): void;
+  setRunOptions(o: Partial<AppStore['runOptions']>): void;
   setStats(s: PreviewStats): void;
   addLog(e: Omit<LogEntry, 'id'>): void;
   clearLogs(): void;
@@ -69,6 +83,17 @@ export const useApp = create<AppStore>((set) => ({
   },
   browser: 'chromium',
   viewport: { width: 1280, height: 720 },
+  environment: null,
+  emulation: {
+    device: null,
+    locale: null,
+    timezoneId: null,
+    latitude: null,
+    longitude: null,
+    colorScheme: null,
+    throttling: null,
+  },
+  runOptions: { workers: 1, retries: 0, background: false },
   stats: { fps: 0, latencyMs: 0, frameWidth: 0, frameHeight: 0 },
   logs: [],
 
@@ -76,6 +101,9 @@ export const useApp = create<AppStore>((set) => ({
   patchPreview: (p) => set((s) => ({ preview: { ...s.preview, ...p } })),
   setBrowser: (browser) => set({ browser }),
   setViewport: (viewport) => set({ viewport }),
+  setEnvironment: (environment) => set({ environment }),
+  setEmulation: (emulation) => set({ emulation }),
+  setRunOptions: (o) => set((s) => ({ runOptions: { ...s.runOptions, ...o } })),
   setStats: (stats) => set({ stats }),
   addLog: (e) =>
     set((s) => {

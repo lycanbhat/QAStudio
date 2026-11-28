@@ -42,7 +42,7 @@ export async function startManualRun(testId: string): Promise<void> {
   useWorkspace.getState().select([testId], testId);
   const app = useApp.getState();
   try {
-    const session = await commands.manualStart(testId, app.browser, app.viewport);
+    const session = await commands.manualStart(testId, app.browser, app.viewport, app.environment);
     useManual.getState().set({ session, records: {}, busy: null, current: 0, attachments: {} });
     useWorkspace.getState().setStepsMode('manual');
     useWorkspace.getState().setBottomTab('steps');

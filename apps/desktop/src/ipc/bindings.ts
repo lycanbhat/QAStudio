@@ -10,7 +10,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	sidecarStatus: (options?: InvokeOptions) => __TAURI_INVOKE<SidecarStatusEvent_Serialize>("sidecar_status", undefined, options),
 	sidecarRestart: (options?: InvokeOptions) => __TAURI_INVOKE<void>("sidecar_restart", undefined, options),
-	previewOpen: (req: OpenRequest, options?: InvokeOptions) => __TAURI_INVOKE<PreviewInfo>("preview_open", { req }, options),
+	previewOpen: (req: OpenRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PreviewInfo>("preview_open", { req }, options),
 	previewNavigate: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_navigate", { url }, options),
 	previewHistory: (action: HistoryAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_history", { action }, options),
 	previewSetViewport: (size: ViewportSize, options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_set_viewport", { size }, options),
@@ -54,7 +54,7 @@ export const commands = {
 	testFileAt: (id: string, revision: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("test_file_at", { id, revision }, options),
 	sheetExport: (ids: string[], path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("sheet_export", { ids, path }, options),
 	sheetImport: (path: string, folders: string[], options?: InvokeOptions) => __TAURI_INVOKE<SheetImportSummary_Serialize>("sheet_import", { path, folders }, options),
-	manualStart: (testId: string, browser: PreviewBrowser, viewport: ViewportSize, options?: InvokeOptions) => __TAURI_INVOKE<ManualSession_Serialize>("manual_start", { testId, browser, viewport }, options),
+	manualStart: (testId: string, browser: PreviewBrowser, viewport: ViewportSize, environment: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ManualSession_Serialize>("manual_start", { testId, browser, viewport, environment }, options),
 	manualVerdict: (stepIndex: number, verdict: Verdict_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<StepRecord_Serialize>("manual_verdict", { stepIndex, verdict }, options),
 	/**  Execute an automated step of the manual run in the previewed page. */
 	manualExecute: (stepIndex: number, options?: InvokeOptions) => __TAURI_INVOKE<StepRecord_Serialize>("manual_execute", { stepIndex }, options),
@@ -69,6 +69,12 @@ export const commands = {
 	 *  a data URL keeps the canvas exportable). Paths outside that folder are refused.
 	 */
 	artifactRead: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("artifact_read", { path }, options),
+	variablesInfo: (options?: InvokeOptions) => __TAURI_INVOKE<VariablesInfo_Serialize>("variables_info", undefined, options),
+	variablesSave: (global: { [key in string]: string }, project: { [key in string]: string }, environments: EnvironmentInput_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<VariablesInfo_Serialize>("variables_save", { global, project, environments }, options),
+	/**  Store (or with `value: null`, delete) a secret in the OS keychain. */
+	secretSet: (environment: string, name: string, value: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_set", { environment, name, value }, options),
+	devicesList: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceInfoDto[]>("devices_list", undefined, options),
+	runDebug: (command: DebugCommand_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<void>("run_debug", { command }, options),
 };
 
 /** Events */
@@ -146,6 +152,121 @@ export type CustomFieldInfo = {
 	/**  text | number | boolean | select */
 	kind: string,
 	options: string[],
+};
+
+/**  Commands for a paused (or pausable) debug run. */
+export type DebugCommand = DebugCommand_Serialize | DebugCommand_Deserialize;
+
+/**  Commands for a paused (or pausable) debug run. */
+export type DebugCommand_Deserialize = 
+/**  Continue until the next breakpoint (accepts a failure when paused on one). */
+{ type: "resume" } | 
+/**  Execute the current step and pause before the next. */
+{ type: "step" } | 
+/**  Pause before the next step. */
+{ type: "pause" } | 
+/**  Skip the current step (also turns a failed step into a skipped one). */
+{ type: "skip" } | 
+/**  Run the current step again, optionally with an edited definition (JSON `Step`). */
+{ type: "retry"; step_json?: string | null } | { type: "setBreakpoints"; step_ids: string[] };
+
+/**  Commands for a paused (or pausable) debug run. */
+export type DebugCommand_Serialize = 
+/**  Continue until the next breakpoint (accepts a failure when paused on one). */
+{ type: "resume" } | 
+/**  Execute the current step and pause before the next. */
+{ type: "step" } | 
+/**  Pause before the next step. */
+{ type: "pause" } | 
+/**  Skip the current step (also turns a failed step into a skipped one). */
+{ type: "skip" } | 
+/**  Run the current step again, optionally with an edited definition (JSON `Step`). */
+{ type: "retry"; step_json: string | null } | { type: "setBreakpoints"; step_ids: string[] };
+
+export type DebugInput = DebugInput_Serialize | DebugInput_Deserialize;
+
+export type DebugInput_Deserialize = {
+	breakpoints: string[],
+	pauseOnFailure: boolean,
+	/**  "Run from here": start at this step, keeping the current page. */
+	startAt?: number | null,
+};
+
+export type DebugInput_Serialize = {
+	breakpoints: string[],
+	pauseOnFailure: boolean,
+	/**  "Run from here": start at this step, keeping the current page. */
+	startAt: number | null,
+};
+
+export type DeviceInfoDto = {
+	name: string,
+	width: number,
+	height: number,
+	deviceScaleFactor: number | null,
+	isMobile: boolean,
+	browser: string,
+};
+
+/**  Device / locale / network emulation chosen in the top bar. */
+export type EmulationInput = EmulationInput_Serialize | EmulationInput_Deserialize;
+
+/**  Device / locale / network emulation chosen in the top bar. */
+export type EmulationInput_Deserialize = {
+	device?: string | null,
+	locale?: string | null,
+	timezoneId?: string | null,
+	latitude?: number | null,
+	longitude?: number | null,
+	/**  light | dark */
+	colorScheme?: string | null,
+	/**  none | fast3g | slow3g | offline */
+	throttling?: string | null,
+};
+
+/**  Device / locale / network emulation chosen in the top bar. */
+export type EmulationInput_Serialize = {
+	device: string | null,
+	locale: string | null,
+	timezoneId: string | null,
+	latitude: number | null,
+	longitude: number | null,
+	/**  light | dark */
+	colorScheme: string | null,
+	/**  none | fast3g | slow3g | offline */
+	throttling: string | null,
+};
+
+export type EnvironmentInfo = EnvironmentInfo_Serialize | EnvironmentInfo_Deserialize;
+
+export type EnvironmentInfo_Deserialize = {
+	name: string,
+	baseUrl?: string | null,
+	variables: { [key in string]: string },
+	secrets: SecretInfo[],
+};
+
+export type EnvironmentInfo_Serialize = {
+	name: string,
+	baseUrl: string | null,
+	variables: { [key in string]: string },
+	secrets: SecretInfo[],
+};
+
+export type EnvironmentInput = EnvironmentInput_Serialize | EnvironmentInput_Deserialize;
+
+export type EnvironmentInput_Deserialize = {
+	name: string,
+	baseUrl?: string | null,
+	variables: { [key in string]: string },
+	secrets: string[],
+};
+
+export type EnvironmentInput_Serialize = {
+	name: string,
+	baseUrl: string | null,
+	variables: { [key in string]: string },
+	secrets: string[],
 };
 
 /**  A folder under `tests/`, including empty ones. */
@@ -250,15 +371,29 @@ export type MouseInput = {
 
 export type MouseKind = "move" | "down" | "up" | "wheel";
 
-export type OpenRequest = {
+export type OpenRequest = OpenRequest_Serialize | OpenRequest_Deserialize;
+
+export type OpenRequest_Deserialize = {
 	url: string,
 	browser: PreviewBrowser,
 	viewport: ViewportSize,
 	/**  Show a real browser window in addition to the in-app preview. */
 	headed: boolean,
+	emulation?: EmulationInput_Deserialize | null,
 };
 
-export type PreviewBrowser = "chromium" | "chrome" | "msedge";
+export type OpenRequest_Serialize = {
+	url: string,
+	browser: PreviewBrowser,
+	viewport: ViewportSize,
+	/**  Show a real browser window in addition to the in-app preview. */
+	headed: boolean,
+	emulation: EmulationInput_Serialize | null,
+};
+
+export type PauseReason = "breakpoint" | "requested" | "stepping" | "failed";
+
+export type PreviewBrowser = "chromium" | "chrome" | "msedge" | "firefox" | "webkit";
 
 /**  The preview session ended (crash, browser gone, sidecar restarted, user closed it). */
 export type PreviewClosedEvent = {
@@ -359,10 +494,14 @@ export type RunDetail_Serialize = {
 export type RunEvent = RunEvent_Serialize | RunEvent_Deserialize;
 
 /**  Progress of a run, in order. Persisted state is in the store; these drive the live UI. */
-export type RunEvent_Deserialize = { type: "runStarted"; runId: string; name: string; tests: RunTestInfo[] } | { type: "testStarted"; runId: string; testResultId: string; sessionId?: string | null } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Deserialize } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error?: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
+export type RunEvent_Deserialize = { type: "runStarted"; runId: string; name: string; tests: RunTestInfo[] } | { type: "testStarted"; runId: string; testResultId: string; sessionId?: string | null } | 
+/**  A failed test is being tried again under a new result id. */
+{ type: "testRetrying"; runId: string; testResultId: string; newTestResultId: string; attempt: number } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Deserialize } | { type: "paused"; runId: string; testResultId: string; stepIndex: number; reason: PauseReason } | { type: "resumed"; runId: string } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error?: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
 
 /**  Progress of a run, in order. Persisted state is in the store; these drive the live UI. */
-export type RunEvent_Serialize = { type: "runStarted"; runId: string; name: string; tests: RunTestInfo[] } | { type: "testStarted"; runId: string; testResultId: string; sessionId: string | null } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Serialize } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
+export type RunEvent_Serialize = { type: "runStarted"; runId: string; name: string; tests: RunTestInfo[] } | { type: "testStarted"; runId: string; testResultId: string; sessionId: string | null } | 
+/**  A failed test is being tried again under a new result id. */
+{ type: "testRetrying"; runId: string; testResultId: string; newTestResultId: string; attempt: number } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Serialize } | { type: "paused"; runId: string; testResultId: string; stepIndex: number; reason: PauseReason } | { type: "resumed"; runId: string } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
 
 /**  Live progress of a test run. */
 export type RunProgressEvent = RunProgressEvent_Serialize | RunProgressEvent_Deserialize;
@@ -380,6 +519,15 @@ export type RunStartRequest_Deserialize = {
 	browser: PreviewBrowser,
 	viewport: ViewportSize,
 	name?: string | null,
+	/**  Environment name from qastudio.yaml (base URL, variables, secrets). */
+	environment?: string | null,
+	emulation?: EmulationInput_Deserialize | null,
+	/**  Parallel workers (> 1 runs in the background, headless). */
+	workers?: number | null,
+	retries?: number | null,
+	/**  Run headless in the background instead of in the preview. */
+	background?: boolean | null,
+	debug?: DebugInput_Deserialize | null,
 };
 
 export type RunStartRequest_Serialize = {
@@ -387,6 +535,15 @@ export type RunStartRequest_Serialize = {
 	browser: PreviewBrowser,
 	viewport: ViewportSize,
 	name: string | null,
+	/**  Environment name from qastudio.yaml (base URL, variables, secrets). */
+	environment: string | null,
+	emulation: EmulationInput_Serialize | null,
+	/**  Parallel workers (> 1 runs in the background, headless). */
+	workers: number | null,
+	retries: number | null,
+	/**  Run headless in the background instead of in the preview. */
+	background: boolean | null,
+	debug: DebugInput_Serialize | null,
 };
 
 export type RunStepInfo = {
@@ -445,6 +602,12 @@ export type RunTestInfo = {
 	title: string,
 	path: string,
 	steps: RunStepInfo[],
+};
+
+export type SecretInfo = {
+	name: string,
+	/**  Whether a value is stored in the OS keychain (values are never sent to the UI). */
+	isSet: boolean,
 };
 
 export type SheetImportReport = {
@@ -672,6 +835,28 @@ export type TestResultDetail_Serialize = {
 	steps: StepRecord_Serialize[],
 	/**  Attachments not tied to a step. */
 	attachments: string[],
+};
+
+export type VariablesInfo = VariablesInfo_Serialize | VariablesInfo_Deserialize;
+
+export type VariablesInfo_Deserialize = {
+	/**  App-wide (this machine) variables. */
+	global: { [key in string]: string },
+	/**  qastudio.yaml `variables:`. */
+	project: { [key in string]: string },
+	environments: EnvironmentInfo_Deserialize[],
+	/**  `{{$fake.email}}` and friends. */
+	generators: string[],
+};
+
+export type VariablesInfo_Serialize = {
+	/**  App-wide (this machine) variables. */
+	global: { [key in string]: string },
+	/**  qastudio.yaml `variables:`. */
+	project: { [key in string]: string },
+	environments: EnvironmentInfo_Serialize[],
+	/**  `{{$fake.email}}` and friends. */
+	generators: string[],
 };
 
 /**  The tester's verdict for one step. */

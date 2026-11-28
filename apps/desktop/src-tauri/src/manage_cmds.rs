@@ -132,6 +132,7 @@ pub struct ActiveManual {
     pub session: ManualSession,
     pub case: qa_protocol::TestCase,
     pub records: Vec<StepRecord>,
+    pub environment: Option<String>,
 }
 
 fn upsert(records: &mut Vec<StepRecord>, r: StepRecord) {
@@ -146,6 +147,7 @@ pub async fn manual_start(
     test_id: String,
     browser: PreviewBrowser,
     viewport: ViewportSize,
+    environment: Option<String>,
 ) -> CmdResult<ManualSession> {
     let user = qa_core::runner::current_user();
     let active = state
@@ -163,7 +165,7 @@ pub async fn manual_start(
             )
             .await
             .map_err(err)?;
-            Ok(ActiveManual { session, case, records: vec![] })
+            Ok(ActiveManual { session, case, records: vec![], environment: environment.clone() })
         })
         .await?;
     let info = active.session.clone();
@@ -202,11 +204,15 @@ pub async fn manual_execute(state: State<'_, AppState>, step_index: u32) -> CmdR
     let step =
         m.case.steps.get(step_index as usize).cloned().ok_or_else(|| CommandError::msg("No such step"))?;
     let sidecar = state.sidecar.clone();
+    let workspace = state.workspace.clone();
+    let env = m.environment.clone();
     let rec = state
         .workspace
         .project_and_store(async |p, store| {
+            let (vars, env_base) = workspace.build_vars(p, env.as_deref())?;
             let ctx = ExecContext {
-                base_url: p.manifest.base_url.clone(),
+                vars,
+                base_url: env_base.or_else(|| p.manifest.base_url.clone()),
                 default_timeout_ms: p.manifest.defaults.as_ref().and_then(|d| d.timeout_ms).unwrap_or(10_000),
             };
             m.session.execute(store, &sidecar, &session_id, &step, step_index, &ctx).await.map_err(err)
@@ -323,4 +329,64 @@ pub async fn artifact_read(state: State<'_, AppState>, path: String) -> CmdResul
     }
     let bytes = std::fs::read(&canon).map_err(err)?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+// ---------------------------------------------------------------- variables & environments
+
+#[tauri::command]
+#[specta::specta]
+pub async fn variables_info(state: State<'_, AppState>) -> CmdResult<crate::dto::VariablesInfo> {
+    state.workspace.variables_info().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn variables_save(
+    state: State<'_, AppState>,
+    global: std::collections::BTreeMap<String, String>,
+    project: std::collections::BTreeMap<String, String>,
+    environments: Vec<crate::dto::EnvironmentInput>,
+) -> CmdResult<crate::dto::VariablesInfo> {
+    state.workspace.save_global_vars(&global)?;
+    state.workspace.save_environments(project, environments).await?;
+    state.workspace.variables_info().await
+}
+
+/// Store (or with `value: null`, delete) a secret in the OS keychain.
+#[tauri::command]
+#[specta::specta]
+pub async fn secret_set(
+    state: State<'_, AppState>,
+    environment: String,
+    name: String,
+    value: Option<String>,
+) -> CmdResult<()> {
+    state.workspace.set_secret(&environment, &name, value.as_deref()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn devices_list(state: State<'_, AppState>) -> CmdResult<Vec<crate::dto::DeviceInfoDto>> {
+    let r = state.sidecar.call(&qa_protocol::SystemDevicesParams {}).await?;
+    let mut out: Vec<_> = r
+        .devices
+        .into_iter()
+        .filter(|d| !d.name.ends_with(" landscape"))
+        .map(|d| crate::dto::DeviceInfoDto {
+            name: d.name,
+            width: u32::try_from(d.width.get()).unwrap_or(u32::MAX),
+            height: u32::try_from(d.height.get()).unwrap_or(u32::MAX),
+            device_scale_factor: d.device_scale_factor,
+            is_mobile: d.is_mobile,
+            browser: qa_core::model::wire_name(&d.browser),
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn run_debug(state: State<'_, AppState>, command: qa_core::runner::DebugCommand) {
+    state.workspace.debug(command);
 }

@@ -113,7 +113,7 @@ impl Preview {
                     browser_id: browser.id.clone(),
                     viewport: viewport(req.viewport)?,
                     device_scale_factor: None,
-                    emulation: None,
+                    emulation: req.emulation.as_ref().and_then(crate::dto::EmulationInput::to_protocol),
                 })
                 .await?;
             st.session = Some(created.session_id.clone());
@@ -203,8 +203,17 @@ impl Preview {
         &self,
         browser: PreviewBrowser,
         size: ViewportSize,
+        emulation: Option<qa_protocol::Emulation>,
+        reuse: bool,
     ) -> CmdResult<(String, String)> {
         let mut st = self.state.lock().await;
+        // "Run from here": keep the page that is on screen.
+        if reuse
+            && let (Some(b), Some(session)) = (st.browser.as_ref(), st.session.clone())
+            && b.kind == browser
+        {
+            return Ok((session, b.version.clone()));
+        }
         if st.browser.as_ref().is_none_or(|b| b.kind != browser) {
             self.teardown(&mut st).await;
             let launched = self
@@ -230,7 +239,7 @@ impl Preview {
                 browser_id: browser.id.clone(),
                 viewport: viewport(size)?,
                 device_scale_factor: None,
-                    emulation: None,
+                emulation,
             })
             .await?;
         st.session = Some(created.session_id.clone());

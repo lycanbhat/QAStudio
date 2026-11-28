@@ -24,6 +24,8 @@ export interface StepView {
 
 export interface TestView {
   testResultId: string;
+  /** 1 for the first try; retries count up. */
+  attempt: number;
   testId: string;
   title: string;
   path: string;
@@ -44,10 +46,13 @@ export interface RunView {
   tests: TestView[];
   /** Test and step currently executing (live runs). */
   active: { testResultId: string; stepIndex: number | null } | null;
+  /** Debugger: where the run is paused. */
+  paused: { testResultId: string; stepIndex: number; reason: string } | null;
 }
 
 const testFromInfo = (t: RunTestInfo): TestView => ({
   testResultId: t.testResultId,
+  attempt: 1,
   testId: t.testId,
   title: t.title,
   path: t.path,
@@ -74,6 +79,7 @@ export function applyRunEvent(run: RunView | null, e: RunEvent, now = Date.now()
       counts: { passed: 0, failed: 0, skipped: 0 },
       tests: e.tests.map(testFromInfo),
       active: null,
+      paused: null,
     };
   }
   if (!run || run.runId !== e.runId) return run;
@@ -111,6 +117,23 @@ export function applyRunEvent(run: RunView | null, e: RunEvent, now = Date.now()
       else c.skipped += 1;
       return { ...next, counts: c };
     }
+    case 'testRetrying':
+      return updateTest(run, e.testResultId, (t) => ({
+        ...t,
+        testResultId: e.newTestResultId,
+        attempt: e.attempt,
+        status: 'running',
+        error: null,
+        durationMs: null,
+        steps: t.steps.map((s) => ({ ...s, state: 'pending', record: null })),
+      }));
+    case 'paused':
+      return {
+        ...run,
+        paused: { testResultId: e.testResultId, stepIndex: e.stepIndex, reason: e.reason },
+      };
+    case 'resumed':
+      return { ...run, paused: null };
     case 'runFinished':
       return {
         ...run,
@@ -119,6 +142,7 @@ export function applyRunEvent(run: RunView | null, e: RunEvent, now = Date.now()
         durationMs: e.durationMs,
         counts: { passed: e.passed, failed: e.failed, skipped: e.skipped },
         active: null,
+        paused: null,
       };
   }
 }
@@ -134,8 +158,10 @@ export function fromDetail(d: RunDetail): RunView {
     durationMs: d.run.durationMs,
     counts: { passed: d.run.passed, failed: d.run.failed, skipped: d.run.skipped },
     active: null,
+    paused: null,
     tests: d.tests.map((t) => ({
       testResultId: t.id,
+      attempt: t.attempt,
       testId: t.testId,
       title: t.title,
       path: t.testPath,

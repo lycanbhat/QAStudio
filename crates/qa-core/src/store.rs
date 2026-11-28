@@ -387,6 +387,34 @@ impl Store {
         Ok(())
     }
 
+    /// A new attempt (retry) of the test at `ordinal`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn add_attempt(
+        &self,
+        run_id: &str,
+        ordinal: usize,
+        id: &str,
+        test_id: &str,
+        test_path: &str,
+        title: &str,
+        attempt: u32,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO test_results (id, run_id, ordinal, test_id, test_path, title, status, attempt)
+             VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)",
+        )
+        .bind(id)
+        .bind(run_id)
+        .bind(i64::try_from(ordinal).unwrap_or(i64::MAX))
+        .bind(test_id)
+        .bind(test_path)
+        .bind(title)
+        .bind(i64::from(attempt))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub async fn start_test(
         &self,
         id: &str,
@@ -457,13 +485,16 @@ impl Store {
         Ok(())
     }
 
-    /// Close a run; counts are derived from its test results.
+    /// Close a run; counts come from each test's latest attempt.
     pub async fn finish_run(&self, run_id: &str, status: Status, finished_at: i64) -> Result<(), StoreError> {
         sqlx::query(
             "UPDATE runs SET status = ?, finished_at = ?, duration_ms = ? - started_at,
-               passed  = (SELECT COUNT(*) FROM test_results WHERE run_id = runs.id AND status = 'passed'),
-               failed  = (SELECT COUNT(*) FROM test_results WHERE run_id = runs.id AND status IN ('failed', 'error', 'blocked')),
-               skipped = (SELECT COUNT(*) FROM test_results WHERE run_id = runs.id AND status IN ('skipped', 'stopped'))
+               passed  = (SELECT COUNT(*) FROM test_results t WHERE t.run_id = runs.id AND t.status = 'passed'
+                          AND t.attempt = (SELECT MAX(u.attempt) FROM test_results u WHERE u.run_id = t.run_id AND u.ordinal = t.ordinal)),
+               failed  = (SELECT COUNT(*) FROM test_results t WHERE t.run_id = runs.id AND t.status IN ('failed', 'error', 'blocked')
+                          AND t.attempt = (SELECT MAX(u.attempt) FROM test_results u WHERE u.run_id = t.run_id AND u.ordinal = t.ordinal)),
+               skipped = (SELECT COUNT(*) FROM test_results t WHERE t.run_id = runs.id AND t.status IN ('skipped', 'stopped', 'queued', 'interrupted')
+                          AND t.attempt = (SELECT MAX(u.attempt) FROM test_results u WHERE u.run_id = t.run_id AND u.ordinal = t.ordinal))
              WHERE id = ?",
         )
         .bind(status.as_str())
@@ -492,14 +523,14 @@ impl Store {
         let tests: Vec<TestRow> = sqlx::query_as(
             "SELECT id, ordinal, test_id, test_path, title, status, attempt, started_at, duration_ms, error_message,
                     artifact_dir
-             FROM test_results WHERE run_id = ? ORDER BY ordinal",
+             FROM test_results WHERE run_id = ? ORDER BY ordinal, attempt",
         )
         .bind(run_id)
         .fetch_all(&self.pool)
         .await?;
         let steps: Vec<StepRow> = sqlx::query_as(
             "SELECT s.* FROM step_results s JOIN test_results t ON t.id = s.test_result_id
-             WHERE t.run_id = ? ORDER BY t.ordinal, s.step_index",
+             WHERE t.run_id = ? ORDER BY t.ordinal, t.attempt, s.step_index",
         )
         .bind(run_id)
         .fetch_all(&self.pool)
@@ -634,6 +665,18 @@ mod tests {
         assert_eq!(d.tests[1].status, Status::Passed);
         assert!(matches!(s.run_detail("nope").await, Err(StoreError::RunNotFound(_))));
 
+        // A retry of t1 that passes: counts use the latest attempt only.
+        s.add_attempt("r1", 0, "t1b", "TC-1", "tests/a.test.yaml", "A", 2).await.unwrap();
+        s.finish_test("t1b", Status::Passed, 1600, 10, None).await.unwrap();
+        s.finish_run("r1", Status::Passed, 1700).await.unwrap();
+        let r = &s.list_runs(10).await.unwrap()[0];
+        assert_eq!((r.passed, r.failed, r.total), (2, 0, 2));
+        let d = s.run_detail("r1").await.unwrap();
+        assert_eq!(
+            d.tests.iter().map(|t| (t.ordinal, t.attempt)).collect::<Vec<_>>(),
+            vec![(0, 1), (0, 2), (1, 1)]
+        );
+
         // Manual verdicts and attachments.
         let mut m = step(2, Status::Blocked);
         m.manual = true;
@@ -643,13 +686,14 @@ mod tests {
         s.add_attachment("t2", Some(2), "/tmp/a.png").await.unwrap();
         s.add_attachment("t2", None, "/tmp/b.png").await.unwrap();
         let d = s.run_detail("r1").await.unwrap();
-        let st = &d.tests[1].steps[0];
+        let t2 = d.tests.iter().find(|t| t.id == "t2").unwrap();
+        let st = &t2.steps[0];
         assert_eq!(
             (st.status, st.manual, st.actual_result.as_deref()),
             (Status::Blocked, true, Some("Spinner never stops"))
         );
         assert_eq!(st.attachments, vec!["/tmp/a.png"]);
-        assert_eq!(d.tests[1].attachments, vec!["/tmp/b.png"]);
+        assert_eq!(t2.attachments, vec!["/tmp/b.png"]);
         assert_eq!(d.run.kind, "automated");
     }
 

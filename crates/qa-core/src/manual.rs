@@ -47,6 +47,8 @@ pub struct ManualStepInfo {
 pub struct ExecContext {
     pub base_url: Option<String>,
     pub default_timeout_ms: u64,
+    /// Variables (environment, project, global, secrets) for `{{name}}` in steps.
+    pub vars: crate::vars::Vars,
 }
 
 /// The tester's verdict for one step.
@@ -181,6 +183,7 @@ impl ManualSession {
         ctx: &ExecContext,
     ) -> Result<StepRecord, CoreError> {
         let (base_url, default_timeout_ms) = (ctx.base_url.clone(), ctx.default_timeout_ms);
+        let step = &ctx.vars.resolve_step(step).map_err(|e| CoreError::Protocol(e.to_string()))?;
         let params = StepExecuteParams {
             session_id: session_id.into(),
             step_index: u64::from(index),

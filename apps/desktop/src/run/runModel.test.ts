@@ -93,6 +93,40 @@ describe('applyRunEvent', () => {
     expect(v).toMatchObject({ status: 'failed', live: false, active: null, durationMs: 60 });
   });
 
+  it('handles retries and debugger pauses', () => {
+    let v = play([
+      started,
+      { type: 'testStarted', runId: 'r1', testResultId: 't1', sessionId: 's1' },
+    ]);
+    v = applyRunEvent(v, {
+      type: 'stepFinished',
+      runId: 'r1',
+      testResultId: 't1',
+      step: rec(0, 'failed'),
+    });
+    v = applyRunEvent(v, {
+      type: 'paused',
+      runId: 'r1',
+      testResultId: 't1',
+      stepIndex: 0,
+      reason: 'failed',
+    });
+    expect(v?.paused).toEqual({ testResultId: 't1', stepIndex: 0, reason: 'failed' });
+    v = applyRunEvent(v, { type: 'resumed', runId: 'r1' });
+    expect(v?.paused).toBeNull();
+    v = applyRunEvent(v, {
+      type: 'testRetrying',
+      runId: 'r1',
+      testResultId: 't1',
+      newTestResultId: 't1b',
+      attempt: 2,
+    });
+    expect(v?.tests[0]).toMatchObject({ testResultId: 't1b', attempt: 2, status: 'running' });
+    expect(v?.tests[0]?.steps.every((s) => s.state === 'pending')).toBe(true);
+    v = applyRunEvent(v, { type: 'stepStarted', runId: 'r1', testResultId: 't1b', stepIndex: 1 });
+    expect(v?.tests[0]?.steps[1]?.state).toBe('running');
+  });
+
   it('ignores events from other runs', () => {
     const v = play([started]);
     expect(
