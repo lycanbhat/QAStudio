@@ -124,6 +124,13 @@ Screenshots are written to `.qastudio/artifacts/<run-id>/<NN>-<test-id>/<NNN>-<s
 - **Tests:** add `error` (the browser or engine failed, not the test).
 - **Steps:** `passed`, `failed`, `skipped` (disabled, manual, or after an earlier failure), `stopped`.
 
+## Spreadsheets (CSV / Excel)
+
+- **Export layout:** one row per step, with the test's own columns filled on its first row only. Columns: ID, Title, Folder, Type, Priority, Tags, Requirements, Owner, Description, Preconditions, Archived, then one column per custom field, then Step, Action, Step Description, Expected Result.
+- **Import headers:** the same layout is accepted, plus common names from other tools: _Name/Summary/Test Case_, _Section/Suite/Path_, _Severity_, _Labels_, _References_, _Steps/Action_, _Expected Results_, and so on.
+- **Matching ids:** if an id already exists, the import updates that test's metadata. Steps are replaced only for manual tests.
+- **New tests:** everything else becomes a new manual test whose steps are `manual` steps.
+
 ## Editing in the app
 
 - **Saving:** the visual editor and the YAML code view both save through the Rust core. It validates the test, refuses the save if the file changed on disk since it was opened, writes atomically, and sets `updatedBy`/`updatedAt`.

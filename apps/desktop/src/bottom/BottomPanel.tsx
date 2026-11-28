@@ -4,6 +4,7 @@ import { LogView } from './LogView';
 import { RunsView } from './RunsView';
 import { StepsView } from './StepsView';
 import { CodeView } from '@/editor/CodeView';
+import { CoverageView } from './CoverageView';
 
 const PLACEHOLDERS: { value: BottomTab; label: string; text: string }[] = [
   { value: 'console', label: 'Console', text: 'Browser console output (Phase 6).' },
@@ -28,6 +29,9 @@ export function BottomPanel() {
         <TabsTrigger value="code" className="flex-none text-xs">
           Code
         </TabsTrigger>
+        <TabsTrigger value="coverage" className="flex-none text-xs">
+          Coverage
+        </TabsTrigger>
         <TabsTrigger value="runs" className="flex-none text-xs">
           Runs
         </TabsTrigger>
@@ -45,6 +49,9 @@ export function BottomPanel() {
       </TabsContent>
       <TabsContent value="code" className="min-h-0 flex-1">
         <CodeView />
+      </TabsContent>
+      <TabsContent value="coverage" className="min-h-0 flex-1">
+        <CoverageView />
       </TabsContent>
       <TabsContent value="runs" className="min-h-0 flex-1">
         <RunsView />

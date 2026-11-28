@@ -6,10 +6,13 @@ import { BottomPanel } from '@/bottom/BottomPanel';
 import { PreviewPanel } from '@/preview/PreviewPanel';
 import { useEffect } from 'react';
 import { useBackendEvents } from './useBackendEvents';
+import { Annotator } from '@/annotate/Annotator';
+import { HistoryDialog } from '@/manage/history';
 import { autoRun, focusTest, startRun } from '@/run/actions';
 import { useEditor } from '@/editor/store';
 import { useApp } from '@/stores/app';
-import { useWorkspace } from '@/stores/workspace';
+import { useWorkspace, type BottomTab } from '@/stores/workspace';
+import { startManualRun } from '@/manual/actions';
 import { usePicker } from '@/editor/picker';
 import { saveDraft } from '@/editor/actions';
 
@@ -52,7 +55,9 @@ function useAutoFocus() {
     useWorkspace.getState().select([id], id);
     void focusTest(id).then(() => {
       if (step) useEditor.getState().select(Number(step));
-      useWorkspace.getState().setBottomTab(tab === 'code' ? 'code' : 'steps');
+      useWorkspace.getState().setBottomTab((tab || 'steps') as BottomTab);
+      const manual = import.meta.env.VITE_QASTUDIO_AUTO_MANUAL as string | undefined;
+      if (manual) void startManualRun(manual);
     });
   }, [ready, hasProject]);
 }
@@ -94,6 +99,8 @@ export function App() {
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
+      <Annotator />
+      <HistoryDialog />
     </TooltipProvider>
   );
 }

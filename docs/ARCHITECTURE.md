@@ -134,6 +134,26 @@ Chrome ──CDP screencastFrame──► sidecar ──WS binary──► qa-co
   - Picker layer over the preview: hover box, ranked suggestions, quick actions.
   - Monaco code view: editable YAML or read-only Playwright. Monaco and its workers are bundled locally because the CSP blocks CDNs.
 
+## Test management and manual testing (Phase 4)
+
+- **Management operations** live in `qa-core::manage`:
+  - folders: create, rename, delete-if-empty
+  - `_folder.yaml` ordering
+  - move, clone, archive, bulk update
+  - Git history: `git log --follow` / `git show`, run as a subprocess
+- **Spreadsheets** (`qa-core::sheets`): `csv`, `calamine` (read) and `rust_xlsxwriter` (write).
+- **Manual and hybrid runs** (`qa-core::manual::ManualSession`):
+  - The UI drives step by step. Manual steps get a verdict (passed / failed / blocked / skipped) plus an actual result and notes.
+  - Automated steps of hybrid tests run through `step.execute` in the previewed page.
+  - Results use the same `runs` / `test_results` / `step_results` tables, with `runs.kind = 'manual'`.
+  - Migration `0002` added `step_results.manual`, `actual_result` and `notes`, plus an `attachments` table.
+  - A blocked test makes the run count as failed.
+- **Screenshots and annotation:**
+  - `page.screenshot` writes a PNG into the project's artifacts.
+  - The annotator loads it as base64 through `artifact_read`, which only serves files inside `.qastudio/`. That keeps the canvas exportable.
+  - The annotated PNG goes back as raw bytes through `attachment_upload`, a raw-body IPC command. With a manual run in progress it's attached to the current step.
+- **Demo project:** "Open demo project" opens a copy in the app's data folder (`demo-project/`), so experimenting never edits the repo. An existing copy is reused.
+
 ## Engineering conventions
 
 - **Rust:** `clippy -D warnings`. `unwrap`, `expect` and `panic` are denied outside tests. Errors use `thiserror`.

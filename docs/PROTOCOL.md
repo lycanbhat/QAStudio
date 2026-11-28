@@ -1,4 +1,4 @@
-# Host ⇄ sidecar protocol (v1.2)
+# Host ⇄ sidecar protocol (v1.3)
 
 - **Source of truth:** `packages/protocol/src/schema.ts` (TypeBox).
 - **Generated:** `packages/protocol/schema/v1.json`, then the Rust types in `crates/qa-protocol`. A Rust unit test fails if the Rust method table drifts from the schema.
@@ -87,6 +87,7 @@ Phase 1 supports `chromium`, `chrome` and `msedge`. `firefox` and `webkit` retur
 
 ## Changelog
 
+- **1.3:** added `page.screenshot`. Test model: `archived` and `custom`. Manifest: `customFields` and `requirements`. Plus `FolderMeta` (`_folder.yaml`).
 - **1.2:** added the authoring methods (`locator.*`, `recorder.*`, `spec.*`), the `recorder.step` event and the `playwright` step action.
 - **1.1:** added `step.execute`, `step.highlight` and the test model definitions (`TestCase`, `Step`, `Locator`, `Assertion`, `ProjectManifest`, `StepResult`).
 - **1.0:** Phase 1: browsers, sessions, navigation, screencast and input.

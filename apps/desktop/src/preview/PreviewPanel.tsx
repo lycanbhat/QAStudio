@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, Globe, Loader2, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Globe, Loader2, RotateCw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { commands, errorMessage, inTauri } from '@/ipc';
 import { useApp } from '@/stores/app';
 import { PreviewCanvas } from './PreviewCanvas';
+import { captureFor } from '@/manual/actions';
+import { useManual } from '@/manual/store';
 import { DEMO_URL, normalizeUrl } from './url';
 import { useWorkspace } from '@/stores/workspace';
 
@@ -191,6 +193,15 @@ export function PreviewPanel() {
               {viewport.width}×{viewport.height} · {stats.fps} fps · {stats.latencyMs} ms · frame{' '}
               {stats.frameWidth}×{stats.frameHeight}
             </span>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label="Screenshot and annotate"
+              title="Screenshot and annotate"
+              onClick={() => void captureFor(useManual.getState().session ? -1 : null)}
+            >
+              <Camera />
+            </Button>
           </>
         ) : (
           <span>No page open</span>

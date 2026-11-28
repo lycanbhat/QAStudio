@@ -6,9 +6,10 @@ import type {
   Status,
 } from '@/ipc/bindings';
 import { applyRunEvent, type RunView } from '@/run/runModel';
+import { NO_FILTERS, type TreeFilters } from '@/layout/tree';
 
 export type BottomTab =
-  'steps' | 'code' | 'runs' | 'console' | 'network' | 'errors' | 'data' | 'log';
+  'steps' | 'code' | 'runs' | 'coverage' | 'console' | 'network' | 'errors' | 'data' | 'log';
 
 export interface Highlight {
   stepIndex: number;
@@ -20,6 +21,7 @@ export interface Highlight {
 interface WorkspaceStore {
   project: ProjectInfo | null;
   query: string;
+  filters: TreeFilters;
   /** Selected test ids (what Run runs). */
   selected: string[];
   /** Test whose steps are shown when no run is displayed. */
@@ -32,10 +34,11 @@ interface WorkspaceStore {
   lastStatus: Record<string, Status>;
   highlight: Highlight | null;
   bottomTab: BottomTab;
-  stepsMode: 'test' | 'run';
+  stepsMode: 'test' | 'run' | 'manual';
 
   setProject(p: ProjectInfo | null): void;
   setQuery(q: string): void;
+  setFilters(f: Partial<TreeFilters>): void;
   select(ids: string[], focus?: string | null): void;
   toggle(id: string): void;
   onRunEvent(e: RunEvent): void;
@@ -43,12 +46,13 @@ interface WorkspaceStore {
   setRuns(r: RunSummary[]): void;
   setHighlight(h: Highlight | null): void;
   setBottomTab(t: BottomTab): void;
-  setStepsMode(m: 'test' | 'run'): void;
+  setStepsMode(m: 'test' | 'run' | 'manual'): void;
 }
 
 export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   project: null,
   query: '',
+  filters: NO_FILTERS,
   selected: [],
   focused: null,
   run: null,
@@ -68,7 +72,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       runs: [],
       lastStatus: {},
     }),
-  setQuery: (query) => set({ query }),
+  setQuery: (query) => set((s) => ({ query, filters: { ...s.filters, query } })),
+  setFilters: (f) => set((s) => ({ filters: { ...s.filters, ...f } })),
   select: (ids, focus = null) =>
     set((s) => ({
       selected: ids,

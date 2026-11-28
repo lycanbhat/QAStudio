@@ -15,6 +15,7 @@ import { VIEWPORT_PRESETS, useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
 import { startRun, stopRun } from '@/run/actions';
 import { useEditor } from '@/editor/store';
+import { useManual } from '@/manual/store';
 import { startRecording, stopRecording } from '@/editor/actions';
 import { cn } from '@/lib/utils';
 
@@ -103,7 +104,9 @@ export function TopBar() {
     (s) => s.sidecar?.state === 'ready' || s.sidecar?.state === 'degraded',
   );
   const recording = useEditor((s) => s.recording);
-  const canRun = hasProject && selected > 0 && engineReady && !runActive && !recording;
+  const manualActive = useManual((s) => s.session !== null);
+  const canRun =
+    hasProject && selected > 0 && engineReady && !runActive && !recording && !manualActive;
   const runHint = !hasProject
     ? 'Open a project first'
     : selected === 0

@@ -39,6 +39,10 @@ const rec = (i: number, status: StepRecord['status']): StepRecord => ({
   screenshotPath: null,
   healedWith: null,
   url: null,
+  manual: false,
+  actualResult: null,
+  notes: null,
+  attachments: [],
 });
 
 function play(events: RunEvent[]): RunView | null {
@@ -113,6 +117,7 @@ describe('fromDetail', () => {
         name: 'x',
         status: 'passed',
         trigger: 'ui',
+        kind: 'automated',
         browser: 'chromium',
         viewportWidth: 1,
         viewportHeight: 1,
@@ -140,6 +145,7 @@ describe('fromDetail', () => {
           errorMessage: null,
           artifactDir: null,
           steps: [rec(0, 'passed')],
+          attachments: [],
         },
       ],
     });

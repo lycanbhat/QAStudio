@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Editor, { loader } from '@monaco-editor/react';
-import * as monaco from 'monaco-editor';
-import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
-import TsWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
+import Editor from '@monaco-editor/react';
+import './monacoSetup';
 import { parse } from 'yaml';
 import type { TestCase } from '@qastudio/protocol';
 import { toSpec } from '@qastudio/codegen';
@@ -11,13 +9,6 @@ import { useWorkspace } from '@/stores/workspace';
 import { validate } from './draftModel';
 import { useEditor } from './store';
 import { testToYaml } from './yamlText';
-
-// Bundle Monaco locally (the default loader fetches from a CDN, which the CSP blocks).
-self.MonacoEnvironment = {
-  getWorker: (_id: string, label: string) =>
-    label === 'typescript' || label === 'javascript' ? new TsWorker() : new EditorWorker(),
-};
-loader.config({ monaco });
 
 function useDark(): boolean {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));

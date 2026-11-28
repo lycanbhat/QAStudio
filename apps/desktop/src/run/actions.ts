@@ -4,6 +4,7 @@ import { useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
 import { fromDetail } from './runModel';
 import { useEditor } from '@/editor/store';
+import { useManual } from '@/manual/store';
 import { loadTest, saveDraft, stopRecording } from '@/editor/actions';
 
 const log = (level: 'info' | 'warn' | 'error', message: string) =>
@@ -62,6 +63,10 @@ export async function focusTest(id: string): Promise<boolean> {
 
 export async function startRun(): Promise<void> {
   if (useEditor.getState().recording) return;
+  if (useManual.getState().session) {
+    log('warn', 'Finish or abandon the manual run first');
+    return;
+  }
   // Run what is on screen: save a valid draft first.
   if (useEditor.getState().dirty && !(await saveDraft())) return;
   const { selected } = useWorkspace.getState();

@@ -2,8 +2,8 @@
 
 ## Current status
 
-- **Phase 3 (Authoring): done.** Built without a separate proposal, at the user's request. The decisions are listed below for review.
-- **Next:** Phase 4 (Test management and manual testing).
+- **Phase 4 (Test management and manual testing): done.** Built without a separate proposal. The decisions are listed below for review.
+- **Next:** Phase 5 (Data and execution).
 
 ## How to run
 
@@ -18,6 +18,7 @@ pnpm clippy && pnpm lint && pnpm typecheck
 
 - **Auto-open a URL:** set `VITE_QASTUDIO_AUTO_OPEN=<url>` and the app opens it as soon as the engine is ready. Used for smoke tests.
 - **Auto-focus a test:** set `VITE_QASTUDIO_AUTO_FOCUS=<testId>[:<stepIndex>][:code]` to open a test in the editor, optionally with a step expanded or on the Code tab.
+- **Auto-start a manual run:** set `VITE_QASTUDIO_AUTO_MANUAL=<testId>` (together with `VITE_QASTUDIO_AUTO_FOCUS`).
 - **Auto-run a project:** set `VITE_QASTUDIO_AUTO_RUN=demo` (or a project path) and the app opens it and runs every test once.
 - **Overrides:** `QASTUDIO_NODE` (path to the Node binary) and `QASTUDIO_SIDECAR_ENTRY` (path to the sidecar entry file).
 
@@ -29,6 +30,49 @@ pnpm clippy && pnpm lint && pnpm typecheck
 4. **Monorepo:** pnpm workspaces plus a Cargo workspace (`qa-protocol`, `qa-core`, `qa-studio`).
 5. **TypeScript is pinned to 6.0.x.** typescript-eslint doesn't support TS 7 (the native compiler) yet.
 6. **UI ↔ Rust commands are typed with tauri-specta** (`2.0.0-rc.29`). The raw frame channel (`preview_subscribe`) sits outside specta and is hand-wired in `src/ipc/frames.ts`.
+
+## Decisions made in Phase 4
+
+1. **Folder order lives in `_folder.yaml`** (`order: [names]`), so a reorder touches one small file. Folders and tests sort together within a folder; anything not listed follows by name.
+2. **Archiving** is `archived: true` in the test file. Archived tests are hidden unless the filter asks for them, and runs skip them.
+3. **Custom fields** are declared in `qastudio.yaml` (`text`, `number`, `boolean`, `select`) and stored per test under `custom:`. Whole numbers are written without `.0`, and keys are sorted.
+4. **Requirement coverage** combines the ids that tests reference with an optional `requirements:` catalogue in the manifest, so uncovered requirements show up. Its status comes from runs in the current session (history-based coverage is part of Phase 8 reporting).
+5. **Version history uses Git** when the project is in a repository (it follows renames); otherwise it's disabled.
+6. **Manual runs reuse the run tables** (`kind = manual`, migration 0002). Verdicts are passed / failed / blocked / skipped. Unjudged steps count as skipped when the run finishes. A blocked test makes the run count as failed.
+7. **Spreadsheet import matches existing ids** and updates metadata; steps are replaced only for manual tests. New rows become manual tests. Export uses one row per step.
+8. **"Open demo project" works on a copy in the app's data folder** (decided after a test created in the app landed in the repo; see below).
+9. **Protocol 1.3** (additive).
+
+## Done (Phase 4)
+
+- **Test tree:**
+  - Folders, including empty ones, shown in `_folder.yaml` order.
+  - Drag tests onto a folder to move them; drag within a folder to reorder; drop on empty space to move to `tests/`.
+  - Menus on tests (run, run manually, clone, archive, history, move) and on folders (new test, new sub-folder, rename, delete if empty, export).
+  - ⌘/Ctrl-click and Shift-click selection.
+  - Filters: priority, type, last result, tags, owner, show archived. Search also matches requirements and owners.
+- **Bulk edit** of a selection: priority, type, add/remove tags, owner, move, archive/unarchive, and export to Excel, CSV or Playwright.
+- **Editor:** owner, archived, custom fields, a "Run manually" button, and Git history with a side-by-side Monaco diff between any two versions or the working copy.
+- **Coverage tab:** requirements with no tests, not run, passing or failing, and the linked tests (click to open).
+- **Manual and hybrid runner:**
+  - Pass / Fail / Blocked / Skip per step, with actual result and notes.
+  - "Run step" and "Run until next manual step" for automated steps.
+  - Screenshot (captured from the preview, then annotated) or attach a file, per step or for the whole test.
+  - Results appear in Runs history.
+- **Screenshot annotation:** arrow, box, text and blur (pixelate), five colours, undo. Saved as a PNG into the project's artifacts. Also available from a camera button on the preview's status bar.
+- **CSV and Excel:** import and export with tolerant headers.
+- **Sample project** now includes a hybrid test (TC-0009), custom fields, a requirement catalogue (one requirement uncovered on purpose) and a folder order.
+- **Tests:**
+  - Rust: 39, including management, spreadsheets (CSV and XLSX round trips, other tools' headers), the manual session and Git history.
+  - Sidecar: 42. Codegen: 23. UI: 32, including tree order and filters, coverage, and annotation geometry.
+
+## Verified manually (Phase 4)
+
+- In the app: the tree in folder order with hybrid/manual labels and the filter button.
+- The Coverage tab: 3 of 4 requirements covered, with REQ-EXPORT-1 flagged as having no tests.
+- A manual run of the hybrid test: the preview opened automatically, step cards showed automated vs manual steps, and the header showed progress and the Finish/Abandon controls.
+- **Not checked by hand** (I can't click in the app): drag-and-drop, the menus, the filter popover, bulk edit, the annotator canvas, giving verdicts, the history diff, and the spreadsheet dialogs. The core logic is covered by Rust and UI unit tests.
+- **Found during this check:** someone had created a test "Uuu" (`tests/auth/uuu.test.yaml`, TC-0008) in the app. It landed in the repo's sample project and clashed with the new hybrid test's id. I left the file in place, moved the hybrid test to TC-0009, made "Open demo project" use a copy in the app's data folder, and made the sample-based tests read only files tracked by Git.
 
 ## Decisions made in Phase 3
 
@@ -184,6 +228,14 @@ pnpm clippy && pnpm lint && pnpm typecheck
 - **The code view is read-only for Playwright.** Editing Playwright code and converting it back works through Import.
 - **The bundle includes the full Monaco** (several MB of workers). It's fine for a desktop app; trimming it is part of Phase 9.
 
-## Next: Phase 4 (Test management and manual testing)
+## Known gaps (Phase 4)
 
-Suites, folders and tags management (drag to reorder, bulk edit, clone, archive), custom fields, the manual execution flow (pass/fail/blocked per step with notes and screenshots), screenshot annotation, and CSV/Excel import/export.
+- **PDF export of test cases** moves to the Phase 8 report engine.
+- **Coverage only reflects the current session.** Coverage over run history comes with Phase 8 dashboards.
+- **Tree filters on "last result" also only use the current session.**
+- **"Move to…" takes a typed folder path.** A folder-picker dialog would be nicer.
+- **No undo** for bulk edits or moves. Files are under Git, and these operations always rescan and refresh.
+
+## Next: Phase 5 (Data and execution)
+
+Environments with variables and secrets (OS keychain), `{{variable}}` substitution, data-driven runs from CSV/Excel/JSON, cross-browser (Firefox/WebKit preview mode), device emulation, parallel runs, retries, and the debugger (breakpoints, pause, step, run from here, edit a failed step and re-run).

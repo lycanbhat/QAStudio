@@ -1,6 +1,8 @@
 import { useState, type DragEvent } from 'react';
 import {
   AlertCircle,
+  ClipboardCheck,
+  History,
   Copy,
   Crosshair,
   FileDown,
@@ -16,6 +18,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useWorkspace } from '@/stores/workspace';
+import { useManual } from '@/manual/store';
+import { startManualRun } from '@/manual/actions';
+import { openHistory } from '@/manage/historyStore';
 import { cn } from '@/lib/utils';
 import { exportSpec, revertDraft, saveDraft } from './actions';
 import { usePicker } from './picker';
@@ -105,8 +110,86 @@ function Meta() {
             onChange={(e) => edit((t) => ({ ...t, preconditions: e.target.value || undefined }))}
           />
         </label>
+        <label className="block">
+          <span className="mb-0.5 block text-[11px] text-muted-foreground">Owner</span>
+          <Input
+            className="h-8"
+            value={draft.owner ?? ''}
+            onChange={(e) => edit((t) => ({ ...t, owner: e.target.value || undefined }))}
+          />
+        </label>
+        <label className="flex items-end gap-1.5 pb-2 text-xs">
+          <input
+            type="checkbox"
+            checked={draft.archived ?? false}
+            onChange={(e) => edit((t) => ({ ...t, archived: e.target.checked || undefined }))}
+          />
+          Archived (hidden, never run)
+        </label>
+        <CustomFields />
       </div>
     </details>
+  );
+}
+
+/** Inputs for the custom fields declared in qastudio.yaml. */
+function CustomFields() {
+  const draft = useEditor((s) => s.draft);
+  const edit = useEditor((s) => s.edit);
+  const defs = useWorkspace((s) => s.project?.customFields ?? []);
+  if (!draft || !defs.length) return null;
+  const set = (key: string, value: string | number | boolean | undefined) =>
+    edit((t) => {
+      const entries = Object.entries({ ...(t.custom ?? {}), [key]: value }).filter(
+        (e): e is [string, string | number | boolean] => e[1] !== undefined && e[1] !== '',
+      );
+      return { ...t, custom: entries.length ? Object.fromEntries(entries) : undefined };
+    });
+  return (
+    <>
+      {defs.map((d) => {
+        const v = draft.custom?.[d.key];
+        return (
+          <label key={d.key} className="block">
+            <span className="mb-0.5 block text-[11px] text-muted-foreground">{d.label}</span>
+            {d.kind === 'boolean' ? (
+              <input
+                type="checkbox"
+                checked={v === true}
+                onChange={(e) => set(d.key, e.target.checked || undefined)}
+              />
+            ) : d.kind === 'select' ? (
+              <select
+                className="h-8 w-full rounded-md border bg-background px-2"
+                value={typeof v === 'string' ? v : ''}
+                onChange={(e) => set(d.key, e.target.value || undefined)}
+              >
+                <option value="">—</option>
+                {d.options.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            ) : (
+              <Input
+                className="h-8"
+                type={d.kind === 'number' ? 'number' : 'text'}
+                value={v === undefined ? '' : String(v)}
+                onChange={(e) =>
+                  set(
+                    d.key,
+                    d.kind === 'number'
+                      ? e.target.value === ''
+                        ? undefined
+                        : Number(e.target.value)
+                      : e.target.value,
+                  )
+                }
+              />
+            )}
+          </label>
+        );
+      })}
+    </>
   );
 }
 
@@ -165,6 +248,8 @@ export function TestEditor() {
   const saving = useEditor((s) => s.saving);
   const selected = useEditor((s) => s.selected);
   const recordedIds = useEditor((s) => s.recordedIds);
+  const manualActive = useManual((s) => s.session);
+  const git = useWorkspace((s) => s.project?.git ?? false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
 
@@ -231,6 +316,25 @@ export function TestEditor() {
           >
             <FileDown /> .spec.ts
           </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!!manualActive}
+            onClick={() => void startManualRun(testId)}
+            title="Execute step by step, judging each step"
+          >
+            <ClipboardCheck /> Run manually
+          </Button>
+          {git && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => openHistory(testId)}
+              title="Git history of this test"
+            >
+              <History />
+            </Button>
+          )}
         </div>
       </div>
       {errors.length > 0 && (

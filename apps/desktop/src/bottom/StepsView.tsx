@@ -11,6 +11,8 @@ import { STATUS_TEXT } from '@/run/statusStyle';
 import { useWorkspace } from '@/stores/workspace';
 import { useEditor } from '@/editor/store';
 import { TestEditor } from '@/editor/TestEditor';
+import { ManualRunner } from '@/manual/ManualRunner';
+import { useManual } from '@/manual/store';
 import { cn } from '@/lib/utils';
 
 function Screenshot({ path, label }: { path: string; label: string }) {
@@ -195,28 +197,46 @@ export function StepsView() {
   const mode = useWorkspace((s) => s.stepsMode);
   const hasRun = useWorkspace((s) => s.run !== null);
   const hasTest = useEditor((s) => s.draft !== null);
+  const hasManual = useManual((s) => s.session !== null);
   const setMode = useWorkspace((s) => s.setStepsMode);
   return (
     <div className="relative h-full">
-      {hasRun && hasTest && (
+      {(hasRun || hasManual) && hasTest && (
         <div className="absolute right-2 bottom-1.5 z-10 flex gap-1 rounded-md border bg-background p-0.5 shadow-sm">
-          <Button
-            size="xs"
-            variant={mode === 'run' ? 'secondary' : 'ghost'}
-            onClick={() => setMode('run')}
-          >
-            Run
-          </Button>
+          {hasManual && (
+            <Button
+              size="xs"
+              variant={mode === 'manual' ? 'secondary' : 'ghost'}
+              onClick={() => setMode('manual')}
+            >
+              Manual run
+            </Button>
+          )}
+          {hasRun && (
+            <Button
+              size="xs"
+              variant={mode === 'run' ? 'secondary' : 'ghost'}
+              onClick={() => setMode('run')}
+            >
+              Last run
+            </Button>
+          )}
           <Button
             size="xs"
             variant={mode === 'test' ? 'secondary' : 'ghost'}
             onClick={() => setMode('test')}
           >
-            Test
+            Edit test
           </Button>
         </div>
       )}
-      {mode === 'run' ? <RunSteps /> : <TestEditor />}
+      {mode === 'manual' && hasManual ? (
+        <ManualRunner />
+      ) : mode === 'run' ? (
+        <RunSteps />
+      ) : (
+        <TestEditor />
+      )}
     </div>
   );
 }
