@@ -132,6 +132,14 @@ pub fn step_label(step: &Step) -> String {
             None => "Assert".into(),
         },
         StepAction::Playwright => "Run Playwright code".into(),
+        StepAction::SetVariable => {
+            let var = step.options.as_ref().and_then(|o| o.variable.clone()).unwrap_or_else(|| "?".into());
+            match &step.target {
+                Some(_) => format!("Set {{{{{var}}}}} from {t}"),
+                None => format!("Set {{{{{var}}}}} = {}", q(&v)),
+            }
+        }
+        StepAction::RunTest => format!("Run test {v}"),
         StepAction::Manual => {
             format!("Manual: {}", step.expected.clone().unwrap_or_else(|| "check by hand".into()))
         }

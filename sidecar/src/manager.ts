@@ -1,12 +1,18 @@
-import { chromium, type Browser } from 'playwright-core';
+import { chromium, firefox, webkit, type Browser } from 'playwright-core';
 import { ErrorCode, type BrowserName, type ParamsOf, type ResultOf } from '@qastudio/protocol';
 import { RpcError } from './rpc.ts';
 import { Session } from './session.ts';
 import type { Peer } from './peer.ts';
 import { errMessage, type Logger } from './logger.ts';
 
-/** Browsers supported by this build. Firefox/WebKit (preview mode) arrive in Phase 5. */
-export const SUPPORTED_BROWSERS: BrowserName[] = ['chromium', 'chrome', 'msedge'];
+/** Chromium-based browsers stream over CDP; Firefox and WebKit use preview mode. */
+export const SUPPORTED_BROWSERS: BrowserName[] = [
+  'chromium',
+  'chrome',
+  'msedge',
+  'firefox',
+  'webkit',
+];
 const CHANNEL: Partial<Record<BrowserName, string>> = { chrome: 'chrome', msedge: 'msedge' };
 
 interface BrowserEntry {
@@ -42,7 +48,8 @@ export class BrowserManager {
     let browser: Browser;
     try {
       const channel = CHANNEL[p.browser];
-      browser = await chromium.launch({
+      const type = p.browser === 'firefox' ? firefox : p.browser === 'webkit' ? webkit : chromium;
+      browser = await type.launch({
         headless: p.headless ?? true,
         ...(channel ? { channel } : {}),
       });
@@ -83,6 +90,7 @@ export class BrowserManager {
       {
         viewport: p.viewport,
         ...(p.deviceScaleFactor !== undefined ? { deviceScaleFactor: p.deviceScaleFactor } : {}),
+        ...(p.emulation ? { emulation: p.emulation } : {}),
       },
       this.peer,
       this.log.child(sessionId),
@@ -110,12 +118,11 @@ export class BrowserManager {
 
   async startScreencast(p: ParamsOf<'screencast.start'>): Promise<ResultOf<'screencast.start'>> {
     const s = this.session(p.sessionId);
-    const streamId = await s.startScreencast(s.streamId ?? this.id('st'), {
+    return s.startScreencast(s.streamId ?? this.id('st'), {
       ...(p.quality !== undefined ? { quality: p.quality } : {}),
       ...(p.maxWidth !== undefined ? { maxWidth: p.maxWidth } : {}),
       ...(p.maxHeight !== undefined ? { maxHeight: p.maxHeight } : {}),
     });
-    return { streamId, mode: 'cdp' };
   }
 
   async stopScreencast(streamId: string): Promise<void> {

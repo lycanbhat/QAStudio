@@ -24,7 +24,7 @@ import {
   TestCase,
 } from './model.ts';
 
-export const PROTOCOL_VERSION = '1.3';
+export const PROTOCOL_VERSION = '1.4';
 
 const Empty = () => Obj({});
 
@@ -85,6 +85,35 @@ export const FrameHeader = Obj(
   { $id: 'FrameHeader' },
 );
 
+export const Throttling = StringEnum(['none', 'fast3g', 'slow3g', 'offline'], {
+  $id: 'Throttling',
+});
+
+/** Browser-context emulation. `device` applies a Playwright preset first; other fields override it. */
+export const Emulation = Obj(
+  {
+    device: Type.Optional(Type.String({ description: 'Playwright device name, e.g. "iPhone 15"' })),
+    locale: Type.Optional(Type.String()),
+    timezoneId: Type.Optional(Type.String()),
+    geolocation: Type.Optional(Obj({ latitude: Type.Number(), longitude: Type.Number() })),
+    colorScheme: Type.Optional(StringEnum(['light', 'dark'])),
+    throttling: Type.Optional(Throttling),
+  },
+  { $id: 'Emulation' },
+);
+
+export const DeviceInfo = Obj(
+  {
+    name: Type.String(),
+    width: Type.Integer({ minimum: 1 }),
+    height: Type.Integer({ minimum: 1 }),
+    deviceScaleFactor: Type.Number(),
+    isMobile: Type.Boolean(),
+    browser: BrowserName,
+  },
+  { $id: 'DeviceInfo' },
+);
+
 // ---------------------------------------------------------------- requests
 
 export const Requests = {
@@ -109,6 +138,8 @@ export const Requests = {
     result: Obj({ uptimeMs: Type.Integer({ minimum: 0 }), sessions: Type.Integer({ minimum: 0 }) }),
   },
   'system.shutdown': { params: Empty(), result: Empty() },
+  /** Device presets known to Playwright (for the device selector). */
+  'system.devices': { params: Empty(), result: Obj({ devices: Type.Array(DeviceInfo) }) },
 
   'browser.launch': {
     params: Obj({ browser: BrowserName, headless: Type.Optional(Type.Boolean()) }),
@@ -121,6 +152,7 @@ export const Requests = {
       browserId: Id('Browser id'),
       viewport: Viewport,
       deviceScaleFactor: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+      emulation: Type.Optional(Emulation),
     }),
     result: Obj({ sessionId: Type.String() }),
   },

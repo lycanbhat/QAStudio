@@ -108,6 +108,12 @@ function validate(step: Step): void {
   }
   if (step.action === 'assert' && !step.assert)
     throw new StepFailure('invalidStep', '"assert" needs an assertion');
+  if (step.action === 'setVariable' && !step.options?.variable) {
+    throw new StepFailure(
+      'invalidStep',
+      '"setVariable" needs options.variable (the variable name)',
+    );
+  }
   if (step.action === 'wait' && Number.isNaN(Number(step.value))) {
     throw new StepFailure('invalidStep', `"wait" value must be milliseconds, got "${step.value}"`);
   }
@@ -256,6 +262,21 @@ async function perform(
       } catch (e) {
         throw new StepFailure('script', shortMessage(e));
       }
+    case 'setVariable':
+      // The runner stores the output in `options.variable`.
+      if (!target) return value;
+      return await target.loc.evaluate((el) =>
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLTextAreaElement ||
+        el instanceof HTMLSelectElement
+          ? el.value
+          : ((el as HTMLElement).innerText ?? el.textContent ?? '').trim(),
+      );
+    case 'runTest':
+      throw new StepFailure(
+        'invalidStep',
+        'runTest steps are expanded by the runner before execution',
+      );
     case 'assert':
     case 'manual':
       return;

@@ -114,6 +114,12 @@ export function stepLabel(step: Step): string {
       return 'Run script';
     case 'playwright':
       return 'Run Playwright code';
+    case 'setVariable': {
+      const name = step.options?.variable ?? '?';
+      return step.target ? `Set {{${name}}} from ${t}` : `Set {{${name}}} = ${q(v)}`;
+    }
+    case 'runTest':
+      return `Run test ${v}`;
     case 'assert':
       return step.assert ? `Assert ${describeAssertion(step.assert, step.target)}` : 'Assert';
     case 'manual':

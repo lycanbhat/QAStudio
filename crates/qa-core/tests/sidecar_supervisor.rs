@@ -81,6 +81,7 @@ async fn starts_streams_frames_restarts_after_crash_and_shuts_down() {
             browser_id: b.browser_id,
             viewport: Viewport { width: nz(800), height: nz(600) },
             device_scale_factor: None,
+            emulation: None,
         })
         .await
         .unwrap();

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ErrorCode, PROTOCOL_VERSION } from '@qastudio/protocol';
 import { startDemoServer } from '@qastudio/demo-app';
 import { startServer, type SidecarServer } from '../src/server.ts';
-import { RpcFailure, TestClient } from './client.ts';
+import { TestClient } from './client.ts';
 
 const TOKEN = 'test-token';
 let sidecar: SidecarServer;
@@ -218,9 +218,9 @@ describe('live preview', () => {
     await expect(
       c.call('page.navigate', { sessionId, url: 'http://127.0.0.1:1/' }),
     ).rejects.toMatchObject({ code: ErrorCode.NavigationFailed });
-    await expect(c.call('browser.launch', { browser: 'firefox' })).rejects.toBeInstanceOf(
-      RpcFailure,
-    );
+    await expect(
+      c.call('browser.launch', { browser: 'netscape' as 'firefox' }),
+    ).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
     await expect(c.call('screencast.stop', { streamId: 'nope' })).rejects.toMatchObject({
       code: ErrorCode.StreamNotFound,
     });

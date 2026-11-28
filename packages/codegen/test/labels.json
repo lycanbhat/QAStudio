@@ -3,7 +3,11 @@
     "step": {
       "id": "a",
       "action": "click",
-      "target": { "by": "role", "role": "button", "name": "Sign in" }
+      "target": {
+        "by": "role",
+        "role": "button",
+        "name": "Sign in"
+      }
     },
     "label": "Click button \"Sign in\""
   },
@@ -11,7 +15,10 @@
     "step": {
       "id": "a",
       "action": "fill",
-      "target": { "by": "label", "text": "Password" },
+      "target": {
+        "by": "label",
+        "text": "Password"
+      },
       "value": "hunter2"
     },
     "label": "Fill field \"Password\" with \"••••••\""
@@ -22,7 +29,11 @@
       "action": "assert",
       "assert": {
         "type": "textContains",
-        "target": { "by": "testId", "testId": "msg", "nth": 1 },
+        "target": {
+          "by": "testId",
+          "testId": "msg",
+          "nth": 1
+        },
         "value": "Hi",
         "not": true
       }
@@ -30,22 +41,40 @@
     "label": "Assert testId \"msg\" (#1) text not contains \"Hi\""
   },
   {
-    "step": { "id": "a", "action": "assert", "assert": { "type": "urlEquals", "value": "/x" } },
+    "step": {
+      "id": "a",
+      "action": "assert",
+      "assert": {
+        "type": "urlEquals",
+        "value": "/x"
+      }
+    },
     "label": "Assert URL equals \"/x\""
   },
   {
-    "step": { "id": "a", "action": "rightClick", "description": "Open menu" },
+    "step": {
+      "id": "a",
+      "action": "rightClick",
+      "description": "Open menu"
+    },
     "label": "Open menu"
   },
   {
-    "step": { "id": "a", "action": "navigate", "value": "/login.html" },
+    "step": {
+      "id": "a",
+      "action": "navigate",
+      "value": "/login.html"
+    },
     "label": "Navigate to /login.html"
   },
   {
     "step": {
       "id": "a",
       "action": "press",
-      "target": { "by": "placeholder", "text": "Search" },
+      "target": {
+        "by": "placeholder",
+        "text": "Search"
+      },
       "value": "Enter"
     },
     "label": "Press Enter in placeholder \"Search\""
@@ -54,8 +83,13 @@
     "step": {
       "id": "a",
       "action": "waitFor",
-      "target": { "by": "css", "selector": "#x" },
-      "options": { "state": "hidden" }
+      "target": {
+        "by": "css",
+        "selector": "#x"
+      },
+      "options": {
+        "state": "hidden"
+      }
     },
     "label": "Wait for css #x to be hidden"
   },
@@ -63,8 +97,16 @@
     "step": {
       "id": "a",
       "action": "assert",
-      "target": { "by": "role", "role": "columnheader", "name": "Age" },
-      "assert": { "type": "attributeEquals", "attribute": "aria-sort", "value": "ascending" }
+      "target": {
+        "by": "role",
+        "role": "columnheader",
+        "name": "Age"
+      },
+      "assert": {
+        "type": "attributeEquals",
+        "attribute": "aria-sort",
+        "value": "ascending"
+      }
     },
     "label": "Assert columnheader \"Age\" aria-sort equals \"ascending\""
   },
@@ -72,17 +114,72 @@
     "step": {
       "id": "a",
       "action": "assert",
-      "assert": { "type": "count", "target": { "by": "css", "selector": "tr" }, "count": 3 }
+      "assert": {
+        "type": "count",
+        "target": {
+          "by": "css",
+          "selector": "tr"
+        },
+        "count": 3
+      }
     },
     "label": "Assert css tr count is 3"
   },
   {
-    "step": { "id": "a", "action": "playwright", "value": "await page.mouse.move(1, 1);" },
+    "step": {
+      "id": "a",
+      "action": "playwright",
+      "value": "await page.mouse.move(1, 1);"
+    },
     "label": "Run Playwright code"
   },
-  { "step": { "id": "a", "action": "scroll", "value": "0,300" }, "label": "Scroll by 0,300" },
   {
-    "step": { "id": "a", "action": "manual", "expected": "Logo is blue" },
+    "step": {
+      "id": "a",
+      "action": "scroll",
+      "value": "0,300"
+    },
+    "label": "Scroll by 0,300"
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "manual",
+      "expected": "Logo is blue"
+    },
     "label": "Manual: Logo is blue"
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "setVariable",
+      "value": "{{$fake.email}}",
+      "options": {
+        "variable": "email"
+      }
+    },
+    "label": "Set {{email}} = \"{{$fake.email}}\""
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "setVariable",
+      "target": {
+        "by": "testId",
+        "testId": "total"
+      },
+      "options": {
+        "variable": "total"
+      }
+    },
+    "label": "Set {{total}} from testId \"total\""
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "runTest",
+      "value": "TC-0001"
+    },
+    "label": "Run test TC-0001"
   }
 ]

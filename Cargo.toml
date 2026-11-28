@@ -25,6 +25,7 @@ walkdir = "2"
 humantime = "2"
 csv = "1"
 base64 = "0.22"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 calamine = "0.38"
 rust_xlsxwriter = "0.104"
 uuid = { version = "1", features = ["v7"] }

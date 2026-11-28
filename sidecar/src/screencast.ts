@@ -1,4 +1,4 @@
-import type { CDPSession } from 'playwright-core';
+import type { CDPSession, Page } from 'playwright-core';
 import { encodeFrame, type FrameHeader } from '@qastudio/protocol';
 import type { Peer } from './peer.ts';
 import { errMessage, type Logger } from './logger.ts';
@@ -35,7 +35,14 @@ interface ScreencastFrameEvent {
  * so a slow consumer gets fewer frames rather than stale queued ones, and the last
  * frame of a static page is never lost.
  */
-export class CdpScreencast {
+export interface Screencast {
+  readonly streamId: string;
+  start(opts: ScreencastOptions): Promise<void>;
+  restart(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export class CdpScreencast implements Screencast {
   readonly streamId: string;
   private readonly sessionId: string;
   private readonly cdp: CDPSession;
@@ -121,5 +128,94 @@ export class CdpScreencast {
     this.cdp
       .send('Page.screencastFrameAck', { sessionId: evt.sessionId })
       .catch((e: unknown) => this.log.debug(`frame ack failed: ${errMessage(e)}`));
+  }
+}
+
+const PREVIEW_INTERVAL_MS = 150; // ~6-7 fps target
+
+/**
+ * Firefox / WebKit "preview mode": periodic JPEG screenshots in the same frame
+ * format. Unchanged frames are skipped; the loop backs off while the socket is busy.
+ */
+export class PreviewScreencast implements Screencast {
+  readonly streamId: string;
+  private readonly sessionId: string;
+  private readonly page: Page;
+  private readonly peer: Peer;
+  private readonly log: Logger;
+  private seq = 0;
+  private running = false;
+  private quality = 70;
+  private loop: Promise<void> | null = null;
+  private last: Buffer | null = null;
+
+  constructor(streamId: string, sessionId: string, page: Page, peer: Peer, log: Logger) {
+    this.streamId = streamId;
+    this.sessionId = sessionId;
+    this.page = page;
+    this.peer = peer;
+    this.log = log;
+  }
+
+  async start(opts: ScreencastOptions): Promise<void> {
+    this.quality = opts.quality ?? 70;
+    this.last = null;
+    if (this.running) return;
+    this.running = true;
+    this.loop = this.run();
+  }
+
+  async restart(): Promise<void> {
+    this.last = null; // force the next frame out
+  }
+
+  async stop(): Promise<void> {
+    this.running = false;
+    await this.loop?.catch(() => undefined);
+    this.loop = null;
+  }
+
+  private async run(): Promise<void> {
+    while (this.running) {
+      const t0 = Date.now();
+      if (this.peer.bufferedAmount() <= HIGH_WATER_BYTES && !this.page.isClosed()) {
+        try {
+          const img = await this.page.screenshot({
+            type: 'jpeg',
+            quality: this.quality,
+            scale: 'css',
+            timeout: 2000,
+            animations: 'allow',
+            caret: 'initial',
+          });
+          if (!this.last || !img.equals(this.last)) {
+            this.last = img;
+            const vp = this.page.viewportSize() ?? { width: 0, height: 0 };
+            const scroll = await this.page
+              .evaluate(() => [window.scrollX, window.scrollY])
+              .catch(() => [0, 0]);
+            const header: FrameHeader = {
+              streamId: this.streamId,
+              sessionId: this.sessionId,
+              seq: this.seq++,
+              timestamp: Date.now(),
+              mode: 'preview',
+              deviceWidth: vp.width,
+              deviceHeight: vp.height,
+              pageScaleFactor: 1,
+              offsetTop: 0,
+              scrollOffsetX: scroll[0] ?? 0,
+              scrollOffsetY: scroll[1] ?? 0,
+            };
+            this.peer.sendBinary(encodeFrame(header, img));
+          }
+        } catch (e) {
+          // Navigations make screenshots fail briefly; keep going.
+          this.log.debug(`preview frame skipped: ${errMessage(e)}`);
+        }
+      }
+      const wait = PREVIEW_INTERVAL_MS - (Date.now() - t0);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    }
   }
 }

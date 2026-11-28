@@ -113,6 +113,7 @@ impl Preview {
                     browser_id: browser.id.clone(),
                     viewport: viewport(req.viewport)?,
                     device_scale_factor: None,
+                    emulation: None,
                 })
                 .await?;
             st.session = Some(created.session_id.clone());
@@ -229,6 +230,7 @@ impl Preview {
                 browser_id: browser.id.clone(),
                 viewport: viewport(size)?,
                 device_scale_factor: None,
+                    emulation: None,
             })
             .await?;
         st.session = Some(created.session_id.clone());

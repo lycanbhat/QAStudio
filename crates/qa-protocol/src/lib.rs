@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// Protocol version spoken by this build. Must match `PROTOCOL_VERSION` in schema.ts.
-pub const PROTOCOL_VERSION: &str = "1.3";
+pub const PROTOCOL_VERSION: &str = "1.4";
 
 /// A request (host -> sidecar) with a typed result.
 pub trait Request: Serialize {
@@ -52,6 +52,7 @@ requests! {
     "system.hello" => SystemHelloParams -> SystemHelloResult,
     "system.ping" => SystemPingParams -> SystemPingResult,
     "system.shutdown" => SystemShutdownParams -> SystemShutdownResult,
+    "system.devices" => SystemDevicesParams -> SystemDevicesResult,
     "browser.launch" => BrowserLaunchParams -> BrowserLaunchResult,
     "browser.close" => BrowserCloseParams -> BrowserCloseResult,
     "session.create" => SessionCreateParams -> SessionCreateResult,

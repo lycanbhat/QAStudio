@@ -1,13 +1,20 @@
 import {
+  devices,
   errors,
   type Browser,
   type BrowserContext,
+  type BrowserContextOptions,
   type CDPSession,
   type Page,
 } from 'playwright-core';
 import { ErrorCode, type ParamsOf, type ResultOf, type Viewport } from '@qastudio/protocol';
 import { RpcError } from './rpc.ts';
-import { CdpScreencast, type ScreencastOptions } from './screencast.ts';
+import {
+  CdpScreencast,
+  PreviewScreencast,
+  type Screencast,
+  type ScreencastOptions,
+} from './screencast.ts';
 import { Recorder, installPageScript } from './authoring.ts';
 import { InputQueue } from './input.ts';
 import type { Peer } from './peer.ts';
@@ -18,28 +25,76 @@ interface NavigationHistory {
   entries: unknown[];
 }
 
+type Emulation = NonNullable<ParamsOf<'session.create'>['emulation']>;
+
+/** Chromium network presets (download/upload in bytes per second, latency in ms). */
+const THROTTLING = {
+  fast3g: {
+    latency: 150,
+    downloadThroughput: (1.6 * 1024 * 1024) / 8,
+    uploadThroughput: (750 * 1024) / 8,
+  },
+  slow3g: {
+    latency: 400,
+    downloadThroughput: (400 * 1024) / 8,
+    uploadThroughput: (400 * 1024) / 8,
+  },
+} as const;
+
 function navError(e: unknown): RpcError {
   if (e instanceof errors.TimeoutError) return new RpcError(ErrorCode.Timeout, e.message);
   return new RpcError(ErrorCode.NavigationFailed, errMessage(e));
 }
 
-/** One browser context + page, with its CDP session, screencast and input queue. */
+/** Context options for a viewport plus optional device preset and overrides. */
+export function contextOptions(
+  viewport: Viewport,
+  deviceScaleFactor: number | undefined,
+  emulation: Emulation | undefined,
+  browserType: 'chromium' | 'firefox' | 'webkit',
+): BrowserContextOptions {
+  let opts: BrowserContextOptions = { viewport, deviceScaleFactor: deviceScaleFactor ?? 1 };
+  if (emulation?.device) {
+    const preset = devices[emulation.device];
+    if (!preset)
+      throw new RpcError(ErrorCode.InvalidParams, `Unknown device "${emulation.device}"`);
+    const { defaultBrowserType: _ignored, ...rest } = preset;
+    opts = { ...rest };
+    // Firefox has no mobile emulation.
+    if (browserType === 'firefox') {
+      delete opts.isMobile;
+      delete opts.hasTouch;
+    }
+  }
+  if (emulation?.locale) opts.locale = emulation.locale;
+  if (emulation?.timezoneId) opts.timezoneId = emulation.timezoneId;
+  if (emulation?.colorScheme) opts.colorScheme = emulation.colorScheme;
+  if (emulation?.geolocation) {
+    opts.geolocation = emulation.geolocation;
+    opts.permissions = ['geolocation'];
+  }
+  if (emulation?.throttling === 'offline') opts.offline = true;
+  return opts;
+}
+
+/** One browser context + page, with its screencast and input queue (CDP on Chromium). */
 export class Session {
   readonly id: string;
   readonly browserId: string;
   readonly context: BrowserContext;
   readonly page: Page;
-  readonly cdp: CDPSession;
+  /** Chromium only; Firefox / WebKit run without CDP (preview mode). */
+  readonly cdp: CDPSession | null;
   readonly input: InputQueue;
   readonly recorder: Recorder;
-  private screencast: CdpScreencast | null = null;
+  private screencast: Screencast | null = null;
   private readonly peer: Peer;
   private readonly log: Logger;
   private closed = false;
 
   private constructor(
     ids: { id: string; browserId: string },
-    parts: { context: BrowserContext; page: Page; cdp: CDPSession },
+    parts: { context: BrowserContext; page: Page; cdp: CDPSession | null },
     peer: Peer,
     log: Logger,
   ) {
@@ -57,35 +112,61 @@ export class Session {
   static async create(
     ids: { id: string; browserId: string },
     browser: Browser,
-    opts: { viewport: Viewport; deviceScaleFactor?: number },
+    opts: { viewport: Viewport; deviceScaleFactor?: number; emulation?: Emulation },
     peer: Peer,
     log: Logger,
   ): Promise<Session> {
-    const context = await browser.newContext({
-      viewport: opts.viewport,
-      deviceScaleFactor: opts.deviceScaleFactor ?? 1,
-    });
+    const type = browser.browserType().name() as 'chromium' | 'firefox' | 'webkit';
+    const context = await browser.newContext(
+      contextOptions(opts.viewport, opts.deviceScaleFactor, opts.emulation, type),
+    );
     // Install before the first page exists so every document gets it.
     let session: Session | null = null;
     await installPageScript(context, (_page, payload) => session?.recorder.onPayload(payload));
     const page = await context.newPage();
-    const cdp = await context.newCDPSession(page);
+    const cdp = type === 'chromium' ? await context.newCDPSession(page) : null;
     const s = new Session(ids, { context, page, cdp }, peer, log);
     session = s;
     await s.wireEvents();
+    const throttle = opts.emulation?.throttling;
+    if (throttle === 'fast3g' || throttle === 'slow3g') {
+      if (cdp) {
+        await cdp.send('Network.enable');
+        await cdp.send('Network.emulateNetworkConditions', {
+          offline: false,
+          ...THROTTLING[throttle],
+        });
+      } else {
+        log.warn(
+          `Network throttling is only available in Chromium-based browsers (ignored for ${type})`,
+        );
+      }
+    }
     return s;
+  }
+
+  get mode(): 'cdp' | 'preview' {
+    return this.cdp ? 'cdp' : 'preview';
   }
 
   private async wireEvents(): Promise<void> {
     const sessionId = this.id;
-    await this.cdp.send('Page.enable');
-    const tree = await this.cdp.send('Page.getFrameTree');
-    const mainFrameId = tree.frameTree.frame.id;
-
-    this.cdp.on('Page.frameStartedLoading', (e) => {
-      if (e.frameId === mainFrameId)
-        this.peer.notify('page.loadState', { sessionId, state: 'loading' });
-    });
+    if (this.cdp) {
+      const cdp = this.cdp;
+      await cdp.send('Page.enable');
+      const tree = await cdp.send('Page.getFrameTree');
+      const mainFrameId = tree.frameTree.frame.id;
+      cdp.on('Page.frameStartedLoading', (e) => {
+        if (e.frameId === mainFrameId)
+          this.peer.notify('page.loadState', { sessionId, state: 'loading' });
+      });
+    } else {
+      this.page.on('request', (r) => {
+        if (r.isNavigationRequest() && r.frame() === this.page.mainFrame()) {
+          this.peer.notify('page.loadState', { sessionId, state: 'loading' });
+        }
+      });
+    }
     this.page.on('framenavigated', (f) => {
       if (f === this.page.mainFrame()) void this.emitNavigated();
     });
@@ -105,19 +186,20 @@ export class Session {
     );
   }
 
+  private async history_(): Promise<{ canGoBack: boolean; canGoForward: boolean }> {
+    if (this.cdp) {
+      const h = (await this.cdp.send('Page.getNavigationHistory')) as NavigationHistory;
+      return { canGoBack: h.currentIndex > 0, canGoForward: h.currentIndex < h.entries.length - 1 };
+    }
+    // Without CDP only the length is known: forward is unknown, assume no.
+    const length = await this.page.evaluate(() => history.length).catch(() => 1);
+    return { canGoBack: length > 1, canGoForward: false };
+  }
+
   private async emitNavigated(): Promise<void> {
     try {
-      const [title, history] = await Promise.all([
-        this.page.title(),
-        this.cdp.send('Page.getNavigationHistory') as Promise<NavigationHistory>,
-      ]);
-      this.peer.notify('page.navigated', {
-        sessionId: this.id,
-        url: this.page.url(),
-        title,
-        canGoBack: history.currentIndex > 0,
-        canGoForward: history.currentIndex < history.entries.length - 1,
-      });
+      const [title, h] = await Promise.all([this.page.title(), this.history_()]);
+      this.peer.notify('page.navigated', { sessionId: this.id, url: this.page.url(), title, ...h });
     } catch (e) {
       // Common during rapid navigations; the next event will carry fresh state.
       this.log.debug(`navigated event skipped: ${errMessage(e)}`);
@@ -158,10 +240,15 @@ export class Session {
     await this.screencast?.restart();
   }
 
-  async startScreencast(streamId: string, opts: ScreencastOptions): Promise<string> {
-    this.screencast ??= new CdpScreencast(streamId, this.id, this.cdp, this.peer, this.log);
+  async startScreencast(
+    streamId: string,
+    opts: ScreencastOptions,
+  ): Promise<{ streamId: string; mode: 'cdp' | 'preview' }> {
+    this.screencast ??= this.cdp
+      ? new CdpScreencast(streamId, this.id, this.cdp, this.peer, this.log)
+      : new PreviewScreencast(streamId, this.id, this.page, this.peer, this.log);
     await this.screencast.start(opts);
-    return this.screencast.streamId;
+    return { streamId: this.screencast.streamId, mode: this.mode };
   }
 
   get streamId(): string | null {

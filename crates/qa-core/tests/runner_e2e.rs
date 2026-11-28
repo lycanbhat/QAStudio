@@ -67,6 +67,7 @@ impl SessionProvider for Provider {
                         height: (u64::from(viewport.1)).try_into().unwrap(),
                     },
                     device_scale_factor: None,
+                    emulation: None,
                 })
                 .await?;
             self.opened.lock().unwrap().push(s.session_id.clone());

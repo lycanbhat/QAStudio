@@ -65,6 +65,8 @@ export const StepAction = StringEnum(
     'assert',
     'manual',
     'playwright',
+    'setVariable',
+    'runTest',
   ],
   {
     $id: 'StepAction',
@@ -138,6 +140,9 @@ export const StepOptions = Obj(
     ),
     state: Type.Optional(ElementState),
     loadState: Type.Optional(PageLoadState),
+    variable: Type.Optional(
+      Type.String({ description: 'setVariable / evaluate: store the result in this variable' }),
+    ),
   },
   { $id: 'StepOptions', description: 'Action-specific options.' },
 );
@@ -174,6 +179,19 @@ export const Step = Obj(
 
 // ---------------------------------------------------------------- test case
 
+/** Data-driven tests: one iteration per row; columns become variables. */
+export const DataSource = Obj(
+  {
+    file: Type.Optional(
+      Type.String({ description: 'CSV, XLSX or JSON file, relative to the project root' }),
+    ),
+    rows: Type.Optional(
+      Type.Array(Type.Record(Type.String(), Type.String()), { description: 'Inline rows' }),
+    ),
+  },
+  { $id: 'DataSource' },
+);
+
 export const CustomValue = Type.Union([Type.String(), Type.Number(), Type.Boolean()], {
   $id: 'CustomValue',
 });
@@ -202,6 +220,12 @@ export const TestCase = Obj(
     archived: Type.Optional(
       Type.Boolean({ description: 'Hidden from the tree by default and never run' }),
     ),
+    variables: Type.Optional(
+      Type.Record(Type.String(), Type.String(), {
+        description: 'Test-scope variables ({{name}} in any field)',
+      }),
+    ),
+    data: Type.Optional(DataSource),
     custom: Type.Optional(
       Type.Record(Type.String(), CustomValue, {
         description: 'Values for custom fields declared in qastudio.yaml',
@@ -230,6 +254,20 @@ export const CustomFieldDef = Obj(
     options: Type.Optional(Type.Array(Type.String(), { description: 'Choices for select fields' })),
   },
   { $id: 'CustomFieldDef' },
+);
+
+export const Environment = Obj(
+  {
+    name: Type.String(),
+    baseUrl: Type.Optional(Type.String()),
+    variables: Type.Optional(Type.Record(Type.String(), Type.String())),
+    secrets: Type.Optional(
+      Type.Array(Type.String(), {
+        description: 'Secret variable names; values live in the OS keychain',
+      }),
+    ),
+  },
+  { $id: 'Environment' },
 );
 
 export const RequirementDef = Obj(
@@ -268,6 +306,10 @@ export const ProjectManifest = Obj(
     ),
     customFields: Type.Optional(Type.Array(CustomFieldDef)),
     requirements: Type.Optional(Type.Array(RequirementDef)),
+    variables: Type.Optional(
+      Type.Record(Type.String(), Type.String(), { description: 'Project-scope variables' }),
+    ),
+    environments: Type.Optional(Type.Array(Environment)),
   },
   { $id: 'ProjectManifest' },
 );
@@ -384,6 +426,8 @@ export type LocatorSuggestion = Static<typeof LocatorSuggestion>;
 export type ImportedTest = Static<typeof ImportedTest>;
 
 export type CustomFieldDef = Static<typeof CustomFieldDef>;
+export type Environment = Static<typeof Environment>;
+export type DataSource = Static<typeof DataSource>;
 export type FolderMeta = Static<typeof FolderMeta>;
 
 export const MODEL_ROOTS: TSchema[] = [TestCase, ProjectManifest, StepResult, FolderMeta];

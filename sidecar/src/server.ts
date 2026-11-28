@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { devices } from 'playwright-core';
 import { ErrorCode, PROTOCOL_VERSION } from '@qastudio/protocol';
 import { Dispatcher, RpcError } from './rpc.ts';
 import { BrowserManager, SUPPORTED_BROWSERS } from './manager.ts';
@@ -107,10 +108,20 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
             sidecarVersion: SIDECAR_VERSION,
             playwrightVersion: PLAYWRIGHT_VERSION,
             nodeVersion: process.versions.node,
-            capabilities: { browsers: SUPPORTED_BROWSERS, screencast: ['cdp'] },
+            capabilities: { browsers: SUPPORTED_BROWSERS, screencast: ['cdp', 'preview'] },
           };
         },
         'system.ping': () => ({ uptimeMs: Date.now() - startedAt, sessions: manager.sessionCount }),
+        'system.devices': () => ({
+          devices: Object.entries(devices).map(([name, d]) => ({
+            name,
+            width: d.viewport.width,
+            height: d.viewport.height,
+            deviceScaleFactor: d.deviceScaleFactor,
+            isMobile: d.isMobile,
+            browser: d.defaultBrowserType,
+          })),
+        }),
         'system.shutdown': () => {
           setImmediate(() => opts.onShutdown?.());
           return {};

@@ -21,13 +21,13 @@ const IGNORED_KEYS = new Set(['Dead', 'Unidentified', 'Process', 'Compose']);
  * keyboard goes through Playwright, which maps keys to the right key codes/text.
  */
 export class InputQueue {
-  private readonly cdp: CDPSession;
+  private readonly cdp: CDPSession | null;
   private readonly page: Page;
   private readonly log: Logger;
   private tail: Promise<void> = Promise.resolve();
   private openMove: { params: MouseParams } | null = null;
 
-  constructor(cdp: CDPSession, page: Page, log: Logger) {
+  constructor(cdp: CDPSession | null, page: Page, log: Logger) {
     this.cdp = cdp;
     this.page = page;
     this.log = log;
@@ -74,6 +74,7 @@ export class InputQueue {
   }
 
   private async dispatchMouse(p: MouseParams): Promise<void> {
+    if (!this.cdp) return this.dispatchMousePlaywright(p);
     const pressOrRelease = p.type === 'down' || p.type === 'up';
     await this.cdp.send('Input.dispatchMouseEvent', {
       type: CDP_MOUSE_TYPE[p.type],
@@ -85,6 +86,25 @@ export class InputQueue {
       modifiers: p.modifiers ?? 0,
       ...(p.type === 'wheel' ? { deltaX: p.deltaX ?? 0, deltaY: p.deltaY ?? 0 } : {}),
     });
+  }
+
+  /** Firefox / WebKit: no CDP, use Playwright's mouse. */
+  private async dispatchMousePlaywright(p: MouseParams): Promise<void> {
+    const m = this.page.mouse;
+    const button = p.button === 'right' ? 'right' : p.button === 'middle' ? 'middle' : 'left';
+    switch (p.type) {
+      case 'move':
+        return m.move(p.x, p.y);
+      case 'down':
+        await m.move(p.x, p.y);
+        return m.down({ button, clickCount: p.clickCount ?? 1 });
+      case 'up':
+        await m.move(p.x, p.y);
+        return m.up({ button, clickCount: p.clickCount ?? 1 });
+      case 'wheel':
+        await m.move(p.x, p.y);
+        return m.wheel(p.deltaX ?? 0, p.deltaY ?? 0);
+    }
   }
 
   private async dispatchKey(p: KeyParams): Promise<void> {

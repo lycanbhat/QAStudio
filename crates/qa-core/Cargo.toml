@@ -22,6 +22,7 @@ humantime.workspace = true
 csv.workspace = true
 calamine.workspace = true
 rust_xlsxwriter.workspace = true
+keyring.workspace = true
 uuid.workspace = true
 sqlx.workspace = true
 specta = { workspace = true, optional = true }
