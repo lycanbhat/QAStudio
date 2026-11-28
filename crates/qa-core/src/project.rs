@@ -143,6 +143,13 @@ const TEST_KEYS: &[&str] = &[
     "tags",
     "requirements",
     "owner",
+    "archived",
+    "variables",
+    "data",
+    "useAuth",
+    "saveAuth",
+    "mocks",
+    "custom",
     "createdBy",
     "createdAt",
     "updatedBy",
@@ -320,6 +327,73 @@ impl Project {
 
     pub fn artifacts_dir(&self) -> PathBuf {
         self.data_dir().join("artifacts")
+    }
+
+    pub fn baselines_dir(&self) -> PathBuf {
+        self.root.join("baselines")
+    }
+
+    pub fn reports_dir(&self) -> PathBuf {
+        self.data_dir().join("reports")
+    }
+
+    /// Match non-archived test ids selected by a `TestPlan` (ids, folders, or tags; all if empty).
+    pub fn plan_test_ids(&self, plan: &qa_protocol::TestPlan) -> Vec<String> {
+        let has_filter = !plan.test_ids.is_empty() || !plan.folders.is_empty() || !plan.tags.is_empty();
+        self.tests
+            .iter()
+            .filter(|t| !t.archived && t.error.is_none())
+            .filter(|t| {
+                if !has_filter {
+                    return true;
+                }
+                let id_ok = plan.test_ids.iter().any(|id| id == &t.id);
+                let folder_ok = plan.folders.iter().any(|f| {
+                    let suite = t.folders.join("/");
+                    suite == *f || suite.starts_with(&format!("{f}/"))
+                });
+                let tag_ok = plan.tags.iter().any(|tag| t.tags.iter().any(|tt| tt == tag));
+                id_ok || folder_ok || tag_ok
+            })
+            .map(|t| t.id.clone())
+            .collect()
+    }
+
+    pub fn auth_dir(&self) -> PathBuf {
+        self.data_dir().join("auth")
+    }
+
+    pub fn auth_path(&self, name: &str) -> PathBuf {
+        let safe: String = name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .take(64)
+            .collect();
+        let stem = if safe.is_empty() { "default".into() } else { safe };
+        self.auth_dir().join(format!("{stem}.json"))
+    }
+
+    pub fn list_auth_profiles(&self) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(self.auth_dir()) else { return Vec::new() };
+        let mut names: Vec<String> = entries
+            .filter_map(Result::ok)
+            .filter_map(|e| {
+                let p = e.path();
+                (p.extension().and_then(|s| s.to_str()) == Some("json"))
+                    .then(|| p.file_stem().map(|s| s.to_string_lossy().to_string()))
+                    .flatten()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    pub fn delete_auth_profile(&self, name: &str) -> Result<(), ProjectError> {
+        let path = self.auth_path(name);
+        if path.exists() {
+            std::fs::remove_file(&path).map_err(|source| ProjectError::Io { path, source })?;
+        }
+        Ok(())
     }
 
     /// Create `.qastudio/` with a self-ignoring `.gitignore`.
@@ -525,6 +599,10 @@ impl Project {
             "environments",
             "customFields",
             "requirements",
+            "mocks",
+            "plans",
+            "notifications",
+            "tracker",
         ];
         let path = self.root.join(MANIFEST_FILE);
         let mut v = serde_json::to_value(&manifest).map_err(|e| invalid(&path, e.to_string()))?;

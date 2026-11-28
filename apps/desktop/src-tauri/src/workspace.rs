@@ -20,11 +20,13 @@ use tauri_specta::Event;
 use tokio::sync::{Mutex, mpsc};
 
 use crate::dto::{
-    CmdResult, CommandError, EmulationInput, EnvironmentInfo, EnvironmentInput, PreviewBrowser,
-    PreviewOpenedEvent, ProjectInfo, RunProgressEvent, RunStartRequest, SecretInfo, TestDetail,
+    BrowserInstallEvent, BrowserStatusDto, BugDraftDto, CmdResult, CommandError, EmulationInput,
+    EnvironmentInfo, EnvironmentInput, IssueTrackerDto, IssueTrackerInput, MockRuleDto, NotifyConfigDto,
+    PlanNotificationEvent, PreviewBrowser, PreviewClosedEvent, PreviewOpenedEvent, ProjectInfo,
+    ProjectIntegrationsDto, RunProgressEvent, RunStartRequest, SecretInfo, TestDetail, TestPlanDto,
     VariablesInfo, ViewportSize,
 };
-use crate::preview::Preview;
+use crate::preview::{Preview, RunSessionOpts};
 
 /// Pause after highlighting each target in UI runs, so people can follow along.
 const UI_HIGHLIGHT_MS: u64 = 250;
@@ -45,7 +47,9 @@ pub struct Workspace {
     sidecar: Sidecar,
     preview: Arc<Preview>,
     open: Mutex<Option<OpenProject>>,
+    open_guard: Mutex<()>,
     run: std::sync::Mutex<Option<RunHandle>>,
+    fired_schedules: std::sync::Mutex<std::collections::HashSet<(i64, String)>>,
 }
 
 fn err(e: impl std::fmt::Display) -> CommandError {
@@ -54,7 +58,15 @@ fn err(e: impl std::fmt::Display) -> CommandError {
 
 impl Workspace {
     pub fn new(app: AppHandle, sidecar: Sidecar, preview: Arc<Preview>) -> Self {
-        Self { app, sidecar, preview, open: Mutex::new(None), run: std::sync::Mutex::new(None) }
+        Self {
+            app,
+            sidecar,
+            preview,
+            open: Mutex::new(None),
+            open_guard: Mutex::new(()),
+            run: std::sync::Mutex::new(None),
+            fired_schedules: std::sync::Mutex::new(std::collections::HashSet::new()),
+        }
     }
 
     fn state_file(&self) -> Option<PathBuf> {
@@ -136,6 +148,7 @@ impl Workspace {
     }
 
     pub async fn open(&self, root: PathBuf) -> CmdResult<ProjectInfo> {
+        let _open_lock = self.open_guard.lock().await;
         if self.run_active() {
             return Err(CommandError::msg("Stop the current run before switching projects"));
         }
@@ -148,9 +161,11 @@ impl Workspace {
         }
         self.save_last_project(&project.root);
         let info = Self::info(&project);
+        let project_mocks = project.manifest.mocks.clone();
         if let Some(old) = self.open.lock().await.replace(OpenProject { project, store }) {
             old.store.close().await;
         }
+        let _ = self.preview.set_mocks(project_mocks).await;
         Ok(info)
     }
 
@@ -439,7 +454,7 @@ impl Workspace {
         }
         let workers = req.workers.unwrap_or(1).clamp(1, 8) as usize;
         let background = req.background.unwrap_or(false) || workers > 1;
-        let (request, store) = {
+        let (request, store, default_notify) = {
             let guard = self.open.lock().await;
             let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
             let tests = RunTest::prepare(&open.project, &req.test_ids).map_err(CommandError::msg)?;
@@ -462,6 +477,18 @@ impl Workspace {
             r.highlight_ms = if background { 0 } else { UI_HIGHLIGHT_MS };
             r.workers = workers;
             r.retries = req.retries.unwrap_or(0).min(5);
+            if let Some(v) = req.video {
+                r.video = v.into();
+            }
+            if let Some(t) = req.trace {
+                r.trace = t.into();
+            }
+            if let Some(d) = req.dom_snapshot_on_failure {
+                r.dom_snapshot_on_failure = d;
+            }
+            for m in &req.mocks {
+                r.mocks.push(m.to_protocol());
+            }
             r.debug = req.debug.as_ref().map(|d| DebugOptions {
                 breakpoints: d.breakpoints.clone(),
                 pause_on_failure: d.pause_on_failure,
@@ -472,21 +499,57 @@ impl Workspace {
                     "Debugging runs in the preview: turn off background / parallel",
                 ));
             }
-            (r, open.store.clone())
+            (r, open.store.clone(), open.project.manifest.notifications.clone())
         };
 
+        self.spawn_run(request, store, background, default_notify).await
+    }
+
+    async fn spawn_run(
+        &self,
+        request: RunRequest,
+        store: Store,
+        background: bool,
+        notify_cfg: Option<qa_protocol::NotifyConfig>,
+    ) -> CmdResult<String> {
         let provider: Arc<dyn SessionProvider> = if background {
             Arc::new(HeadlessProvider::new(self.sidecar.clone()))
         } else {
             Arc::new(PreviewProvider { app: self.app.clone(), preview: self.preview.clone() })
         };
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let handle = qa_core::runner::start_run(self.sidecar.clone(), store, provider, request, tx)
+        let handle = qa_core::runner::start_run(self.sidecar.clone(), store.clone(), provider, request, tx)
             .await
             .map_err(err)?;
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
             while let Some(ev) = rx.recv().await {
+                if let qa_core::runner::RunEvent::RunFinished {
+                    ref run_id,
+                    status,
+                    passed,
+                    failed,
+                    skipped,
+                    ..
+                } = ev
+                    && let Some(ref ncfg) = notify_cfg
+                {
+                    let failed_only = ncfg.on_failure_only.unwrap_or(false);
+                    if (!failed_only || status != qa_core::store::Status::Passed)
+                        && ncfg.desktop.unwrap_or(false)
+                    {
+                        let _ = PlanNotificationEvent {
+                            run_id: run_id.clone(),
+                            title: format!("Run {}", status.as_str()),
+                            body: format!("{passed} passed, {failed} failed, {skipped} skipped"),
+                            passed: status == qa_core::store::Status::Passed,
+                        }
+                        .emit(&app);
+                    }
+                    if let Ok(detail) = store.run_detail(run_id).await {
+                        let _ = qa_core::notify::send_run_notifications(ncfg, &detail.run).await;
+                    }
+                }
                 let _ = RunProgressEvent(ev).emit(&app);
             }
         });
@@ -511,6 +574,542 @@ impl Workspace {
         let guard = self.open.lock().await;
         Ok(guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?.store.clone())
     }
+
+    // ------------------------------------------------------------ evidence, mocks & auth
+
+    pub async fn auth_profile_path(&self, name: &str) -> CmdResult<Option<String>> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let path = open.project.auth_path(name);
+        if !path.is_file() {
+            return Err(CommandError::msg(format!("Auth profile \"{name}\" not found")));
+        }
+        Ok(Some(path.to_string_lossy().into()))
+    }
+
+    pub async fn auth_profiles_list(&self) -> CmdResult<Vec<String>> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        Ok(open.project.list_auth_profiles())
+    }
+
+    pub async fn auth_profile_capture(&self, name: &str) -> CmdResult<Vec<String>> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err(CommandError::msg("Auth profile name is required"));
+        }
+        let (path, list) = {
+            let guard = self.open.lock().await;
+            let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+            (open.project.auth_path(trimmed), open.project.list_auth_profiles())
+        };
+        let _ = list;
+        self.preview.save_storage_state(&path).await?;
+        self.auth_profiles_list().await
+    }
+
+    pub async fn auth_profile_delete(&self, name: &str) -> CmdResult<Vec<String>> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        open.project.delete_auth_profile(name).map_err(err)?;
+        Ok(open.project.list_auth_profiles())
+    }
+
+    pub async fn project_mocks_get(&self) -> CmdResult<Vec<MockRuleDto>> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        Ok(open.project.manifest.mocks.iter().map(MockRuleDto::from_protocol).collect())
+    }
+
+    pub async fn project_mocks_save(&self, mocks: Vec<MockRuleDto>) -> CmdResult<Vec<MockRuleDto>> {
+        let proto: Vec<qa_protocol::MockRule> = mocks.iter().map(MockRuleDto::to_protocol).collect();
+        {
+            let mut guard = self.open.lock().await;
+            let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let mut m = open.project.manifest.clone();
+            m.mocks = proto.clone();
+            open.project.save_manifest(m).map_err(err)?;
+        }
+        self.preview.set_mocks(proto).await?;
+        self.project_mocks_get().await
+    }
+
+    pub async fn project_base_url(&self) -> Option<String> {
+        let guard = self.open.lock().await;
+        guard.as_ref().and_then(|o| o.project.manifest.base_url.clone())
+    }
+
+    pub async fn approve_visual_baseline(&self, actual_path: &str, baseline_path: &str) -> CmdResult<String> {
+        let src = self.check_data_path(actual_path).await?;
+        let (baselines_root, dest_parent, file_name) = {
+            let guard = self.open.lock().await;
+            let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let baselines = open.project.baselines_dir();
+            std::fs::create_dir_all(&baselines).map_err(err)?;
+            let baselines_canon = std::fs::canonicalize(&baselines).map_err(err)?;
+            let dest = Path::new(baseline_path);
+            let file_name =
+                dest.file_name().ok_or_else(|| CommandError::msg("Invalid baseline path"))?.to_os_string();
+            let parent = dest.parent().ok_or_else(|| CommandError::msg("Invalid baseline path"))?;
+            std::fs::create_dir_all(parent).map_err(err)?;
+            let parent_canon = std::fs::canonicalize(parent).map_err(err)?;
+            (baselines_canon, parent_canon, file_name)
+        };
+        if !dest_parent.starts_with(&baselines_root) {
+            return Err(CommandError::msg("Baseline must live inside the project's baselines folder"));
+        }
+        let dest = dest_parent.join(file_name);
+        std::fs::copy(&src, &dest).map_err(err)?;
+        Ok(dest.to_string_lossy().to_string())
+    }
+
+    pub async fn check_data_path(&self, path: &str) -> CmdResult<PathBuf> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let canon = std::fs::canonicalize(path).map_err(err)?;
+        let allowed_data =
+            std::fs::canonicalize(open.project.data_dir()).ok().is_some_and(|root| canon.starts_with(root));
+        let allowed_base = std::fs::canonicalize(open.project.baselines_dir())
+            .ok()
+            .is_some_and(|root| canon.starts_with(root));
+        if !allowed_data && !allowed_base {
+            return Err(CommandError::msg(
+                "Only files inside the project's .qastudio or baselines folder can be read",
+            ));
+        }
+        Ok(canon)
+    }
+
+    // ------------------------------------------------------------ Phase 8: analytics, reports, plans, bugs & scheduler
+
+    pub async fn analytics_get(&self, limit_runs: Option<u32>) -> CmdResult<qa_core::store::AnalyticsReport> {
+        let (tests, reqs, store) = {
+            let guard = self.open.lock().await;
+            let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+            (open.project.tests.clone(), open.project.manifest.requirements.clone(), open.store.clone())
+        };
+        store.analytics(&tests, &reqs, limit_runs.unwrap_or(20).clamp(1, 100)).await.map_err(err)
+    }
+
+    pub async fn report_export(&self, run_id: &str, format: &str, path: &str) -> CmdResult<()> {
+        let store = self.store().await?;
+        let detail = store.run_detail(run_id).await.map_err(err)?;
+        let dest = Path::new(path);
+        if let Some(parent) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent).map_err(err)?;
+        }
+        match format.to_ascii_lowercase().as_str() {
+            "junit" | "xml" => {
+                std::fs::write(dest, qa_core::reports::to_junit_xml(&detail)).map_err(err)?;
+            }
+            "html" => {
+                std::fs::write(dest, qa_core::reports::to_html_report(&detail)).map_err(err)?;
+            }
+            "pdf" => {
+                std::fs::write(dest, qa_core::reports::to_pdf_report(&detail)).map_err(err)?;
+            }
+            other => return Err(CommandError::msg(format!("Unknown report format: {other}"))),
+        }
+        Ok(())
+    }
+
+    pub async fn integrations_get(&self) -> CmdResult<ProjectIntegrationsDto> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let p = &open.project;
+        let tracker = p.manifest.tracker.as_ref().map(|t| {
+            let secret_name = t.secret_name.clone().unwrap_or_else(|| "issue_tracker_token".into());
+            let key = qa_core::secrets::secret_key(&p.root, "_integrations", &secret_name);
+            let has_token = KeychainStore.get(&key).ok().flatten().is_some_and(|v| !v.is_empty());
+            IssueTrackerDto {
+                kind: qa_core::model::wire_name(&t.kind),
+                url: t.url.clone(),
+                project_key: t.project_key.clone(),
+                username: t.username.clone(),
+                issue_type: t.issue_type.clone(),
+                secret_name,
+                has_token,
+            }
+        });
+        Ok(ProjectIntegrationsDto {
+            plans: p.manifest.plans.iter().map(TestPlanDto::from_protocol).collect(),
+            notifications: p
+                .manifest
+                .notifications
+                .as_ref()
+                .map(NotifyConfigDto::from_protocol)
+                .unwrap_or_default(),
+            tracker,
+        })
+    }
+
+    pub async fn plans_save(&self, plans: Vec<TestPlanDto>) -> CmdResult<ProjectIntegrationsDto> {
+        let mut proto = Vec::with_capacity(plans.len());
+        for p in plans {
+            proto.push(p.to_protocol()?);
+        }
+        {
+            let mut guard = self.open.lock().await;
+            let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let mut m = open.project.manifest.clone();
+            m.plans = proto;
+            open.project.save_manifest(m).map_err(err)?;
+        }
+        self.integrations_get().await
+    }
+
+    pub async fn notifications_save(&self, cfg: NotifyConfigDto) -> CmdResult<ProjectIntegrationsDto> {
+        {
+            let mut guard = self.open.lock().await;
+            let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let mut m = open.project.manifest.clone();
+            m.notifications = Some(cfg.to_protocol());
+            open.project.save_manifest(m).map_err(err)?;
+        }
+        self.integrations_get().await
+    }
+
+    pub async fn tracker_save(&self, input: IssueTrackerInput) -> CmdResult<ProjectIntegrationsDto> {
+        let kind = match input.kind.as_str() {
+            "jira" => qa_protocol::TrackerKind::Jira,
+            "github" => qa_protocol::TrackerKind::Github,
+            "azureDevOps" => qa_protocol::TrackerKind::AzureDevOps,
+            "linear" => qa_protocol::TrackerKind::Linear,
+            other => return Err(CommandError::msg(format!("Unsupported tracker: {other}"))),
+        };
+        let secret_name = input
+            .secret_name
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "issue_tracker_token".into());
+        let root = {
+            let mut guard = self.open.lock().await;
+            let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let mut m = open.project.manifest.clone();
+            m.tracker = Some(qa_protocol::IssueTrackerConfig {
+                kind,
+                url: input.url.trim().to_string(),
+                project_key: input.project_key.trim().to_string(),
+                username: input.username.filter(|s| !s.trim().is_empty()),
+                issue_type: input.issue_type.filter(|s| !s.trim().is_empty()),
+                secret_name: Some(secret_name.clone()),
+            });
+            open.project.save_manifest(m).map_err(err)?;
+            open.project.root.clone()
+        };
+        if let Some(tok) = input.token.filter(|t| !t.trim().is_empty()) {
+            let key = qa_core::secrets::secret_key(&root, "_integrations", &secret_name);
+            KeychainStore.set(&key, tok.trim()).map_err(err)?;
+        }
+        self.integrations_get().await
+    }
+
+    pub async fn run_plan(&self, plan_id: &str, trigger: &str, background: bool) -> CmdResult<String> {
+        if self.run_active() {
+            return Err(CommandError::msg("A run is already in progress"));
+        }
+        let (request, store, notify_cfg) = {
+            let guard = self.open.lock().await;
+            let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let plan = open
+                .project
+                .manifest
+                .plans
+                .iter()
+                .find(|p| p.id == plan_id)
+                .ok_or_else(|| CommandError::msg(format!("Test plan \"{plan_id}\" not found")))?
+                .clone();
+            let ids = open.project.plan_test_ids(&plan);
+            let tests = RunTest::prepare(&open.project, &ids).map_err(CommandError::msg)?;
+            if tests.is_empty() {
+                return Err(CommandError::msg("Plan matched no runnable tests"));
+            }
+            let (vars, env_base) = self.build_vars(&open.project, plan.env.as_deref())?;
+            let mut r = RunRequest::for_project(&open.project, plan.name.clone(), tests);
+            r.trigger = trigger.into();
+            r.vars = vars;
+            if env_base.is_some() {
+                r.base_url = env_base;
+            }
+            if let Some(b) = plan.browser {
+                r.browser = match b {
+                    qa_protocol::TestPlanBrowser::Chromium => BrowserName::Chromium,
+                    qa_protocol::TestPlanBrowser::Chrome => BrowserName::Chrome,
+                    qa_protocol::TestPlanBrowser::Msedge => BrowserName::Msedge,
+                    qa_protocol::TestPlanBrowser::Firefox => BrowserName::Firefox,
+                    qa_protocol::TestPlanBrowser::Webkit => BrowserName::Webkit,
+                };
+            }
+            let workers = plan.workers.and_then(|w| usize::try_from(w.get()).ok()).unwrap_or(1).clamp(1, 8);
+            r.workers = workers;
+            r.retries = plan.retries.and_then(|rt| u32::try_from(rt).ok()).unwrap_or(0).min(5);
+            r.highlight_ms = if background || workers > 1 { 0 } else { UI_HIGHLIGHT_MS };
+            let notify = plan.notify.or_else(|| open.project.manifest.notifications.clone());
+            (r, open.store.clone(), notify)
+        };
+        let headless = background || request.workers > 1;
+        self.spawn_run(request, store, headless, notify_cfg).await
+    }
+
+    pub async fn scheduler_tick(&self) {
+        if self.run_active() {
+            return;
+        }
+        let due_plan_id = {
+            let Ok(guard) = self.open.try_lock() else { return };
+            let Some(open) = guard.as_ref() else { return };
+            let scheduled: Vec<&qa_protocol::TestPlan> = open
+                .project
+                .manifest
+                .plans
+                .iter()
+                .filter(|p| p.schedule_enabled == Some(true) && p.schedule_cron.is_some())
+                .collect();
+            if scheduled.is_empty() {
+                return;
+            }
+            let now_secs = i64::try_from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0),
+            )
+            .unwrap_or(0);
+            let tz_offset = local_tz_offset_secs();
+            let minute_bucket = (now_secs + tz_offset).div_euclid(60);
+            let mut fired = self.fired_schedules.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            fired.retain(|(m, _)| *m == minute_bucket);
+            scheduled.into_iter().find_map(|p| {
+                let cron_str = p.schedule_cron.as_deref()?;
+                let expr = qa_core::schedule::CronExpr::parse(cron_str).ok()?;
+                if expr.matches_epoch(now_secs, tz_offset) && !fired.contains(&(minute_bucket, p.id.clone()))
+                {
+                    fired.insert((minute_bucket, p.id.clone()));
+                    Some(p.id.clone())
+                } else {
+                    None
+                }
+            })
+        };
+        if let Some(pid) = due_plan_id {
+            let _ = self.run_plan(&pid, "schedule", true).await;
+        }
+    }
+
+    pub async fn bug_draft_build(
+        &self,
+        run_id: &str,
+        test_result_id: &str,
+        step_index: u32,
+    ) -> CmdResult<BugDraftDto> {
+        let store = self.store().await?;
+        let detail = store.run_detail(run_id).await.map_err(err)?;
+        let test = detail
+            .tests
+            .iter()
+            .find(|t| t.id == test_result_id)
+            .ok_or_else(|| CommandError::msg("Test result not found"))?;
+        let step = test
+            .steps
+            .iter()
+            .find(|s| s.step_index == step_index)
+            .or_else(|| test.steps.iter().find(|s| s.status == qa_core::store::Status::Failed))
+            .ok_or_else(|| CommandError::msg("Step record not found"))?;
+        let ev = store.test_evidence(test_result_id).await.ok();
+        Ok(qa_core::bugs::build_bug_draft(&detail, test, step, ev.as_ref(), None).into())
+    }
+
+    pub async fn bug_report_submit(
+        &self,
+        run_id: &str,
+        test_result_id: &str,
+        step_index: u32,
+        draft: BugDraftDto,
+    ) -> CmdResult<qa_core::store::LinkedBugRecord> {
+        let (tracker, root, test_id, store) =
+            {
+                let guard = self.open.lock().await;
+                let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+                let tracker =
+                    open.project.manifest.tracker.clone().ok_or_else(|| {
+                        CommandError::msg("Configure an issue tracker in Integrations first")
+                    })?;
+                let detail = open.store.run_detail(run_id).await.map_err(err)?;
+                let tid = detail
+                    .tests
+                    .iter()
+                    .find(|t| t.id == test_result_id)
+                    .map(|t| t.test_id.clone())
+                    .unwrap_or_default();
+                (tracker, open.project.root.clone(), tid, open.store.clone())
+            };
+        let secret_name = tracker.secret_name.as_deref().unwrap_or("issue_tracker_token");
+        let key = qa_core::secrets::secret_key(&root, "_integrations", secret_name);
+        let token = KeychainStore
+            .get(&key)
+            .map_err(err)?
+            .ok_or_else(|| CommandError::msg("Issue tracker API token not set in Integrations"))?;
+        let core_draft = draft.to_core();
+        let created =
+            qa_core::bugs::create_tracker_issue(&tracker, &token, &core_draft).await.map_err(err)?;
+        let rec = qa_core::store::LinkedBugRecord {
+            id: format!("bug-{}-{}", qa_core::store::now_ms(), step_index),
+            run_id: run_id.to_string(),
+            test_result_id: test_result_id.to_string(),
+            test_id,
+            step_index,
+            tracker: created.tracker,
+            issue_key: created.key,
+            issue_url: created.url,
+            title: draft.title,
+            #[allow(clippy::cast_precision_loss)]
+            created_at: qa_core::store::now_ms() as f64,
+        };
+        store.record_linked_bug(&rec).await.map_err(err)?;
+        Ok(rec)
+    }
+
+    pub async fn bugs_list(&self, run_id: Option<&str>) -> CmdResult<Vec<qa_core::store::LinkedBugRecord>> {
+        let store = self.store().await?;
+        store.list_linked_bugs(run_id).await.map_err(err)
+    }
+
+    pub fn browsers_check(&self) -> Vec<BrowserStatusDto> {
+        let cache_dir = playwright_cache_dir();
+        let entries: Vec<String> = cache_dir
+            .as_ref()
+            .and_then(|d| std::fs::read_dir(d).ok())
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+
+        ["chromium", "firefox", "webkit"]
+            .into_iter()
+            .map(|b| {
+                let found = entries.iter().find(|n| match b {
+                    "chromium" => n.starts_with("chromium-") || n.starts_with("chromium_headless_shell-"),
+                    "firefox" => n.starts_with("firefox-"),
+                    "webkit" => n.starts_with("webkit-"),
+                    _ => false,
+                });
+                BrowserStatusDto {
+                    browser: b.into(),
+                    installed: found.is_some(),
+                    path: found
+                        .and_then(|name| cache_dir.as_ref().map(|d| d.join(name).to_string_lossy().into())),
+                }
+            })
+            .collect()
+    }
+
+    pub async fn browsers_install(&self, browser: &str) -> CmdResult<()> {
+        let b = match browser {
+            "chromium" | "firefox" | "webkit" => browser.to_string(),
+            other => return Err(CommandError::msg(format!("Unsupported browser for download: {other}"))),
+        };
+        let cli_js = playwright_cli_path(&self.app)
+            .ok_or_else(|| CommandError::msg("playwright-core CLI not found inside sidecar"))?;
+        let node = crate::node_binary(Some(&self.app));
+        let app = self.app.clone();
+        let b_clone = b.clone();
+        tauri::async_runtime::spawn(async move {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let _ = BrowserInstallEvent {
+                browser: b_clone.clone(),
+                line: format!("Installing Playwright {b_clone}..."),
+                done: false,
+                ok: true,
+            }
+            .emit(&app);
+            let mut cmd = tokio::process::Command::new(&node);
+            cmd.arg(&cli_js)
+                .arg("install")
+                .arg(&b_clone)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            match cmd.spawn() {
+                Ok(mut child) => {
+                    if let Some(stdout) = child.stdout.take() {
+                        let mut lines = BufReader::new(stdout).lines();
+                        while let Ok(Some(line)) = lines.next_line().await {
+                            let _ =
+                                BrowserInstallEvent { browser: b_clone.clone(), line, done: false, ok: true }
+                                    .emit(&app);
+                        }
+                    }
+                    let ok = child.wait().await.is_ok_and(|s| s.success());
+                    let _ = BrowserInstallEvent {
+                        browser: b_clone.clone(),
+                        line: if ok {
+                            format!("{b_clone} installed successfully")
+                        } else {
+                            format!("{b_clone} install failed")
+                        },
+                        done: true,
+                        ok,
+                    }
+                    .emit(&app);
+                }
+                Err(e) => {
+                    let _ = BrowserInstallEvent {
+                        browser: b_clone,
+                        line: format!("Could not run playwright install: {e}"),
+                        done: true,
+                        ok: false,
+                    }
+                    .emit(&app);
+                }
+            }
+        });
+        Ok(())
+    }
+}
+
+fn playwright_cache_dir() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("PLAYWRIGHT_BROWSERS_PATH").filter(|v| !v.is_empty() && v != "0") {
+        return Some(PathBuf::from(p));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Caches/ms-playwright"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("ms-playwright"))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+            .map(|c| c.join("ms-playwright"))
+    }
+}
+
+fn playwright_cli_path(app: &AppHandle) -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(res) = app.path().resource_dir() {
+        candidates.push(res.join("sidecar/node_modules/playwright-core/cli.js"));
+        candidates.push(res.join("node_modules/playwright-core/cli.js"));
+    }
+    let dev_root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."));
+    candidates.push(dev_root.join("sidecar/node_modules/playwright-core/cli.js"));
+    candidates.push(dev_root.join("node_modules/playwright-core/cli.js"));
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+fn local_tz_offset_secs() -> i64 {
+    let Ok(out) = std::process::Command::new("date").arg("+%z").output() else { return 0 };
+    let s = String::from_utf8_lossy(&out.stdout);
+    let trimmed = s.trim();
+    if trimmed.len() != 5 {
+        return 0;
+    }
+    let sign = if trimmed.starts_with('-') { -1_i64 } else { 1_i64 };
+    let hh: i64 = trimmed[1..3].parse().unwrap_or(0);
+    let mm: i64 = trimmed[3..5].parse().unwrap_or(0);
+    sign * (hh * 3_600 + mm * 60)
 }
 
 /// Runs tests in the live preview: each test gets a fresh session that is shown on screen.
@@ -539,7 +1138,15 @@ impl SessionProvider for PreviewProvider {
             let size = ViewportSize { width: spec.viewport.0, height: spec.viewport.1 };
             let (session_id, browser_version) = self
                 .preview
-                .open_run_session(kind, size, spec.emulation.clone(), spec.reuse)
+                .open_run_session(RunSessionOpts {
+                    browser: kind,
+                    size,
+                    emulation: spec.emulation.clone(),
+                    reuse: spec.reuse,
+                    record_video_dir: spec.record_video_dir.as_ref().map(|p| p.to_string_lossy().into()),
+                    storage_state_path: spec.storage_state_path.as_ref().map(|p| p.to_string_lossy().into()),
+                    mocks: spec.mocks.clone(),
+                })
                 .await
                 .map_err(|e| qa_core::CoreError::Protocol(e.message))?;
             let _ = PreviewOpenedEvent { session_id: session_id.clone(), browser_version }.emit(&self.app);
@@ -547,14 +1154,27 @@ impl SessionProvider for PreviewProvider {
         })
     }
 
-    /// Keep the session: the final page stays visible until the next test replaces it.
-    fn release_session<'a>(&'a self, _session_id: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    /// Keep the session unless a video needs finalizing on disk.
+    fn release_session<'a>(&'a self, session_id: &'a str, close: bool) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async move {
+            if !close {
+                return None;
+            }
+            let video = self.preview.close_run_session(session_id).await;
+            let _ = PreviewClosedEvent { reason: "Run finished (video saved)".into() }.emit(&self.app);
+            video
+        })
     }
 }
 
-/// The sample project shipped in the repo (dev builds). Phase 9 bundles it.
-pub fn demo_project_source() -> PathBuf {
+/// Locate the sample project: bundled app resource in packaged builds, repo copy in dev.
+pub fn demo_project_source(app: &AppHandle) -> PathBuf {
+    if let Ok(res) = app.path().resource_dir() {
+        let bundled = res.join("examples/demo-project");
+        if bundled.join(qa_core::project::MANIFEST_FILE).exists() {
+            return bundled;
+        }
+    }
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../examples/demo-project"))
 }
 
@@ -565,7 +1185,7 @@ pub fn demo_project_copy(app: &AppHandle) -> Result<PathBuf, String> {
     if dest.join(qa_core::project::MANIFEST_FILE).exists() {
         return Ok(dest);
     }
-    let src = demo_project_source();
+    let src = demo_project_source(app);
     for entry in walkdir::WalkDir::new(&src) {
         let entry = entry.map_err(|e| e.to_string())?;
         let rel = entry.path().strip_prefix(&src).map_err(|e| e.to_string())?;

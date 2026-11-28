@@ -77,6 +77,11 @@ fn base_record(index: u32, step: &Step) -> StepRecord {
         actual: None,
         skip_reason: None,
         screenshot_path: None,
+        dom_snapshot_path: None,
+        visual_baseline_path: None,
+        visual_actual_path: None,
+        visual_diff_path: None,
+        visual_diff_percent: None,
         healed_with: None,
         url: None,
         manual: false,
@@ -193,7 +198,9 @@ impl ManualSession {
                 default_timeout_ms,
                 highlight_ms: 250,
                 screenshot: ScreenshotMode::OnFailure,
+                dom_snapshot_on_failure: Some(true),
                 artifact_dir: Some(self.artifact_dir.clone()),
+                baseline_dir: None,
             },
         };
         let timeout = Duration::from_millis(step.timeout_ms.unwrap_or(default_timeout_ms) + 15_000);

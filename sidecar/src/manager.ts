@@ -91,6 +91,9 @@ export class BrowserManager {
         viewport: p.viewport,
         ...(p.deviceScaleFactor !== undefined ? { deviceScaleFactor: p.deviceScaleFactor } : {}),
         ...(p.emulation ? { emulation: p.emulation } : {}),
+        ...(p.recordVideoDir ? { recordVideoDir: p.recordVideoDir } : {}),
+        ...(p.storageStatePath ? { storageStatePath: p.storageStatePath } : {}),
+        ...(p.mocks ? { mocks: p.mocks } : {}),
       },
       this.peer,
       this.log.child(sessionId),
@@ -110,10 +113,10 @@ export class BrowserManager {
     return this.sessions.get(sessionId) ?? null;
   }
 
-  async closeSession(sessionId: string): Promise<void> {
+  async closeSession(sessionId: string): Promise<string | undefined> {
     const s = this.session(sessionId);
     this.sessions.delete(sessionId);
-    await s.close();
+    return await s.close();
   }
 
   async startScreencast(p: ParamsOf<'screencast.start'>): Promise<ResultOf<'screencast.start'>> {

@@ -4,9 +4,10 @@ import type { Step } from '@qastudio/protocol';
 import { commands, errorMessage } from '@/ipc';
 import { useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
+import { useEvidence } from '@/evidence/store';
 import { reloadProject } from '@/run/actions';
 import { tidy } from './draftModel';
-import { useEditor } from './store';
+import { clearRecovery, useEditor } from './store';
 
 const log = (level: 'info' | 'warn' | 'error', message: string) =>
   useApp.getState().addLog({ level, message, timestamp: Date.now(), source: 'editor' });
@@ -33,6 +34,7 @@ export async function saveDraft(): Promise<boolean> {
   ed.setSaving(true);
   try {
     const d = await commands.testSave(ed.testId, JSON.stringify(tidy(ed.draft)), ed.revision);
+    clearRecovery(ed.testId);
     useEditor.getState().load(d);
     await reloadProject();
     useWorkspace.getState().select([d.entry.id], d.entry.id);
@@ -47,6 +49,7 @@ export async function saveDraft(): Promise<boolean> {
 
 export async function revertDraft(): Promise<void> {
   const id = useEditor.getState().testId;
+  clearRecovery(id);
   if (id) await loadTest(id);
 }
 
@@ -142,6 +145,7 @@ export async function startRecording(): Promise<void> {
         viewport: app.viewport,
         headed: false,
         emulation: app.emulation,
+        authProfile: useEvidence.getState().activeAuth,
       });
       useApp.getState().patchPreview({ status: 'open', browserVersion: info.browserVersion, url });
     }

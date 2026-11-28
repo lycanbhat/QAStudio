@@ -12,15 +12,17 @@ use std::sync::Arc;
 
 use qa_core::{CoreEvent, Sidecar, SidecarConfig, SidecarStatus};
 use qa_protocol::{
-    BrowserDisconnectedParams, LoadState, LogLevel, LogParams, PageClosedParams, PageCrashedParams,
-    PageLoadStateParams, PageNavigatedParams, RecorderStepParams, StepHighlightParams,
+    BrowserDisconnectedParams, LoadState, LogLevel, LogParams, NetworkEventParams, PageClosedParams,
+    PageConsoleParams, PageCrashedParams, PageErrorParams, PageLoadStateParams, PageNavigatedParams,
+    RecorderStepParams, StepHighlightParams,
 };
 use tauri::{AppHandle, Manager, RunEvent};
 use tauri_specta::{Event, collect_commands, collect_events};
 use tokio::sync::mpsc;
 
 use crate::dto::{
-    BoxRect, LoadPhase, LogLevelKind, PreviewClosedEvent, PreviewLoadEvent, PreviewNavigatedEvent,
+    BoxRect, BrowserInstallEvent, LoadPhase, LogLevelKind, NetworkItemEvent, PageConsoleEvent,
+    PageErrorEvent, PlanNotificationEvent, PreviewClosedEvent, PreviewLoadEvent, PreviewNavigatedEvent,
     PreviewOpenedEvent, RecorderStepEvent, RunProgressEvent, SidecarLogEvent, SidecarStatusEvent,
     StepHighlightEvent,
 };
@@ -39,11 +41,36 @@ fn init_tracing() {
     let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
 }
 
-/// Dev: run the TS sidecar from the repo. Packaged builds (Phase 9) will point at
-/// the bundled Node runtime and sidecar. Both can be overridden by env vars.
-fn sidecar_config() -> SidecarConfig {
-    let node = std::env::var_os("QASTUDIO_NODE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("node"));
-    let entry = std::env::var("QASTUDIO_SIDECAR_ENTRY").unwrap_or_else(|_| {
+pub fn node_binary(app: Option<&AppHandle>) -> PathBuf {
+    if let Some(p) = std::env::var_os("QASTUDIO_NODE").filter(|v| !v.is_empty()) {
+        return PathBuf::from(p);
+    }
+    if let Some(res) = app.and_then(|a| a.path().resource_dir().ok()) {
+        #[cfg(target_os = "windows")]
+        let bundled = res.join("runtime/node.exe");
+        #[cfg(not(target_os = "windows"))]
+        let bundled = res.join("runtime/node");
+        if bundled.is_file() {
+            return bundled;
+        }
+    }
+    PathBuf::from("node")
+}
+
+/// Resolve bundled Node runtime + sidecar entrypoint in packaged builds, or repo dev paths.
+fn sidecar_config(app: Option<&AppHandle>) -> SidecarConfig {
+    let node = node_binary(app);
+    let entry = std::env::var("QASTUDIO_SIDECAR_ENTRY").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| {
+        if let Some(res) = app.and_then(|a| a.path().resource_dir().ok()) {
+            let bundled_ts = res.join("sidecar/src/index.ts");
+            if bundled_ts.is_file() {
+                return bundled_ts.to_string_lossy().into_owned();
+            }
+            let bundled_js = res.join("sidecar/index.mjs");
+            if bundled_js.is_file() {
+                return bundled_js.to_string_lossy().into_owned();
+            }
+        }
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../../sidecar/src/index.ts").to_string()
     });
     let mut cfg = SidecarConfig::new(node, entry);
@@ -108,6 +135,34 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             manage_cmds::secret_set,
             manage_cmds::devices_list,
             manage_cmds::run_debug,
+            manage_cmds::test_evidence,
+            manage_cmds::trace_load,
+            manage_cmds::dom_snapshot_read,
+            manage_cmds::har_export,
+            manage_cmds::preview_set_mocks,
+            manage_cmds::project_mocks_get,
+            manage_cmds::project_mocks_save,
+            manage_cmds::auth_profiles_list,
+            manage_cmds::auth_profile_capture,
+            manage_cmds::auth_profile_delete,
+            manage_cmds::api_send,
+            manage_cmds::a11y_scan,
+            manage_cmds::perf_measure,
+            manage_cmds::perf_lighthouse,
+            manage_cmds::responsive_capture,
+            manage_cmds::visual_approve,
+            manage_cmds::analytics_get,
+            manage_cmds::report_export,
+            manage_cmds::integrations_get,
+            manage_cmds::plans_save,
+            manage_cmds::notifications_save,
+            manage_cmds::tracker_save,
+            manage_cmds::plan_run,
+            manage_cmds::bug_draft_build,
+            manage_cmds::bug_report_submit,
+            manage_cmds::bugs_list,
+            manage_cmds::browsers_check,
+            manage_cmds::browsers_install,
         ])
         .events(collect_events![
             SidecarStatusEvent,
@@ -118,7 +173,12 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PreviewOpenedEvent,
             StepHighlightEvent,
             RunProgressEvent,
-            RecorderStepEvent
+            PlanNotificationEvent,
+            BrowserInstallEvent,
+            RecorderStepEvent,
+            PageConsoleEvent,
+            PageErrorEvent,
+            NetworkItemEvent
         ])
 }
 
@@ -193,6 +253,70 @@ async fn forward_events(app: AppHandle, mut rx: mpsc::UnboundedReceiver<CoreEven
                         && preview.forget(None, Some(&p.session_id)).await
                     {
                         closed(&app, "The page was closed").await;
+                    }
+                }
+                "page.console" => {
+                    if let Some(p) = parse::<PageConsoleParams>(&n.method, n.params)
+                        && preview.is_session(&p.session_id)
+                    {
+                        let _ = PageConsoleEvent {
+                            session_id: p.session_id,
+                            level: p.entry.level,
+                            text: p.entry.text,
+                            url: p.entry.url,
+                            line: p.entry.line.and_then(|v| u32::try_from(v).ok()),
+                            column: p.entry.column.and_then(|v| u32::try_from(v).ok()),
+                            timestamp: p.entry.timestamp,
+                        }
+                        .emit(&app);
+                    }
+                }
+                "page.error" => {
+                    if let Some(p) = parse::<PageErrorParams>(&n.method, n.params)
+                        && preview.is_session(&p.session_id)
+                    {
+                        let _ = PageErrorEvent {
+                            session_id: p.session_id,
+                            name: p.entry.name,
+                            message: p.entry.message,
+                            stack: p.entry.stack,
+                            timestamp: p.entry.timestamp,
+                        }
+                        .emit(&app);
+                    }
+                }
+                "network.event" => {
+                    if let Some(p) = parse::<NetworkEventParams>(&n.method, n.params)
+                        && preview.is_session(&p.session_id)
+                    {
+                        let e = p.entry;
+                        let _ = NetworkItemEvent {
+                            session_id: p.session_id,
+                            request_id: e.request_id,
+                            phase: qa_core::model::wire_name(&e.phase),
+                            method: e.method,
+                            url: e.url,
+                            resource_type: e.resource_type,
+                            status: e.status.and_then(|v| i32::try_from(v).ok()),
+                            status_text: e.status_text,
+                            request_headers: e.request_headers.into_iter().collect(),
+                            response_headers: e.response_headers.into_iter().collect(),
+                            post_data: e.post_data,
+                            response_body: e.response_body,
+                            response_body_truncated: e.response_body_truncated.unwrap_or(false),
+                            mime_type: e.mime_type,
+                            duration_ms: e.duration_ms,
+                            size_bytes: e.size_bytes.map(|v| {
+                                #[allow(clippy::cast_precision_loss)]
+                                {
+                                    v as f64
+                                }
+                            }),
+                            error_text: e.error_text,
+                            mocked: e.mocked.unwrap_or(false),
+                            timestamp: e.timestamp,
+                        }
+                        .emit(&app);
                     }
                 }
                 "browser.disconnected" => {
@@ -284,11 +408,19 @@ pub fn run() -> ExitCode {
             builder.mount_events(app);
             let (tx, rx) = mpsc::unbounded_channel();
             let runtime = tauri::async_runtime::handle();
-            let sidecar = Sidecar::start(sidecar_config(), tx, runtime.inner());
+            let sidecar = Sidecar::start(sidecar_config(Some(app.handle())), tx, runtime.inner());
             let preview = Arc::new(Preview::new(sidecar.clone()));
             tauri::async_runtime::spawn(forward_events(app.handle().clone(), rx, preview.clone()));
             let workspace =
                 Arc::new(workspace::Workspace::new(app.handle().clone(), sidecar.clone(), preview.clone()));
+            let sched_ws = workspace.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+                loop {
+                    tick.tick().await;
+                    sched_ws.scheduler_tick().await;
+                }
+            });
             app.manage(AppState { sidecar, preview, workspace, manual: tokio::sync::Mutex::new(None) });
             Ok(())
         })

@@ -75,10 +75,43 @@ export const commands = {
 	secretSet: (environment: string, name: string, value: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_set", { environment, name, value }, options),
 	devicesList: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceInfoDto[]>("devices_list", undefined, options),
 	runDebug: (command: DebugCommand_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<void>("run_debug", { command }, options),
+	testEvidence: (testResultId: string, options?: InvokeOptions) => __TAURI_INVOKE<TestEvidence_Serialize>("test_evidence", { testResultId }, options),
+	traceLoad: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<TraceData_Serialize>("trace_load", { path }, options),
+	domSnapshotRead: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("dom_snapshot_read", { path }, options),
+	harExport: (entries: NetworkRecord_Deserialize[], browser: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("har_export", { entries, browser, path }, options),
+	previewSetMocks: (mocks: MockRuleDto_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_set_mocks", { mocks }, options),
+	projectMocksGet: (options?: InvokeOptions) => __TAURI_INVOKE<MockRuleDto_Serialize[]>("project_mocks_get", undefined, options),
+	projectMocksSave: (mocks: MockRuleDto_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<MockRuleDto_Serialize[]>("project_mocks_save", { mocks }, options),
+	authProfilesList: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("auth_profiles_list", undefined, options),
+	authProfileCapture: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("auth_profile_capture", { name }, options),
+	authProfileDelete: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("auth_profile_delete", { name }, options),
+	apiSend: (req: ApiRequestDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ApiResponseDto>("api_send", { req }, options),
+	a11yScan: (selector: string | null, options?: InvokeOptions) => __TAURI_INVOKE<A11yResultDto_Serialize>("a11y_scan", { selector }, options),
+	perfMeasure: (options?: InvokeOptions) => __TAURI_INVOKE<PerfMetricsDto_Serialize>("perf_measure", undefined, options),
+	perfLighthouse: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<LighthouseResultDto_Serialize>("perf_lighthouse", { url }, options),
+	responsiveCapture: (viewports: ResponsiveViewportDto[], fullPage: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ResponsiveShotDto[]>("responsive_capture", { viewports, fullPage }, options),
+	visualApprove: (actualPath: string, baselinePath: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("visual_approve", { actualPath, baselinePath }, options),
+	analyticsGet: (limitRuns: number | null, options?: InvokeOptions) => __TAURI_INVOKE<AnalyticsReport_Serialize>("analytics_get", { limitRuns }, options),
+	reportExport: (runId: string, format: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("report_export", { runId, format, path }, options),
+	integrationsGet: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectIntegrationsDto_Serialize>("integrations_get", undefined, options),
+	plansSave: (plans: TestPlanDto_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<ProjectIntegrationsDto_Serialize>("plans_save", { plans }, options),
+	notificationsSave: (cfg: NotifyConfigDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProjectIntegrationsDto_Serialize>("notifications_save", { cfg }, options),
+	trackerSave: (input: IssueTrackerInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProjectIntegrationsDto_Serialize>("tracker_save", { input }, options),
+	planRun: (planId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("plan_run", { planId }, options),
+	bugDraftBuild: (runId: string, testResultId: string, stepIndex: number, options?: InvokeOptions) => __TAURI_INVOKE<BugDraftDto_Serialize>("bug_draft_build", { runId, testResultId, stepIndex }, options),
+	bugReportSubmit: (runId: string, testResultId: string, stepIndex: number, draft: BugDraftDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LinkedBugRecord>("bug_report_submit", { runId, testResultId, stepIndex, draft }, options),
+	bugsList: (runId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<LinkedBugRecord[]>("bugs_list", { runId }, options),
+	browsersCheck: (options?: InvokeOptions) => __TAURI_INVOKE<BrowserStatusDto_Serialize[]>("browsers_check", undefined, options),
+	browsersInstall: (browser: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("browsers_install", { browser }, options),
 };
 
 /** Events */
 export const events = {
+	browserInstallEvent: makeEvent<BrowserInstallEvent, BrowserInstallEvent>("browser-install-event"),
+	networkItemEvent: makeEvent<NetworkItemEvent_Serialize, NetworkItemEvent_Deserialize>("network-item-event"),
+	pageConsoleEvent: makeEvent<PageConsoleEvent_Serialize, PageConsoleEvent_Deserialize>("page-console-event"),
+	pageErrorEvent: makeEvent<PageErrorEvent_Serialize, PageErrorEvent_Deserialize>("page-error-event"),
+	planNotificationEvent: makeEvent<PlanNotificationEvent, PlanNotificationEvent>("plan-notification-event"),
 	previewClosedEvent: makeEvent<PreviewClosedEvent, PreviewClosedEvent>("preview-closed-event"),
 	previewLoadEvent: makeEvent<PreviewLoadEvent, PreviewLoadEvent>("preview-load-event"),
 	previewNavigatedEvent: makeEvent<PreviewNavigatedEvent, PreviewNavigatedEvent>("preview-navigated-event"),
@@ -91,11 +124,193 @@ export const events = {
 };
 
 /* Types */
+export type A11yBoxDto = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
+export type A11yNodeDto = A11yNodeDto_Serialize | A11yNodeDto_Deserialize;
+
+export type A11yNodeDto_Deserialize = {
+	html: string,
+	target: string[],
+	failureSummary?: string | null,
+	boxRect?: A11yBoxDto | null,
+};
+
+export type A11yNodeDto_Serialize = {
+	html: string,
+	target: string[],
+	failureSummary: string | null,
+	boxRect: A11yBoxDto | null,
+};
+
+export type A11yResultDto = A11yResultDto_Serialize | A11yResultDto_Deserialize;
+
+export type A11yResultDto_Deserialize = {
+	url: string,
+	title: string,
+	passesCount: number,
+	incompleteCount: number,
+	violations: A11yViolationDto_Deserialize[],
+	timestamp: number | null,
+};
+
+export type A11yResultDto_Serialize = {
+	url: string,
+	title: string,
+	passesCount: number,
+	incompleteCount: number,
+	violations: A11yViolationDto_Serialize[],
+	timestamp: number | null,
+};
+
+export type A11yViolationDto = A11yViolationDto_Serialize | A11yViolationDto_Deserialize;
+
+export type A11yViolationDto_Deserialize = {
+	id: string,
+	impact: string,
+	description: string,
+	help: string,
+	helpUrl: string,
+	tags: string[],
+	nodes: A11yNodeDto_Deserialize[],
+};
+
+export type A11yViolationDto_Serialize = {
+	id: string,
+	impact: string,
+	description: string,
+	help: string,
+	helpUrl: string,
+	tags: string[],
+	nodes: A11yNodeDto_Serialize[],
+};
+
+export type AnalyticsReport = AnalyticsReport_Serialize | AnalyticsReport_Deserialize;
+
+export type AnalyticsReport_Deserialize = {
+	trends: RunTrendPoint_Deserialize[],
+	flaky: FlakyTestMetric[],
+	slowest: SlowestTestMetric[],
+	tags: TagCoverageMetric[],
+	requirements: ReqCoverageMetric_Deserialize[],
+};
+
+export type AnalyticsReport_Serialize = {
+	trends: RunTrendPoint_Serialize[],
+	flaky: FlakyTestMetric[],
+	slowest: SlowestTestMetric[],
+	tags: TagCoverageMetric[],
+	requirements: ReqCoverageMetric_Serialize[],
+};
+
+export type ApiAuthDto = ApiAuthDto_Serialize | ApiAuthDto_Deserialize;
+
+export type ApiAuthDto_Deserialize = {
+	authType: string,
+	token?: string | null,
+	username?: string | null,
+	password?: string | null,
+	headerName?: string | null,
+};
+
+export type ApiAuthDto_Serialize = {
+	authType: string,
+	token: string | null,
+	username: string | null,
+	password: string | null,
+	headerName: string | null,
+};
+
+export type ApiRequestDto = ApiRequestDto_Serialize | ApiRequestDto_Deserialize;
+
+export type ApiRequestDto_Deserialize = {
+	url: string,
+	method: string,
+	headers: { [key in string]: string },
+	body?: string | null,
+	auth?: ApiAuthDto_Deserialize | null,
+	usePreviewCookies: boolean,
+};
+
+export type ApiRequestDto_Serialize = {
+	url: string,
+	method: string,
+	headers: { [key in string]: string },
+	body: string | null,
+	auth: ApiAuthDto_Serialize | null,
+	usePreviewCookies: boolean,
+};
+
+export type ApiResponseDto = {
+	url: string,
+	status: number,
+	statusText: string,
+	headers: { [key in string]: string },
+	body: string,
+	durationMs: number | null,
+	sizeBytes: number | null,
+};
+
 export type BoxRect = {
 	x: number | null,
 	y: number | null,
 	width: number | null,
 	height: number | null,
+};
+
+export type BrowserInstallEvent = {
+	browser: string,
+	line: string,
+	done: boolean,
+	ok: boolean,
+};
+
+export type BrowserStatusDto = BrowserStatusDto_Serialize | BrowserStatusDto_Deserialize;
+
+export type BrowserStatusDto_Deserialize = {
+	browser: string,
+	installed: boolean,
+	path?: string | null,
+};
+
+export type BrowserStatusDto_Serialize = {
+	browser: string,
+	installed: boolean,
+	path: string | null,
+};
+
+export type BugDraftDto = BugDraftDto_Serialize | BugDraftDto_Deserialize;
+
+export type BugDraftDto_Deserialize = {
+	title: string,
+	environment: string,
+	browser: string,
+	url?: string | null,
+	expected?: string | null,
+	actual?: string | null,
+	errorMessage?: string | null,
+	stepsToReproduce: string[],
+	consoleLogs: string[],
+	networkErrors: string[],
+	attachmentPaths: string[],
+};
+
+export type BugDraftDto_Serialize = {
+	title: string,
+	environment: string,
+	browser: string,
+	url: string | null,
+	expected: string | null,
+	actual: string | null,
+	errorMessage: string | null,
+	stepsToReproduce: string[],
+	consoleLogs: string[],
+	networkErrors: string[],
+	attachmentPaths: string[],
 };
 
 /**  Fields to change on many tests at once. `None` leaves a field alone. */
@@ -144,6 +359,26 @@ export type CommandError_Serialize = {
 	/**  JSON-RPC error code when the sidecar rejected the request. */
 	code: number | null,
 	message: string,
+};
+
+export type ConsoleRecord = ConsoleRecord_Serialize | ConsoleRecord_Deserialize;
+
+export type ConsoleRecord_Deserialize = {
+	level: string,
+	text: string,
+	url?: string | null,
+	line?: number | null,
+	col?: number | null,
+	timestamp: number | null,
+};
+
+export type ConsoleRecord_Serialize = {
+	level: string,
+	text: string,
+	url: string | null,
+	line: number | null,
+	col: number | null,
+	timestamp: number | null,
 };
 
 export type CustomFieldInfo = {
@@ -269,6 +504,18 @@ export type EnvironmentInput_Serialize = {
 	secrets: string[],
 };
 
+export type EvidenceModeKind = "never" | "onFailure" | "always";
+
+export type FlakyTestMetric = {
+	testId: string,
+	title: string,
+	totalRuns: number,
+	passedCount: number,
+	failedCount: number,
+	retriedPassCount: number,
+	flakyRate: number | null,
+};
+
 /**  A folder under `tests/`, including empty ones. */
 export type FolderEntry = FolderEntry_Serialize | FolderEntry_Deserialize;
 
@@ -302,11 +549,88 @@ export type ImportSummary_Serialize = {
 	warnings: string[],
 };
 
+export type IssueTrackerDto = IssueTrackerDto_Serialize | IssueTrackerDto_Deserialize;
+
+export type IssueTrackerDto_Deserialize = {
+	kind: string,
+	url: string,
+	projectKey: string,
+	username?: string | null,
+	issueType?: string | null,
+	secretName: string,
+	hasToken: boolean,
+};
+
+export type IssueTrackerDto_Serialize = {
+	kind: string,
+	url: string,
+	projectKey: string,
+	username: string | null,
+	issueType: string | null,
+	secretName: string,
+	hasToken: boolean,
+};
+
+export type IssueTrackerInput = IssueTrackerInput_Serialize | IssueTrackerInput_Deserialize;
+
+export type IssueTrackerInput_Deserialize = {
+	kind: string,
+	url: string,
+	projectKey: string,
+	username?: string | null,
+	issueType?: string | null,
+	secretName?: string | null,
+	token?: string | null,
+};
+
+export type IssueTrackerInput_Serialize = {
+	kind: string,
+	url: string,
+	projectKey: string,
+	username: string | null,
+	issueType: string | null,
+	secretName: string | null,
+	token: string | null,
+};
+
 export type KeyInput = {
 	down: boolean,
 	key: string,
 	code: string,
 	modifiers: number,
+};
+
+export type LighthouseResultDto = LighthouseResultDto_Serialize | LighthouseResultDto_Deserialize;
+
+export type LighthouseResultDto_Deserialize = {
+	available: boolean,
+	reason?: string | null,
+	performance?: number | null,
+	accessibility?: number | null,
+	bestPractices?: number | null,
+	seo?: number | null,
+};
+
+export type LighthouseResultDto_Serialize = {
+	available: boolean,
+	reason: string | null,
+	performance: number | null,
+	accessibility: number | null,
+	bestPractices: number | null,
+	seo: number | null,
+};
+
+export type LinkedBugRecord = {
+	id: string,
+	runId: string,
+	testResultId: string,
+	testId: string,
+	stepIndex: number,
+	tracker: string,
+	issueKey: string,
+	issueUrl: string,
+	title: string,
+	createdAt: number | null,
 };
 
 export type LoadPhase = "loading" | "domcontentloaded" | "load";
@@ -354,6 +678,34 @@ export type ManualStepInfo_Serialize = {
 	expected: string | null,
 } & RunStepInfo;
 
+export type MockRuleDto = MockRuleDto_Serialize | MockRuleDto_Deserialize;
+
+export type MockRuleDto_Deserialize = {
+	id?: string | null,
+	enabled: boolean,
+	url: string,
+	method?: string | null,
+	status?: number | null,
+	headers: { [key in string]: string },
+	contentType?: string | null,
+	body?: string | null,
+	delayMs?: number | null,
+	abort: boolean,
+};
+
+export type MockRuleDto_Serialize = {
+	id: string | null,
+	enabled: boolean,
+	url: string,
+	method: string | null,
+	status: number | null,
+	headers: { [key in string]: string },
+	contentType: string | null,
+	body: string | null,
+	delayMs: number | null,
+	abort: boolean,
+};
+
 export type MouseButtonKind = "none" | "left" | "middle" | "right" | "back" | "forward";
 
 /**  Mouse input in page CSS pixels (the UI does the canvas -> page mapping). */
@@ -371,6 +723,110 @@ export type MouseInput = {
 
 export type MouseKind = "move" | "down" | "up" | "wheel";
 
+export type NetworkItemEvent = NetworkItemEvent_Serialize | NetworkItemEvent_Deserialize;
+
+export type NetworkItemEvent_Deserialize = {
+	sessionId: string,
+	requestId: string,
+	phase: string,
+	method: string,
+	url: string,
+	resourceType: string,
+	status?: number | null,
+	statusText?: string | null,
+	requestHeaders: { [key in string]: string },
+	responseHeaders: { [key in string]: string },
+	postData?: string | null,
+	responseBody?: string | null,
+	responseBodyTruncated: boolean,
+	mimeType?: string | null,
+	durationMs?: number | null,
+	sizeBytes?: number | null,
+	errorText?: string | null,
+	mocked: boolean,
+	timestamp: number | null,
+};
+
+export type NetworkItemEvent_Serialize = {
+	sessionId: string,
+	requestId: string,
+	phase: string,
+	method: string,
+	url: string,
+	resourceType: string,
+	status: number | null,
+	statusText: string | null,
+	requestHeaders: { [key in string]: string },
+	responseHeaders: { [key in string]: string },
+	postData: string | null,
+	responseBody: string | null,
+	responseBodyTruncated: boolean,
+	mimeType: string | null,
+	durationMs: number | null,
+	sizeBytes: number | null,
+	errorText: string | null,
+	mocked: boolean,
+	timestamp: number | null,
+};
+
+export type NetworkRecord = NetworkRecord_Serialize | NetworkRecord_Deserialize;
+
+export type NetworkRecord_Deserialize = {
+	requestId: string,
+	method: string,
+	url: string,
+	resourceType: string,
+	status?: number | null,
+	statusText?: string | null,
+	requestHeaders: { [key in string]: string },
+	responseHeaders: { [key in string]: string },
+	postData?: string | null,
+	responseBody?: string | null,
+	responseBodyTruncated: boolean,
+	mimeType?: string | null,
+	durationMs?: number | null,
+	sizeBytes?: number | null,
+	errorText?: string | null,
+	mocked: boolean,
+	timestamp: number | null,
+};
+
+export type NetworkRecord_Serialize = {
+	requestId: string,
+	method: string,
+	url: string,
+	resourceType: string,
+	status: number | null,
+	statusText: string | null,
+	requestHeaders: { [key in string]: string },
+	responseHeaders: { [key in string]: string },
+	postData: string | null,
+	responseBody: string | null,
+	responseBodyTruncated: boolean,
+	mimeType: string | null,
+	durationMs: number | null,
+	sizeBytes: number | null,
+	errorText: string | null,
+	mocked: boolean,
+	timestamp: number | null,
+};
+
+export type NotifyConfigDto = NotifyConfigDto_Serialize | NotifyConfigDto_Deserialize;
+
+export type NotifyConfigDto_Deserialize = {
+	desktop: boolean,
+	slackWebhook?: string | null,
+	teamsWebhook?: string | null,
+	onFailureOnly: boolean,
+};
+
+export type NotifyConfigDto_Serialize = {
+	desktop: boolean,
+	slackWebhook: string | null,
+	teamsWebhook: string | null,
+	onFailureOnly: boolean,
+};
+
 export type OpenRequest = OpenRequest_Serialize | OpenRequest_Deserialize;
 
 export type OpenRequest_Deserialize = {
@@ -380,6 +836,7 @@ export type OpenRequest_Deserialize = {
 	/**  Show a real browser window in addition to the in-app preview. */
 	headed: boolean,
 	emulation?: EmulationInput_Deserialize | null,
+	authProfile?: string | null,
 };
 
 export type OpenRequest_Serialize = {
@@ -389,9 +846,103 @@ export type OpenRequest_Serialize = {
 	/**  Show a real browser window in addition to the in-app preview. */
 	headed: boolean,
 	emulation: EmulationInput_Serialize | null,
+	authProfile: string | null,
+};
+
+export type PageConsoleEvent = PageConsoleEvent_Serialize | PageConsoleEvent_Deserialize;
+
+export type PageConsoleEvent_Deserialize = {
+	sessionId: string,
+	level: string,
+	text: string,
+	url?: string | null,
+	line?: number | null,
+	column?: number | null,
+	timestamp: number | null,
+};
+
+export type PageConsoleEvent_Serialize = {
+	sessionId: string,
+	level: string,
+	text: string,
+	url: string | null,
+	line: number | null,
+	column: number | null,
+	timestamp: number | null,
+};
+
+export type PageErrorEvent = PageErrorEvent_Serialize | PageErrorEvent_Deserialize;
+
+export type PageErrorEvent_Deserialize = {
+	sessionId: string,
+	name: string,
+	message: string,
+	stack?: string | null,
+	timestamp: number | null,
+};
+
+export type PageErrorEvent_Serialize = {
+	sessionId: string,
+	name: string,
+	message: string,
+	stack: string | null,
+	timestamp: number | null,
+};
+
+export type PageErrorRecord = PageErrorRecord_Serialize | PageErrorRecord_Deserialize;
+
+export type PageErrorRecord_Deserialize = {
+	name: string,
+	message: string,
+	stack?: string | null,
+	timestamp: number | null,
+};
+
+export type PageErrorRecord_Serialize = {
+	name: string,
+	message: string,
+	stack: string | null,
+	timestamp: number | null,
 };
 
 export type PauseReason = "breakpoint" | "requested" | "stepping" | "failed";
+
+export type PerfMetricsDto = PerfMetricsDto_Serialize | PerfMetricsDto_Deserialize;
+
+export type PerfMetricsDto_Deserialize = {
+	url: string,
+	ttfbMs?: number | null,
+	fcpMs?: number | null,
+	lcpMs?: number | null,
+	cls?: number | null,
+	inpMs?: number | null,
+	domContentLoadedMs?: number | null,
+	loadMs?: number | null,
+	transferBytes?: number | null,
+	resourceCount: number,
+	timestamp: number | null,
+};
+
+export type PerfMetricsDto_Serialize = {
+	url: string,
+	ttfbMs: number | null,
+	fcpMs: number | null,
+	lcpMs: number | null,
+	cls: number | null,
+	inpMs: number | null,
+	domContentLoadedMs: number | null,
+	loadMs: number | null,
+	transferBytes: number | null,
+	resourceCount: number,
+	timestamp: number | null,
+};
+
+export type PlanNotificationEvent = {
+	runId: string,
+	title: string,
+	body: string,
+	passed: boolean,
+};
 
 export type PreviewBrowser = "chromium" | "chrome" | "msedge" | "firefox" | "webkit";
 
@@ -451,12 +1002,48 @@ export type ProjectInfo_Serialize = {
 	git: boolean,
 };
 
+export type ProjectIntegrationsDto = ProjectIntegrationsDto_Serialize | ProjectIntegrationsDto_Deserialize;
+
+export type ProjectIntegrationsDto_Deserialize = {
+	plans: TestPlanDto_Deserialize[],
+	notifications: NotifyConfigDto_Deserialize,
+	tracker?: IssueTrackerDto_Deserialize | null,
+};
+
+export type ProjectIntegrationsDto_Serialize = {
+	plans: TestPlanDto_Serialize[],
+	notifications: NotifyConfigDto_Serialize,
+	tracker: IssueTrackerDto_Serialize | null,
+};
+
 /**  The recorder captured an action in the previewed page. */
 export type RecorderStepEvent = {
 	sessionId: string,
 	/**  A `Step` (from @qastudio/protocol) as JSON. */
 	stepJson: string,
 	replaceCount: number,
+};
+
+export type ReqCoverageMetric = ReqCoverageMetric_Serialize | ReqCoverageMetric_Deserialize;
+
+export type ReqCoverageMetric_Deserialize = {
+	id: string,
+	title?: string | null,
+	total: number,
+	passed: number,
+	failed: number,
+	notRun: number,
+	uncovered: boolean,
+};
+
+export type ReqCoverageMetric_Serialize = {
+	id: string,
+	title: string | null,
+	total: number,
+	passed: number,
+	failed: number,
+	notRun: number,
+	uncovered: boolean,
 };
 
 export type RequirementInfo = RequirementInfo_Serialize | RequirementInfo_Deserialize;
@@ -469,6 +1056,19 @@ export type RequirementInfo_Deserialize = {
 export type RequirementInfo_Serialize = {
 	id: string,
 	title: string | null,
+};
+
+export type ResponsiveShotDto = {
+	name: string,
+	width: number,
+	height: number,
+	dataUrl: string,
+};
+
+export type ResponsiveViewportDto = {
+	name: string,
+	width: number,
+	height: number,
 };
 
 export type Revision = {
@@ -496,12 +1096,12 @@ export type RunEvent = RunEvent_Serialize | RunEvent_Deserialize;
 /**  Progress of a run, in order. Persisted state is in the store; these drive the live UI. */
 export type RunEvent_Deserialize = { type: "runStarted"; runId: string; name: string; tests: RunTestInfo[] } | { type: "testStarted"; runId: string; testResultId: string; sessionId?: string | null } | 
 /**  A failed test is being tried again under a new result id. */
-{ type: "testRetrying"; runId: string; testResultId: string; newTestResultId: string; attempt: number } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Deserialize } | { type: "paused"; runId: string; testResultId: string; stepIndex: number; reason: PauseReason } | { type: "resumed"; runId: string } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error?: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
+{ type: "testRetrying"; runId: string; testResultId: string; newTestResultId: string; attempt: number } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Deserialize } | { type: "paused"; runId: string; testResultId: string; stepIndex: number; reason: PauseReason } | { type: "resumed"; runId: string } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error?: string | null; videoPath?: string | null; tracePath?: string | null; harPath?: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
 
 /**  Progress of a run, in order. Persisted state is in the store; these drive the live UI. */
 export type RunEvent_Serialize = { type: "runStarted"; runId: string; name: string; tests: RunTestInfo[] } | { type: "testStarted"; runId: string; testResultId: string; sessionId: string | null } | 
 /**  A failed test is being tried again under a new result id. */
-{ type: "testRetrying"; runId: string; testResultId: string; newTestResultId: string; attempt: number } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Serialize } | { type: "paused"; runId: string; testResultId: string; stepIndex: number; reason: PauseReason } | { type: "resumed"; runId: string } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
+{ type: "testRetrying"; runId: string; testResultId: string; newTestResultId: string; attempt: number } | { type: "stepStarted"; runId: string; testResultId: string; stepIndex: number } | { type: "stepFinished"; runId: string; testResultId: string; step: StepRecord_Serialize } | { type: "paused"; runId: string; testResultId: string; stepIndex: number; reason: PauseReason } | { type: "resumed"; runId: string } | { type: "testFinished"; runId: string; testResultId: string; status: Status; durationMs: number | null; error: string | null; videoPath: string | null; tracePath: string | null; harPath: string | null } | { type: "runFinished"; runId: string; status: Status; passed: number; failed: number; skipped: number; durationMs: number | null };
 
 /**  Live progress of a test run. */
 export type RunProgressEvent = RunProgressEvent_Serialize | RunProgressEvent_Deserialize;
@@ -528,6 +1128,10 @@ export type RunStartRequest_Deserialize = {
 	/**  Run headless in the background instead of in the preview. */
 	background?: boolean | null,
 	debug?: DebugInput_Deserialize | null,
+	video?: EvidenceModeKind | null,
+	trace?: EvidenceModeKind | null,
+	domSnapshotOnFailure?: boolean | null,
+	mocks?: MockRuleDto_Deserialize[],
 };
 
 export type RunStartRequest_Serialize = {
@@ -544,6 +1148,10 @@ export type RunStartRequest_Serialize = {
 	/**  Run headless in the background instead of in the preview. */
 	background: boolean | null,
 	debug: DebugInput_Serialize | null,
+	video: EvidenceModeKind | null,
+	trace: EvidenceModeKind | null,
+	domSnapshotOnFailure: boolean | null,
+	mocks: MockRuleDto_Serialize[],
 };
 
 export type RunStepInfo = {
@@ -602,6 +1210,34 @@ export type RunTestInfo = {
 	title: string,
 	path: string,
 	steps: RunStepInfo[],
+};
+
+export type RunTrendPoint = RunTrendPoint_Serialize | RunTrendPoint_Deserialize;
+
+export type RunTrendPoint_Deserialize = {
+	runId: string,
+	name: string,
+	status: Status,
+	startedAt: number | null,
+	passed: number,
+	failed: number,
+	skipped: number,
+	total: number,
+	passRate: number | null,
+	durationMs?: number | null,
+};
+
+export type RunTrendPoint_Serialize = {
+	runId: string,
+	name: string,
+	status: Status,
+	startedAt: number | null,
+	passed: number,
+	failed: number,
+	skipped: number,
+	total: number,
+	passRate: number | null,
+	durationMs: number | null,
 };
 
 export type SecretInfo = {
@@ -668,6 +1304,14 @@ export type SidecarStatusEvent_Serialize = {
 	nodeVersion: string | null,
 };
 
+export type SlowestTestMetric = {
+	testId: string,
+	title: string,
+	avgDurationMs: number | null,
+	maxDurationMs: number | null,
+	runsCount: number,
+};
+
 /**  Status of a run, a test result or a step result (each uses a subset). */
 export type Status = "queued" | "running" | "passed" | "failed" | "skipped" | "stopped" | "error" | "interrupted" | 
 /**  Manual verdict: the step could not be executed. */
@@ -699,6 +1343,11 @@ export type StepRecord_Deserialize = {
 	actual?: string | null,
 	skipReason?: string | null,
 	screenshotPath?: string | null,
+	domSnapshotPath?: string | null,
+	visualBaselinePath?: string | null,
+	visualActualPath?: string | null,
+	visualDiffPath?: string | null,
+	visualDiffPercent?: number | null,
 	healedWith?: number | null,
 	url?: string | null,
 	/**  Judged by a person (manual run) rather than automation. */
@@ -724,6 +1373,11 @@ export type StepRecord_Serialize = {
 	actual: string | null,
 	skipReason: string | null,
 	screenshotPath: string | null,
+	domSnapshotPath: string | null,
+	visualBaselinePath: string | null,
+	visualActualPath: string | null,
+	visualDiffPath: string | null,
+	visualDiffPercent: number | null,
 	healedWith: number | null,
 	url: string | null,
 	/**  Judged by a person (manual run) rather than automation. */
@@ -732,6 +1386,14 @@ export type StepRecord_Serialize = {
 	notes: string | null,
 	/**  Attachment file paths (screenshots added by the tester). */
 	attachments: string[],
+};
+
+export type TagCoverageMetric = {
+	tag: string,
+	total: number,
+	passed: number,
+	failed: number,
+	notRun: number,
 };
 
 export type TestDetail = TestDetail_Serialize | TestDetail_Deserialize;
@@ -801,6 +1463,58 @@ export type TestEntry_Serialize = {
 	error: string | null,
 };
 
+export type TestEvidence = TestEvidence_Serialize | TestEvidence_Deserialize;
+
+export type TestEvidence_Deserialize = {
+	videoPath?: string | null,
+	tracePath?: string | null,
+	harPath?: string | null,
+	console: ConsoleRecord_Deserialize[],
+	errors: PageErrorRecord_Deserialize[],
+	network: NetworkRecord_Deserialize[],
+};
+
+export type TestEvidence_Serialize = {
+	videoPath: string | null,
+	tracePath: string | null,
+	harPath: string | null,
+	console: ConsoleRecord_Serialize[],
+	errors: PageErrorRecord_Serialize[],
+	network: NetworkRecord_Serialize[],
+};
+
+export type TestPlanDto = TestPlanDto_Serialize | TestPlanDto_Deserialize;
+
+export type TestPlanDto_Deserialize = {
+	id: string,
+	name: string,
+	testIds: string[],
+	folders: string[],
+	tags: string[],
+	env?: string | null,
+	browser?: string | null,
+	workers?: number | null,
+	retries?: number | null,
+	scheduleCron?: string | null,
+	scheduleEnabled: boolean,
+	notify?: NotifyConfigDto_Deserialize | null,
+};
+
+export type TestPlanDto_Serialize = {
+	id: string,
+	name: string,
+	testIds: string[],
+	folders: string[],
+	tags: string[],
+	env: string | null,
+	browser: string | null,
+	workers: number | null,
+	retries: number | null,
+	scheduleCron: string | null,
+	scheduleEnabled: boolean,
+	notify: NotifyConfigDto_Serialize | null,
+};
+
 export type TestResultDetail = TestResultDetail_Serialize | TestResultDetail_Deserialize;
 
 export type TestResultDetail_Deserialize = {
@@ -815,6 +1529,9 @@ export type TestResultDetail_Deserialize = {
 	durationMs?: number | null,
 	errorMessage?: string | null,
 	artifactDir?: string | null,
+	videoPath?: string | null,
+	tracePath?: string | null,
+	harPath?: string | null,
 	steps: StepRecord_Deserialize[],
 	/**  Attachments not tied to a step. */
 	attachments: string[],
@@ -832,9 +1549,67 @@ export type TestResultDetail_Serialize = {
 	durationMs: number | null,
 	errorMessage: string | null,
 	artifactDir: string | null,
+	videoPath: string | null,
+	tracePath: string | null,
+	harPath: string | null,
 	steps: StepRecord_Serialize[],
 	/**  Attachments not tied to a step. */
 	attachments: string[],
+};
+
+export type TraceAction = TraceAction_Serialize | TraceAction_Deserialize;
+
+export type TraceAction_Deserialize = {
+	callId: string,
+	apiName: string,
+	paramsJson: string,
+	startMs: number | null,
+	endMs: number | null,
+	durationMs: number | null,
+	error?: string | null,
+	beforeHtml?: string | null,
+	afterHtml?: string | null,
+};
+
+export type TraceAction_Serialize = {
+	callId: string,
+	apiName: string,
+	paramsJson: string,
+	startMs: number | null,
+	endMs: number | null,
+	durationMs: number | null,
+	error: string | null,
+	beforeHtml: string | null,
+	afterHtml: string | null,
+};
+
+export type TraceData = TraceData_Serialize | TraceData_Deserialize;
+
+export type TraceData_Deserialize = {
+	browserName: string,
+	playwrightVersion: string,
+	wallTimeMs: number | null,
+	actions: TraceAction_Deserialize[],
+	frames: TraceFrame[],
+	console: ConsoleRecord_Deserialize[],
+	errors: PageErrorRecord_Deserialize[],
+	network: NetworkRecord_Deserialize[],
+};
+
+export type TraceData_Serialize = {
+	browserName: string,
+	playwrightVersion: string,
+	wallTimeMs: number | null,
+	actions: TraceAction_Serialize[],
+	frames: TraceFrame[],
+	console: ConsoleRecord_Serialize[],
+	errors: PageErrorRecord_Serialize[],
+	network: NetworkRecord_Serialize[],
+};
+
+export type TraceFrame = {
+	timestampMs: number | null,
+	dataUrl: string,
 };
 
 export type VariablesInfo = VariablesInfo_Serialize | VariablesInfo_Deserialize;

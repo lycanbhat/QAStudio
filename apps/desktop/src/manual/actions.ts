@@ -4,6 +4,7 @@ import { commands, errorMessage } from '@/ipc';
 import type { Status } from '@/ipc/bindings';
 import { useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
+import { useEvidence } from '@/evidence/store';
 import { useEditor } from '@/editor/store';
 import { stopRecording } from '@/editor/actions';
 import { focusTest, openRun, refreshRuns } from '@/run/actions';
@@ -24,6 +25,7 @@ async function ensurePreview(): Promise<boolean> {
       viewport: app.viewport,
       headed: false,
       emulation: app.emulation,
+      authProfile: useEvidence.getState().activeAuth,
     });
     useApp.getState().patchPreview({ status: 'open', browserVersion: info.browserVersion, url });
     return true;

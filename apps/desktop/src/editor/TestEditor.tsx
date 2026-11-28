@@ -24,6 +24,7 @@ import { useManual } from '@/manual/store';
 import { startManualRun } from '@/manual/actions';
 import { openHistory } from '@/manage/historyStore';
 import { useDebug } from '@/debug/store';
+import { useEvidence } from '@/evidence/store';
 import { debugCommand, startRun } from '@/run/actions';
 import { useApp } from '@/stores/app';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
@@ -144,6 +145,7 @@ function TestData() {
   const draft = useEditor((s) => s.draft);
   const edit = useEditor((s) => s.edit);
   const root = useWorkspace((s) => s.project?.root ?? '');
+  const authProfiles = useEvidence((s) => s.authProfiles);
   if (!draft) return null;
   const vars = Object.entries(draft.variables ?? {});
   const setVars = (pairs: [string, string][]) =>
@@ -270,6 +272,34 @@ function TestData() {
           />
         )}
       </div>
+      <label className="block">
+        <span className="mb-0.5 block text-[11px] text-muted-foreground">
+          Use auth state (load signed-in profile)
+        </span>
+        <Input
+          className="h-8 font-mono"
+          list="qas-auth-profiles"
+          placeholder="e.g. admin"
+          value={draft.useAuth ?? ''}
+          onChange={(e) => edit((t) => ({ ...t, useAuth: e.target.value || undefined }))}
+        />
+        <datalist id="qas-auth-profiles">
+          {authProfiles.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+      </label>
+      <label className="block">
+        <span className="mb-0.5 block text-[11px] text-muted-foreground">
+          Save auth state on pass
+        </span>
+        <Input
+          className="h-8 font-mono"
+          placeholder="e.g. admin"
+          value={draft.saveAuth ?? ''}
+          onChange={(e) => edit((t) => ({ ...t, saveAuth: e.target.value || undefined }))}
+        />
+      </label>
     </>
   );
 }
@@ -398,6 +428,7 @@ export function TestEditor() {
     (s) => s.sidecar?.state === 'ready' || s.sidecar?.state === 'degraded',
   );
   const recording = useEditor((s) => s.recording);
+  const recovery = useEditor((s) => s.recovery);
   const breakpoints = useDebug((s) => (testId ? s.breakpoints[testId] : undefined)) ?? [];
   const canDebug = engineReady && !runActive && !recording && !manualActive && errors.length === 0;
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -497,6 +528,18 @@ export function TestEditor() {
           )}
         </div>
       </div>
+      {recovery && (
+        <div className="flex items-center gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200">
+          <AlertCircle className="size-3.5 shrink-0" />
+          <span>Unsaved changes from an earlier session are available.</span>
+          <Button size="xs" variant="outline" onClick={() => ed.restoreRecovery()}>
+            Restore
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => ed.dismissRecovery()}>
+            Discard
+          </Button>
+        </div>
+      )}
       {errors.length > 0 && (
         <div className="flex items-start gap-2 border-b bg-red-500/5 px-3 py-1.5 text-xs text-red-700 dark:text-red-300">
           <AlertCircle className="mt-0.5 size-3.5 shrink-0" />

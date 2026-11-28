@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   EmulationInput,
+  EvidenceModeKind,
   LogLevelKind,
   PreviewBrowser,
   SidecarStatusEvent,
@@ -53,7 +54,14 @@ interface AppStore {
   environment: string | null;
   emulation: EmulationInput;
   /** Run options. */
-  runOptions: { workers: number; retries: number; background: boolean };
+  runOptions: {
+    workers: number;
+    retries: number;
+    background: boolean;
+    video: EvidenceModeKind;
+    trace: EvidenceModeKind;
+    domSnapshotOnFailure: boolean;
+  };
   stats: PreviewStats;
   logs: LogEntry[];
 
@@ -93,7 +101,14 @@ export const useApp = create<AppStore>((set) => ({
     colorScheme: null,
     throttling: null,
   },
-  runOptions: { workers: 1, retries: 0, background: false },
+  runOptions: {
+    workers: 1,
+    retries: 0,
+    background: false,
+    video: 'onFailure',
+    trace: 'onFailure',
+    domSnapshotOnFailure: true,
+  },
   stats: { fps: 0, latencyMs: 0, frameWidth: 0, frameHeight: 0 },
   logs: [],
 

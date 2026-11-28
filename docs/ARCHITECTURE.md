@@ -166,6 +166,35 @@ Chrome ──CDP screencastFrame──► sidecar ──WS binary──► qa-co
 - **Debugger:** single-test runs in the preview. `DebugOptions` holds breakpoints (step ids), pause-on-failure and `startAt` (earlier steps are recorded as skipped). The runner checks a `DebugCommand` channel before each step: `pause`, `resume`, `step`, `skip`, `retry{stepJson?}` (a failed step re-runs, optionally with the editor's edited version) and `setBreakpoints`. Pauses are announced with `paused{reason}` (`breakpoint`, `requested`, `stepping`, `failed`) and `resumed`.
 - **Cross-browser:** Firefox and WebKit run in preview mode (screenshot screencast, Playwright input, no CDP). Emulation is per session (`session.create.emulation`); changing it in the top bar reopens the preview.
 
+## Evidence and debugging (Phase 6)
+
+- **Live capture (`sidecar/src/evidence.ts`):** every session records `console`, `pageerror`, and `request`/`response`/`requestfailed` events (textual response bodies capped at 256 KB, request payloads at 64 KB) and streams them via `page.console`, `page.error`, and `network.event`. At test end, `session.collectEvidence` flushes pending body reads so the runner persists complete records (with secrets masked) into SQLite (`0003_evidence.sql`) and writes `network.har` (`qa-core::har`).
+- **Route mocking (`sidecar/src/mocks.ts`):** `context.route('**/*', …)` matches enabled `MockRule` entries (project, session, or test-level) by method and URL glob/regex/substring, supporting status, headers, body, delay and abort.
+- **Traces, video, DOM snapshots:** `session.traceStart`/`traceStop` capture `.zip` traces without closing the preview; `qa-core::trace` parses `trace.zip` (`trace.trace`, `trace.network`, screencast JPEGs, and `frame-snapshot` DOM trees) for the built-in `TraceViewer`. `recordVideo` writes `.webm` on `session.close` (including closing the preview's run session when a video is kept). Failed steps capture `page.content()` into `dom-<NNN>-<step>.html`.
+- **Signed-in state reuse:** `session.storageState` saves cookies/localStorage to `.qastudio/auth/<name>.json`, loaded by `session.create.storageStatePath` for tests (`useAuth`/`saveAuth`) or the live preview.
+
+## Specialized testing (Phase 7)
+
+- **API testing (`sidecar/src/api.ts` + `ApiView`):** `callApi` steps and ad-hoc `api.request` RPCs use `page.request` (when a preview or test session exists) or an isolated Playwright `APIRequestContext`, supporting Bearer/Basic/API-key auth, `apiStatus` / `apiBodyContains` / `apiJsonPath` assertions, and `extract` JSON-path variable chaining in `qa-core::runner`.
+- **Visual regression (`crates/qa-core/src/visual.rs` + `VisualDiffDialog`):** `screenshotMatch` captures PNGs into artifacts and compares them in Rust against `<project>/baselines/<name>.png` with per-channel AA tolerance (`> 8`), ignore regions, configurable `%` threshold, and magenta/dimmed diff PNG output (`0004_visual.sql`). The UI supports side-by-side / Diff / Baseline / Actual views and one-click baseline approval (`visual_approve`).
+- **Accessibility (`sidecar/src/a11y.ts` + `A11yView`):** runs `axe-core` inside the page, returning violations grouped by severity along with element bounding boxes for preview overlay highlighting, and supports `a11yScan` automated steps with impact thresholds.
+- **Performance (`sidecar/src/perf.ts` + `PerfView`):** measures Navigation Timing + Web Vitals (`TTFB`, `FCP`, `LCP`, `CLS`, `INP`, resource transfer size) via `perf.measure` and `perfCheck` budget steps, plus optional `lighthouse` CLI invocation (`perf.lighthouse`).
+- **Responsive check (`sidecar/src/responsive.ts` + `ResponsiveDialog`):** `responsive.capture` resizes across selected preset/custom viewports, captures PNG screenshots, and restores the preview viewport cleanly.
+
+## Reporting, integrations, scheduler & CLI (Phase 8)
+
+- **Analytics & coverage (`qa-core::store::Store::analytics` + `DashboardView`):** computes pass-rate trends over recent runs, flaky test detection (tests flipping pass/fail across runs or passing only after retries), slowest tests by average duration, tag coverage, and requirement traceability across persisted SQLite runs (`0005_phase8.sql`).
+- **Reports (`qa-core::reports`):** pure-Rust generators export any run to JUnit XML (`to_junit_xml`), standalone printable HTML with embedded screenshots (`to_html_report`), and multi-page PDF 1.4 (`to_pdf_report`) from both the `Runs` tab and the CLI.
+- **Bug reporting (`qa-core::bugs` + `BugReportDialog`):** pluggable `BugTracker` trait with **Jira** (v3 REST + multipart attachments), **GitHub Issues**, **Azure DevOps**, and **Linear** backends. "Report bug" on any failed step prefills repro steps, expected/actual, environment/browser, console/network logs, and screenshots; created tickets are recorded in SQLite (`linked_bugs`) and tokens live in `KeychainStore`.
+- **Plans, cron scheduler & notifications (`qa-core::schedule`, `qa-core::notify`, `PlansDialog`):** saved `TestPlan` definitions group tests by id, suite/folder, or tag; a background scheduler evaluates 5-field cron expressions while the desktop app is open; completed runs emit desktop notifications (`PlanNotificationEvent`) and post Slack/Microsoft Teams webhooks.
+- **CLI (`crates/qa-cli`, binary `qastudio`):** `qastudio run <plan-or-test|all> --env ... --browser ... --workers ... --retries ... --junit ... --html ... --pdf ...` drives headless runs via `HeadlessProvider` in CI.
+
+## Packaging & app polish (Phase 9)
+
+- **Installers & staging (`.github/workflows/release.yml`, `scripts/package-sidecar.ts`):** cross-OS GitHub Actions matrix builds installers for macOS (`dmg`/`app`), Windows (`msi`/`nsis`), and Linux (`AppImage`/`deb`) plus the `qastudio` CLI binary, staging clean `sidecar/` and `examples/demo-project/` resources. `lib.rs::sidecar_config` and `workspace.rs::demo_project_source` resolve bundled resources cleanly with dev fallback.
+- **On-demand browser setup (`browsers_check`, `browsers_install`):** checks the user Playwright browser cache on startup and streams `playwright-core install <browser>` progress (`BrowserInstallEvent`) to the UI.
+- **App-level polish:** light/dark/system theme (`stores/settings.ts`), `SettingsDialog` (General, Browsers, Shortcuts, Diagnostics), one-click **Copy diagnostics**, crash-safe `localStorage` draft recovery + debounced autosave, first-run onboarding welcome card, and Vite manual chunking + React `lazy`/`Suspense` splitting for Monaco and heavy modals.
+
 ## Engineering conventions
 
 - **Rust:** `clippy -D warnings`. `unwrap`, `expect` and `panic` are denied outside tests. Errors use `thiserror`.

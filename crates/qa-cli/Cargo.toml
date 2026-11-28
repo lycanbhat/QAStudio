@@ -1,0 +1,26 @@
+[package]
+name = "qa-cli"
+description = "QA Studio command-line runner for headless execution and CI reporting"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "qastudio"
+path = "src/main.rs"
+
+[dependencies]
+qa-core.workspace = true
+qa-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

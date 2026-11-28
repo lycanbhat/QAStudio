@@ -66,7 +66,10 @@ function actionOpts(step: Step, extra: Record<string, unknown> = {}): Record<str
 function assertionCode(a: Assertion, stepTarget: Step['target']): string {
   const target = a.target ?? stepTarget;
   const subject = (() => {
-    if (a.type.startsWith('url') || a.type.startsWith('title')) return 'page';
+    if (a.type.startsWith('url') || a.type.startsWith('title') || a.type.startsWith('api')) {
+      return 'page';
+    }
+    if (a.type === 'screenshotMatch') return target ? locatorCode(target) : 'page';
     if (!target) throw new Error(`assertion "${a.type}" needs a target`);
     return locatorCode(target);
   })();
@@ -122,6 +125,24 @@ function assertionCode(a: Assertion, stepTarget: Step['target']): string {
       return one('toHaveTitle', val(v));
     case 'titleContains':
       return one('toHaveTitle', regexLiteral(v, true));
+    case 'screenshotMatch': {
+      const name = a.baseline ? `${a.baseline.replace(/\.png$/i, '')}.png` : undefined;
+      const opts: Record<string, unknown> = {
+        fullPage: !target && a.fullPage ? true : undefined,
+        maxDiffPixelRatio: a.threshold !== undefined ? a.threshold / 100 : undefined,
+        ...timeout,
+      };
+      const args = [name ? str(name) : undefined, obj(opts)].filter(Boolean).join(', ');
+      return `await ${e}.toHaveScreenshot(${args});`;
+    }
+    case 'apiStatus':
+      return `expect(apiRes.status())${a.not ? '.not' : ''}.toBe(${Number(v) || 200});`;
+    case 'apiBodyContains':
+      return `expect(apiText)${a.not ? '.not' : ''}.toContain(${val(v)});`;
+    case 'apiJsonPath': {
+      const cleanPath = (a.attribute ?? '').replace(/^\$\.?/, '').replace(/\[(\d+)\]/g, '.$1');
+      return `expect(String(${str(cleanPath)}.split('.').filter(Boolean).reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), apiJson) ?? ''))${a.not ? '.not' : ''}.toBe(${val(v)});`;
+    }
   }
 }
 
@@ -229,6 +250,46 @@ export function stepCode(step: Step): string[] {
       );
       break;
     }
+    case 'callApi': {
+      const api = step.options?.api;
+      const method = api?.method ?? 'GET';
+      const reqOpts: string[] = [`method: ${str(method)}`];
+      if (api?.headers && Object.keys(api.headers).length) {
+        const hdrs = Object.entries(api.headers)
+          .map(([k, hv]) => `${str(k)}: ${val(hv)}`)
+          .join(', ');
+        reqOpts.push(`headers: { ${hdrs} }`);
+      }
+      if (api?.body !== undefined && !['GET', 'HEAD'].includes(method)) {
+        reqOpts.push(`data: ${val(api.body)}`);
+      }
+      lines.push(`const apiRes = await page.request.fetch(${val(v)}, { ${reqOpts.join(', ')} });`);
+      lines.push('const apiText = await apiRes.text();');
+      const hasJsonExtract = Boolean(api?.extract && Object.keys(api.extract).length);
+      if (hasJsonExtract || step.assert?.type === 'apiJsonPath') {
+        lines.push('const apiJson = JSON.parse(apiText) as unknown;');
+      }
+      if (step.options?.variable) {
+        usage.vars = true;
+        lines.push(`${varRef(step.options.variable)} = apiText;`);
+      }
+      if (api?.extract) {
+        usage.vars = true;
+        for (const [varName, jsonPath] of Object.entries(api.extract)) {
+          const cleanPath = jsonPath.replace(/^\$\.?/, '').replace(/\[(\d+)\]/g, '.$1');
+          lines.push(
+            `${varRef(varName)} = String(${str(cleanPath)}.split('.').filter(Boolean).reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), apiJson) ?? '');`,
+          );
+        }
+      }
+      break;
+    }
+    case 'a11yScan':
+      lines.push(`// Accessibility scan${v ? ` (${v})` : ''} (axe-core via QA Studio sidecar)`);
+      break;
+    case 'perfCheck':
+      lines.push('// Performance check (Web Vitals via QA Studio sidecar)');
+      break;
     case 'runTest':
       // Export inlines sub-flows; this only shows up for a lone step.
       lines.push(`// Run test ${v} (its steps are inlined when exporting)`);
@@ -262,6 +323,18 @@ function testBody(tc: TestCase, row?: Record<string, string>): string[] {
     .filter(Boolean)
     .join(' · ');
   out.push(`  // ${meta}`);
+  if (tc.useAuth) out.push(`  // Auth state: ${tc.useAuth} (.qastudio/auth/${tc.useAuth}.json)`);
+  for (const m of tc.mocks ?? []) {
+    if (m.enabled === false) continue;
+    const pat = /^\/.*\/[a-z]*$/s.test(m.url) ? regexLiteral(m.url, false) : val(m.url);
+    const guard = m.method
+      ? `if (route.request().method() !== ${str(m.method.toUpperCase())}) return route.fallback(); `
+      : '';
+    const action = m.abort
+      ? 'await route.abort();'
+      : `await route.fulfill(${obj({ status: m.status ?? 200, contentType: m.contentType, body: m.body ?? '' })});`;
+    out.push(`  await page.route(${pat}, async (route) => { ${guard}${action} });`);
+  }
   for (const step of tc.steps) {
     let lines: string[];
     try {

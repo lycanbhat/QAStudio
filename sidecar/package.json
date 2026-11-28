@@ -13,6 +13,7 @@
     "@qastudio/codegen": "workspace:*",
     "@qastudio/protocol": "workspace:*",
     "@sinclair/typebox": "^0.34.52",
+    "axe-core": "^4.14.1",
     "playwright-core": "^1.65.1",
     "typescript": "~6.0.3",
     "ws": "^8.23.0"

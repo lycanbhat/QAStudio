@@ -4,18 +4,36 @@ import { TopBar } from '@/layout/TopBar';
 import { LeftPanel } from '@/layout/LeftPanel';
 import { BottomPanel } from '@/bottom/BottomPanel';
 import { PreviewPanel } from '@/preview/PreviewPanel';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useBackendEvents } from './useBackendEvents';
-import { Annotator } from '@/annotate/Annotator';
 import { HistoryDialog } from '@/manage/history';
 import { VariablesDialog } from '@/vars/VariablesDialog';
+import { DomSnapshotDialog } from '@/evidence/DomSnapshotDialog';
+import { VisualDiffDialog } from '@/evidence/VisualDiffDialog';
+import { ResponsiveDialog } from '@/evidence/ResponsiveDialog';
+import { BugReportDialog } from '@/evidence/BugReportDialog';
+import { PlansDialog } from '@/manage/PlansDialog';
 import { autoRun, focusTest, startRun } from '@/run/actions';
 import { useEditor } from '@/editor/store';
 import { useApp } from '@/stores/app';
 import { useWorkspace, type BottomTab } from '@/stores/workspace';
+import { useSettings } from '@/stores/settings';
 import { startManualRun } from '@/manual/actions';
 import { usePicker } from '@/editor/picker';
 import { saveDraft } from '@/editor/actions';
+
+const Annotator = lazy(() =>
+  import('@/annotate/Annotator').then((m) => ({ default: m.Annotator })),
+);
+const TraceViewer = lazy(() =>
+  import('@/evidence/TraceViewer').then((m) => ({ default: m.TraceViewer })),
+);
+const VideoPlayerDialog = lazy(() =>
+  import('@/evidence/VideoPlayerDialog').then((m) => ({ default: m.VideoPlayerDialog })),
+);
+const SettingsDialog = lazy(() =>
+  import('@/manage/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
+);
 
 /** ⌘/Ctrl+Enter runs the selection, ⌘/Ctrl+S saves the test, Esc cancels picking. */
 function useRunShortcut() {
@@ -29,6 +47,11 @@ function useRunShortcut() {
       if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         void saveDraft();
+        return;
+      }
+      if (e.key === ',' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        useSettings.getState().openSettings();
         return;
       }
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -73,9 +96,28 @@ function useAutoRun() {
   }, [ready]);
 }
 
+/** Debounced crash-safe autosave for valid test edits. */
+function useAutosave() {
+  const autosave = useSettings((s) => s.autosave);
+  const testId = useEditor((s) => s.testId);
+  const dirty = useEditor((s) => s.dirty);
+  const errorsLen = useEditor((s) => s.errors.length);
+  const saving = useEditor((s) => s.saving);
+  const draft = useEditor((s) => s.draft);
+
+  useEffect(() => {
+    if (!autosave || !testId || !dirty || errorsLen > 0 || saving || !draft) return;
+    const t = window.setTimeout(() => {
+      void saveDraft();
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, [autosave, testId, dirty, errorsLen, saving, draft]);
+}
+
 export function App() {
   useBackendEvents();
   useRunShortcut();
+  useAutosave();
   useAutoRun();
   useAutoFocus();
   return (
@@ -100,9 +142,19 @@ export function App() {
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
-      <Annotator />
       <HistoryDialog />
       <VariablesDialog />
+      <DomSnapshotDialog />
+      <VisualDiffDialog />
+      <ResponsiveDialog />
+      <BugReportDialog />
+      <PlansDialog />
+      <Suspense fallback={null}>
+        <Annotator />
+        <TraceViewer />
+        <VideoPlayerDialog />
+        <SettingsDialog />
+      </Suspense>
     </TooltipProvider>
   );
 }

@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
-import { Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ClipboardCopy, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/stores/app';
+import { buildDiagnosticsText } from '@/stores/settings';
 import { cn } from '@/lib/utils';
 
 const LEVEL: Record<string, string> = {
@@ -16,23 +17,34 @@ export function LogView() {
   const clear = useApp((s) => s.clearLogs);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [logs]);
 
+  const copyDiagnostics = async () => {
+    await navigator.clipboard.writeText(buildDiagnosticsText());
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
     <div className="relative h-full">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="absolute top-1 right-3 z-10"
-        aria-label="Clear log"
-        onClick={clear}
-      >
-        <Trash2 />
-      </Button>
+      <div className="absolute top-1 right-3 z-10 flex gap-1">
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label="Copy diagnostics"
+          onClick={() => void copyDiagnostics()}
+        >
+          <ClipboardCopy className="size-3.5" /> {copied ? 'Copied' : 'Copy diagnostics'}
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Clear log" onClick={clear}>
+          <Trash2 />
+        </Button>
+      </div>
       <div
         ref={scroller}
         onScroll={(e) => {

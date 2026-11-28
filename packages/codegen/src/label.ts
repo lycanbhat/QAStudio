@@ -62,6 +62,14 @@ export function describeAssertion(a: Assertion, stepTarget?: Locator): string {
       return `title ${neg}equals ${v}`;
     case 'titleContains':
       return `title ${neg}contains ${v}`;
+    case 'screenshotMatch':
+      return `matches baseline ${a.baseline ?? 'screenshot'}`;
+    case 'apiStatus':
+      return `API status ${neg}is ${v}`;
+    case 'apiBodyContains':
+      return `API body ${neg}contains ${v}`;
+    case 'apiJsonPath':
+      return `API ${a.attribute ?? 'JSON'} ${neg}equals ${v}`;
   }
   return t ? `${t} ${phrase}` : phrase;
 }
@@ -120,6 +128,12 @@ export function stepLabel(step: Step): string {
     }
     case 'runTest':
       return `Run test ${v}`;
+    case 'callApi':
+      return `API ${step.options?.api?.method ?? 'GET'} ${v}`;
+    case 'a11yScan':
+      return v ? `Accessibility scan (${v})` : 'Accessibility scan';
+    case 'perfCheck':
+      return 'Performance check';
     case 'assert':
       return step.assert ? `Assert ${describeAssertion(step.assert, step.target)}` : 'Assert';
     case 'manual':

@@ -13,6 +13,10 @@ import { executeStep } from './executor/execute.ts';
 import { countLocator, inspectAt, suggestAt } from './authoring.ts';
 import { importSpec } from './spec/import.ts';
 import { toSpec } from '@qastudio/codegen';
+import { sendApiRequest } from './api.ts';
+import { scanA11y } from './a11y.ts';
+import { measurePerf, runLighthouse } from './perf.ts';
+import { captureResponsive } from './responsive.ts';
 import { PLAYWRIGHT_VERSION, SIDECAR_VERSION } from './version.ts';
 
 export const TOKEN_HEADER = 'x-qastudio-token';
@@ -129,7 +133,36 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
         'browser.launch': (p) => manager.launch(p),
         'browser.close': async (p) => (await manager.closeBrowser(p.browserId), {}),
         'session.create': (p) => manager.createSession(p),
-        'session.close': async (p) => (await manager.closeSession(p.sessionId), {}),
+        'session.close': async (p) => {
+          const videoPath = await manager.closeSession(p.sessionId);
+          return videoPath ? { videoPath } : {};
+        },
+        'session.traceStart': async (p) => (
+          await manager.session(p.sessionId).traceStart({
+            ...(p.screenshots !== undefined ? { screenshots: p.screenshots } : {}),
+            ...(p.snapshots !== undefined ? { snapshots: p.snapshots } : {}),
+          }),
+          {}
+        ),
+        'session.traceStop': async (p) => ({
+          path: await manager.session(p.sessionId).traceStop(p.path),
+        }),
+        'session.storageState': async (p) => ({
+          path: await manager.session(p.sessionId).storageState(p.path),
+        }),
+        'session.videoPath': async (p) => {
+          const path = await manager.session(p.sessionId).videoPath();
+          return path ? { path } : {};
+        },
+        'session.setMocks': async (p) => (
+          await manager.session(p.sessionId).mocks.setMocks(p.mocks),
+          {}
+        ),
+        'session.domSnapshot': async (p) => ({
+          path: await manager.session(p.sessionId).domSnapshot(p.path),
+        }),
+        'session.collectEvidence': (p) =>
+          manager.session(p.sessionId).evidence.collect(p.clear ?? false),
         'page.navigate': (p) => manager.session(p.sessionId).navigate(p),
         'page.reload': (p) => manager.session(p.sessionId).history('reload', p.timeoutMs),
         'page.goBack': (p) => manager.session(p.sessionId).history('back', p.timeoutMs),
@@ -154,6 +187,22 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
         'recorder.stop': (p) => (manager.session(p.sessionId).recorder.stop(), {}),
         'spec.export': (p) => ({ code: toSpec(p.tests, { baseUrl: p.baseUrl }) }),
         'spec.import': (p) => importSpec(p.source, p.fileName),
+        'api.request': (p) =>
+          sendApiRequest({
+            ...(p.sessionId
+              ? { requestContext: manager.session(p.sessionId).context.request }
+              : {}),
+            url: p.url,
+            ...(p.baseUrl ? { baseUrl: p.baseUrl } : {}),
+            request: p.request,
+            ...(p.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
+          }),
+        'a11y.scan': (p) => scanA11y(manager.session(p.sessionId).page, p.selector),
+        'perf.measure': (p) => measurePerf(manager.session(p.sessionId).page),
+        'perf.lighthouse': (p) => runLighthouse(p.url),
+        'responsive.capture': async (p) => ({
+          shots: await captureResponsive(manager.session(p.sessionId), p.viewports, p.fullPage),
+        }),
         'step.execute': (p) => {
           const session = manager.session(p.sessionId);
           return executeStep({

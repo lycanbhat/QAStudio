@@ -1,5 +1,6 @@
 import type { Locator as PwLocator, Page } from 'playwright-core';
-import type { Assertion } from '@qastudio/protocol';
+import type { ApiResponse, Assertion } from '@qastudio/protocol';
+import { extractJsonPath } from '../api.ts';
 import { StepFailure, shortMessage } from './errors.ts';
 
 const POLL_MS = 100;
@@ -20,6 +21,7 @@ export interface AssertionEnv {
   target: PwLocator | null;
   targetLabel: string | null;
   baseUrl: string | undefined;
+  apiResponse?: ApiResponse;
 }
 
 /** Turn a "/regex/flags" or plain string into a RegExp. */
@@ -214,6 +216,46 @@ function buildCheck(a: Assertion, env: AssertionEnv): Check {
         },
       };
     }
+    case 'apiStatus': {
+      const value = needs(a.value, 'an expected status code (e.g. 200 or 2xx)', a.type).trim();
+      const res = needs(env.apiResponse, 'a preceding callApi action', a.type);
+      const pass = /^[1-5]xx$/i.test(value)
+        ? Math.floor(res.status / 100) === Number(value[0])
+        : res.status === Number(value);
+      return {
+        expected: `API status ${value}`,
+        probe: async () => ({ pass, actual: String(res.status) }),
+      };
+    }
+    case 'apiBodyContains': {
+      const value = needs(a.value, 'a value', a.type);
+      const res = needs(env.apiResponse, 'a preceding callApi action', a.type);
+      const pass = a.ignoreCase
+        ? res.body.toLowerCase().includes(value.toLowerCase())
+        : res.body.includes(value);
+      return {
+        expected: `API body contains ${q(value)}`,
+        probe: async () => ({ pass, actual: q(res.body.slice(0, 200)) }),
+      };
+    }
+    case 'apiJsonPath': {
+      const path = needs(a.attribute, 'a JSON path (attribute)', a.type);
+      const value = needs(a.value, 'an expected value', a.type);
+      const res = needs(env.apiResponse, 'a preceding callApi action', a.type);
+      const got = extractJsonPath(res.body, path);
+      const actualStr =
+        got === undefined ? 'undefined' : typeof got === 'string' ? got : JSON.stringify(got);
+      const pass =
+        got !== undefined &&
+        (a.ignoreCase ? actualStr.toLowerCase() === value.toLowerCase() : actualStr === value);
+      return {
+        expected: `JSON ${path} equals ${q(value)}`,
+        probe: async () => ({ pass, actual: q(actualStr) }),
+      };
+    }
+    case 'screenshotMatch':
+      // Evaluated by the Rust runner using qa-core::visual after capturing the PNG.
+      return { expected: 'screenshotMatch', probe: async () => ({ pass: true, actual: 'ok' }) };
   }
 }
 
@@ -237,7 +279,7 @@ export async function runAssertion(
       if (e instanceof StepFailure) throw e;
       actual = shortMessage(e);
     }
-    if (Date.now() >= deadline) {
+    if (Date.now() >= deadline || env.apiResponse !== undefined) {
       const subject =
         env.targetLabel && !a.type.startsWith('url') && !a.type.startsWith('title')
           ? `${env.targetLabel}: `

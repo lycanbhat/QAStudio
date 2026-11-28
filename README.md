@@ -12,6 +12,7 @@ pnpm dev
 
 `pnpm dev` starts the demo site and the desktop app; click **Open demo app** in the preview.
 
+- **User guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md)**
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md)
 - Progress: [PROGRESS.md](PROGRESS.md)

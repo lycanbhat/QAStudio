@@ -2,8 +2,7 @@
 
 ## Current status
 
-- **Phase 5 (Data and execution): done**, except reusing a signed-in state between tests (see Known gaps). Built without a separate proposal. The decisions are listed below for review.
-- **Next:** Phase 6.
+- **Phase 9 (Packaging & polish: cross-OS installers, first-run browser download, onboarding sample project, app settings & performance tuning): done.** All 9 build phases are implemented and verified.
 
 ## How to run
 
@@ -30,6 +29,137 @@ pnpm clippy && pnpm lint && pnpm typecheck
 4. **Monorepo:** pnpm workspaces plus a Cargo workspace (`qa-protocol`, `qa-core`, `qa-studio`).
 5. **TypeScript is pinned to 6.0.x.** typescript-eslint doesn't support TS 7 (the native compiler) yet.
 6. **UI ↔ Rust commands are typed with tauri-specta** (`2.0.0-rc.29`). The raw frame channel (`preview_subscribe`) sits outside specta and is hand-wired in `src/ipc/frames.ts`.
+
+## Decisions made in Phase 9
+
+1. **Bundled resource resolution with dev fallback (`lib.rs`, `workspace.rs`):** `sidecar_config` and `node_binary` check `QASTUDIO_NODE` / `QASTUDIO_SIDECAR_ENTRY` overrides first, then bundled Tauri `resource_dir()` (`runtime/node`, `sidecar/src/index.ts` or `sidecar/index.mjs`), then dev repo paths. `demo_project_source` checks `resource_dir()/examples/demo-project` before falling back to `examples/demo-project`, copying into user data without touching repo files.
+2. **First-run Playwright browser download (`browsers_check`, `browsers_install`):** inspects the user Playwright cache directory instantaneously and runs `playwright-core/cli.js install <browser>` on demand, streaming live progress lines via `BrowserInstallEvent`.
+3. **App settings, theme, crash recovery & diagnostics (`stores/settings.ts`, `editor/store.ts`):** persists light/dark/system theme and autosave preferences in `localStorage`, mirrors dirty test drafts to `localStorage` (`qas-recovery:<testId>`) for crash recovery alongside 2.5s debounced autosave on valid edits, and provides one-click **Copy diagnostics** JSON in both the Engine Log tab and Settings modal.
+4. **Performance tuning (`vite.config.ts`, `App.tsx`, `BottomPanel.tsx`):** code-splits `monaco-editor`, `lucide-react`, and vendor dependencies and lazy-loads `CodeView`, `DashboardView`, `Annotator`, `TraceViewer`, `VideoPlayerDialog`, and `SettingsDialog`, cutting the main entry JS bundle from ~5.04 MB (`1.32 MB` gzip) to `261.40 kB` (`68.42 kB` gzip).
+
+## Done (Phase 9)
+
+- **Installers & CI (`.github/workflows/release.yml`, `scripts/package-sidecar.ts`):** cross-platform release workflow building `qastudio` CLI binaries and Tauri installers across macOS, Windows, and Linux with clean staged `sidecar/` and `examples/demo-project/` resources.
+- **Browser setup & onboarding (`PreviewPanel`, `SettingsDialog`):** first-run Chromium detection banner + live downloader, browser management panel (`chromium`, `firefox`, `webkit`), and Welcome onboarding screen with one-click "Open sample project" and folder picker.
+- **App-level UX:** Light/Dark/System theme toggle, Keyboard Shortcuts reference (`⌘/Ctrl+,` opens Settings), crash-safe autosave + Restore/Discard recovery banner in `TestEditor`, and **Copy diagnostics** button in `LogView` and `SettingsDialog`.
+- **Docs updated:** `docs/ARCHITECTURE.md`, `PROGRESS.md`.
+- **Tests:**
+  - Rust workspace: 60 passed (`qa-cli`: 1 unit + 1 `cli_e2e`; `qa-core`: 39 lib unit + 6 `runner_e2e` + 2 `sidecar_supervisor`; `qa-protocol`: 10; `qa-studio`: 1 `export_bindings`).
+  - TypeScript packages: `@qastudio/protocol`: 3 (1 file); `@qastudio/codegen`: 37 (2 files); `@qastudio/desktop`: 36 (11 files, including `stores/settings.test.ts`); `@qastudio/sidecar`: 51 (8 files).
+  - Verified `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, and `pnpm --filter @qastudio/desktop build:web`.
+
+## Known gaps (Phase 9)
+
+- **Live Tauri bundler (`tauri build`) across macOS/Windows/Linux targets** was not executed locally on all three OS runners; the cross-OS matrix is configured in `.github/workflows/release.yml` using `tauri-apps/tauri-action` and `scripts/package-sidecar.ts`.
+- **Not clicked through interactively in the Tauri window:** visual verification of light/dark toggle, live Playwright Chromium download streaming, and onboarding welcome transitions (covered by Rust IPC bindings, `vite build`, and unit tests).
+
+## Decisions made in Phase 8
+
+1. **Test plans, notifications & tracker config live in `qastudio.yaml`** (`TestPlan`, `NotifyConfig`, `IssueTrackerConfig`, `TrackerKind`), while issue tracker API tokens live strictly in the OS keychain (`KeychainStore`, key `<project-hash>:_integrations:<secretName>`, or `QASTUDIO_SECRET_<NAME>` env override in CI) and never touch plain-text project files.
+2. **Pure-Rust report exporters (`qa-core::reports`):** JUnit XML (`to_junit_xml`), standalone printable HTML with inline screenshot thumbnails (`to_html_report`), and multi-page PDF 1.4 (`to_pdf_report`) run cleanly in Rust with no Chromium or external binary dependency, powering both desktop Run History exports and CLI artifacts.
+3. **Pluggable bug reporting (`qa-core::bugs`):** `BugTracker` async trait implements **Jira** (`/rest/api/3/issue` + multipart attachments), **GitHub Issues**, **Azure DevOps**, and **Linear**; failed steps auto-build a `BugDraft` with repro steps, expected vs actual, environment, browser, console logs, failed network requests, and artifact paths. Created issues persist in SQLite (`0005_phase8.sql` `linked_bugs` table).
+4. **Zero-dependency cron scheduler (`qa-core::schedule`) & webhooks (`qa-core::notify`):** 5-field cron matching evaluates local wall-clock time every 30s while the desktop app is open to run enabled plans headless; completion triggers desktop notifications (`PlanNotificationEvent` + Web Notification API) and Slack / Microsoft Teams webhooks.
+5. **Standalone CI binary (`crates/qa-cli`, `qastudio`):** runs saved plans, test IDs, or `all` against `HeadlessProvider`, emits JUnit XML / HTML / PDF reports, dispatches webhooks, and exits non-zero on failures.
+
+## Done (Phase 8)
+
+- **Protocol / Manifest (`packages/protocol`, `qa-protocol`):** added `TestPlan`, `NotifyConfig`, `TrackerKind`, and `IssueTrackerConfig` to `ProjectManifest` (147 schema definitions).
+- **Core (`qa-core`):**
+  - Migration `0005_phase8.sql` (`linked_bugs` table and analytics indexes).
+  - `Store::analytics` (pass-rate trends, flaky test detection across flips/retries, slowest tests, tag coverage, requirement coverage) and `record_linked_bug` / `list_linked_bugs`.
+  - `qa-core::reports` (`to_junit_xml`, `to_html_report`, `to_pdf_report`).
+  - `qa-core::bugs` (`BugTracker`, `JiraTracker`, `GitHubTracker`, `AzureDevOpsTracker`, `LinearTracker`, `build_bug_draft`).
+  - `qa-core::notify` (Slack + Teams webhook dispatch with `on_failure_only` filtering).
+  - `qa-core::schedule` (5-field cron parser and matcher).
+- **CLI (`crates/qa-cli`, binary `qastudio`):** `qastudio run <plan|test-id|all>` and `qastudio report <run-id>` supporting `--project`, `--env`, `--browser`, `--workers`, `--retries`, `--junit`, `--html`, and `--pdf`.
+- **Desktop backend & UI:**
+  - Specta commands `analytics_get`, `report_export`, `integrations_get`, `plans_save`, `notifications_save`, `tracker_save`, `plan_run`, `bug_draft_build`, `bug_report_submit`, `bugs_list`, plus 30s scheduler loop and `PlanNotificationEvent`.
+  - **Dashboard tab (`DashboardView`):** pass-rate trends chart, flaky tests table, slowest tests, tag/requirement coverage, and linked bugs.
+  - **Plans & Scheduler modal (`PlansDialog`):** create/edit/delete saved test plans, configure cron schedules, run plans on demand, and set Slack/Teams/desktop notifications.
+  - **Bug reporting & Integrations (`BugReportDialog`, `StepsView`, `TopBar`):** one-click "Report bug" from failed steps, editable repro draft, Jira/GitHub/Azure DevOps/Linear configuration with Keychain tokens, and linked bug tracking.
+  - **Run reports (`RunsView`):** export any historical run to HTML, PDF, or JUnit XML.
+- **Docs updated:** `docs/TEST_FORMAT.md`, `docs/ARCHITECTURE.md`.
+- **Tests:**
+  - Rust workspace: 60 passed (`qa-cli`: 1 unit + 1 real-Chromium `cli_e2e`; `qa-core`: 39 lib unit including reports/bugs/notify/schedule/analytics + 6 `runner_e2e` + 2 `sidecar_supervisor`; `qa-protocol`: 10; `qa-studio`: 1 `export_bindings`).
+  - TypeScript packages: `@qastudio/protocol`: 3; `@qastudio/codegen`: 37; `@qastudio/desktop`: 35; `@qastudio/sidecar`: 51.
+  - Verified `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, and `pnpm --filter @qastudio/desktop build:web`.
+
+## Known gaps (Phase 8)
+
+- **Not checked by hand in the running desktop window or against live external SaaS instances:** Dashboard charts, Plans/Bug Report modals, OS desktop notification banners, and real Jira/GitHub/Slack/Teams cloud endpoints. Report exporters, Jira/GitHub HTTP request formatting, Slack/Teams webhooks, analytics SQL queries, cron matching, and `qastudio` CLI execution with real Chromium are covered by automated Rust and sidecar tests against local HTTP servers.
+- **Scheduler runs only while QA Studio is open.** Unattended CI schedules should invoke `qastudio run <plan>` from cron/GitHub Actions/CI.
+- **Azure DevOps and Linear adapters** are implemented on `BugTracker` matching their API contracts, while end-to-end local mock HTTP tests cover Jira (with attachments) and GitHub Issues.
+
+## Decisions made in Phase 7
+
+1. **Protocol 1.6** (additive): new requests `api.request`, `a11y.scan`, `perf.measure`, `perf.lighthouse`, `responsive.capture`; step actions `callApi`, `a11yScan`, `perfCheck`; assertions `screenshotMatch` (with `baseline`, `threshold`, `ignoreRegions`, `fullPage`), `apiStatus`, `apiBodyContains`, `apiJsonPath`; `StepContext.baselineDir`; `StepResult.visualBaselinePath` / `visualActualPath` / `visualDiffPath` / `visualDiffPercent`.
+2. **Visual regression in Rust (`qa-core::visual`)**: `sidecar` captures element or page PNGs to `.qastudio/artifacts/...` (`visualActualPath`), and `qa-core::runner` runs `compare_png` against `<project>/baselines/<stem>.png` using the `png` crate with ignore regions, per-channel AA tolerance (`> 8`), threshold comparison, and dimmed-grayscale + magenta diff output (`0004_visual.sql`). When a baseline is missing or mismatched, `StepRecord` still stores `visualBaselinePath` and `visualActualPath` so one click in `VisualDiffDialog` copies actual -> baseline via `visual_approve` (validated inside `.qastudio/` -> `baselines/`).
+3. **API chaining via `qa-core::runner`:** `callApi` uses Playwright's `page.context().request` inside test sessions (sharing session cookies) or an isolated `APIRequestContext` for ad-hoc `api.request` calls, supporting Bearer/Basic/API-key auth. `options.api.extract` parses JSON-path values (`$.a.b[0]`) from the response body into `Vars` so subsequent `callApi` URLs/headers/bodies/tokens substitute `{{var}}` automatically (plus `options.variable` captures the response body). Note that Playwright's `page.route()` mocks do not intercept `APIRequestContext` fetches.
+4. **Accessibility (`axe-core`):** bundled `@qastudio/sidecar` dependency `axe-core` (`axe.min.js`) injected via `page.evaluate`, capturing bounding `Box` coordinates per violating node so clicking Highlight in `A11yView` draws the target overlay directly on the live preview.
+5. **Performance & Lighthouse:** `perf.measure` captures `PerformanceNavigationTiming`, resource transfer totals, and `PerformanceObserver` Web Vitals (`LCP`, `CLS`, `INP`); `perf.lighthouse` optionally invokes a `lighthouse` binary on `PATH` and degrades gracefully (`available: false`) when absent instead of bundling Lighthouse.
+6. **Responsive check (`responsive.capture`):** temporarily steps the preview session through selected presets/custom viewports, captures PNG data URLs, and restores the original viewport and CDP/preview screencast state.
+
+## Done (Phase 7)
+
+- **Protocol 1.6 & Core (`qa-core`, `qa-protocol`):** schema updates (`model.ts`, `schema.ts`, `v1.json`), migration `0004_visual.sql`, `qa-core::visual::compare_png`, `Project::baselines_dir()`, `runner` API JSON-path extraction + visual comparison, and shared Rust/TS labels.
+- **Sidecar (`@qastudio/sidecar`):** `api.ts`, `a11y.ts` (using `axe-core`), `perf.ts`, `responsive.ts`, assertions (`apiStatus`, `apiBodyContains`, `apiJsonPath`, `screenshotMatch` capture), and executor handlers (`callApi`, `a11yScan`, `perfCheck`).
+- **Codegen (`@qastudio/codegen`):** Playwright Spec export + label descriptions for `callApi` (with `extract` & `api*` assertions), `screenshotMatch` (`toHaveScreenshot`), `a11yScan`, and `perfCheck`.
+- **Desktop backend & UI:**
+  - Specta-typed IPC commands (`api_send`, `a11y_scan`, `perf_measure`, `perf_lighthouse`, `responsive_capture`, `visual_approve`) and `.qastudio/` + `baselines/` read scope in `artifact_read`.
+  - **API tab (`ApiView`):** method/URL/auth/headers/body builder, cookie toggle, formatted JSON/headers response inspector, and **Add as step**.
+  - **Accessibility tab (`A11yView`):** `axe-core` scan grouped by severity with pass/incomplete badges, preview bounding-box **Highlight**, and **Add scan step**.
+  - **Performance tab (`PerfView`):** Web Vitals metric grid (`TTFB`, `FCP`, `LCP`, `CLS`, `INP`, transfer, resources) with good/poor coloring, optional Lighthouse CLI audit, and **Add budget step**.
+  - **Visual Diff Modal (`VisualDiffDialog`):** Side-by-side / Diff / Baseline / Actual views launched from `StepsView` + **Approve as baseline** action.
+  - **Responsive Check Dialog (`ResponsiveDialog`):** multi-viewport preset + custom capture modal launched from the top bar.
+  - **Test Editor (`StepForm` + `actionList` + `yamlText`):** full structured editing for `callApi`, `a11yScan`, `perfCheck`, `screenshotMatch`, and `api*` assertions.
+- **Docs updated:** `docs/PROTOCOL.md` (v1.6), `docs/TEST_FORMAT.md`, `docs/ARCHITECTURE.md`.
+- **Tests:**
+  - Rust workspace: 53 passed (`qa-core`: 34 lib unit + 6 `runner_e2e` including `api_chaining_and_visual_regression_e2e` + 2 `sidecar_supervisor`; `qa-protocol`: 10; `qa-studio`: 1 `export_bindings`).
+  - Sidecar: 51 passed across 8 test files (including `test/specialized.test.ts` testing API, `axe-core` a11y, Web Vitals, Lighthouse availability check, visual screenshot capture, and responsive capture against real Chromium).
+  - Codegen: 37 passed (`codegen.test.ts`: 36, `run-exported.test.ts`: 1). Protocol: 3 passed. Desktop UI: 35 passed.
+  - Verified `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, and `pnpm --filter @qastudio/desktop build:web`.
+
+## Known gaps (Phase 7)
+
+- **Not checked by hand in the running desktop window:** interactive clicking through API / Accessibility / Performance tabs, Visual Diff modal, and Responsive Check modal; backend IPC, Specta bindings, React build, and Chromium engine paths are covered by automated Rust and sidecar tests.
+- **`lighthouse` audit is optional:** requires `lighthouse` CLI on `PATH` and spawns headless Chrome separately; skipped gracefully with `available: false` when not installed (`perf.measure` Core Web Vitals works built-in without extra binaries).
+- **`page.route()` mocks and `callApi`:** Playwright's `page.route()` intercepts browser page fetches but does not intercept `page.context().request.fetch()` used by `callApi`.
+
+## Decisions made in Phase 6
+
+1. **Protocol 1.5** (additive): `session.create` accepts `recordVideoDir`, `storageStatePath`, `mocks`; `session.close` returns `videoPath?`; new requests `session.traceStart`, `session.traceStop`, `session.storageState`, `session.videoPath`, `session.setMocks`, `session.domSnapshot`, `session.collectEvidence`; new notifications `page.console`, `page.error`, `network.event`.
+2. **Dual capture path for evidence:** `EvidenceCollector` in the sidecar streams live `page.console`, `page.error`, and `network.event` notifications to the preview UI, and buffers capped records (2000 console, 500 errors, 1000 network requests; payloads <= 64 KB, textual response bodies <= 256 KB) so `session.collectEvidence` flushes pending body reads and stores complete per-test evidence in SQLite (migration `0003_evidence.sql`, secrets masked) for both preview and headless/parallel runs.
+3. **HAR 1.2 export (`qa-core::har`)** is generated from captured network records rather than relying solely on Playwright's `recordHar`, so HAR export works for both live preview traffic and historical test runs without closing the preview context.
+4. **Built-in Trace Viewer (`qa-core::trace` + `TraceViewer.tsx`):** parses Playwright `.zip` traces directly in Rust using `zip` (reconstructing HTML from `frame-snapshot` AST arrays, reading `screencast/*.jpeg`, actions, console, errors, and `trace.network`) instead of bundling an external trace viewer web app.
+5. **Video finalization in `PreviewProvider`:** Playwright only finalizes `.webm` video when `context.close()` runs. When a test keeps its video (`video: always` or `onFailure` on a failing test), `PreviewProvider::release_session` closes the run session and emits `PreviewClosedEvent`; otherwise it keeps the final page visible in the preview.
+6. **Route mocking (`MockRule`):** rules can live in `qastudio.yaml` (`mocks:`), per test (`mocks:`), or in the UI's session mocks drawer (including one-click "Mock" from any captured request), matched by optional HTTP method and URL glob (`**/api/*`), `/regex/flags`, or substring, with status, headers, contentType, body, delayMs, or `abort`.
+7. **Signed-in state reuse (`useAuth` / `saveAuth`):** named Playwright `storageState` profiles live in `<project>/.qastudio/auth/<name>.json` (already git-ignored under `.qastudio/`). Passing tests with `saveAuth` write the profile; tests with `useAuth` (or the live preview Auth popover) load it on context creation.
+
+## Done (Phase 6)
+
+- **Protocol 1.5 & Test model:** `MockRule`, `useAuth`, `saveAuth`, `mocks` on `TestCase` and `ProjectManifest`, `domSnapshotOnFailure` on `StepContext`, `domSnapshotPath` on `StepResult`.
+- **Sidecar:** `EvidenceCollector` (console, pageerror, request/response/failed), `MockRouter` (`context.route`), tracing start/stop, video recording, `storageState` save/load, and DOM snapshot capture on step failure.
+- **Core (`qa-core`):** migration `0003_evidence.sql`, `Store::set_test_artifacts` / `record_test_evidence` / `test_evidence`, `har::to_har_json`, `trace::parse_trace_zip`, `Project` auth profile helpers, and `runner` integration for video/trace/HAR/DOM/evidence/mocks/auth reuse.
+- **Desktop backend & UI:**
+  - **Console tab:** level filter, search, source location, live streaming & historical test inspection.
+  - **Errors tab:** uncaught `pageerror` exceptions with stack traces and red error badge on the tab.
+  - **Network tab:** request table with status/mock badges and timing bar, detail tabs (Headers, Payload, Response with JSON formatting, Timing), filters, **Export HAR**, and **Mocks** drawer (Session + Project scopes, plus "Mock" from any request).
+  - **Evidence viewers:** built-in **Trace Viewer** (filmstrip, action timeline, before/after sandboxed DOM snapshot & frame screenshot, action/console/network/errors), **Video** player modal (`.webm` via asset protocol), and **DOM snapshot** modal on failed steps (sandboxed HTML + raw source).
+  - **Run options & Auth:** Video (`never`/`onFailure`/`always`), Trace (`never`/`onFailure`/`always`), and DOM snapshot toggles in Run options; **Auth** popover in the top bar to save/load/delete signed-in states; `useAuth`/`saveAuth` fields in the test editor.
+- **Codegen:** emits `await page.route(...)` for `mocks` and comments for `useAuth`.
+- **Docs updated:** `docs/PROTOCOL.md` (v1.5), `docs/TEST_FORMAT.md`, `docs/ARCHITECTURE.md`.
+- **Tests:**
+  - Rust workspace: 51 passed (`qa-core`: 33 unit + 5 runner e2e including `evidence_mocks_and_auth_reuse` + 2 supervisor; `qa-protocol`: 10; `qa-studio`: 1 `export_bindings`).
+  - Sidecar: 49 passed (including `test/evidence.test.ts` on real Chromium for console, errors, network, mocks, trace, video, DOM snapshot, and `storageState`).
+  - Codegen: 31 passed. Protocol: 3 passed. Desktop UI: 35 passed (including `evidence/store.test.ts`).
+  - Verified `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, and `pnpm --filter @qastudio/desktop build:web`.
+
+## Known gaps (Phase 6)
+
+- **Not checked by hand in the running desktop window:** clicking through Console/Network/Errors tabs, opening the Trace Viewer/Video/DOM snapshot modals, and capturing auth profiles from the top bar popover. The backend, IPC bindings, production web bundle, and Playwright engine paths are covered by automated Rust and sidecar e2e tests.
+- **HAR export** builds entries from captured in-memory `NetworkRecord`s (textual response bodies capped at 256 KB; binary response bodies are omitted).
+- **Trace Viewer DOM snapshots** reconstruct main-frame HTML from `frame-snapshot` ASTs without fetching external subresources from `resources/` (inline styles and structure render; external CSS/images may not appear in the snapshot HTML view, while the screenshot filmstrip shows full rendered pixels).
+- **Auth profiles** live locally in `.qastudio/auth/` (git-ignored) and are not shared via Git; if a test uses `useAuth` without first running a test/preview that saves that profile, it fails with a clear error.
 
 ## Decisions made in Phase 5
 
@@ -283,7 +413,7 @@ pnpm clippy && pnpm lint && pnpm typecheck
 
 ## Known gaps (Phase 5)
 
-- **Signed-in state reuse is not done.** Saving a test's `storageState` and starting other tests from it (`SessionSpec.reuse` is plumbed through but unused) is carried into Phase 6.
+- **Signed-in state reuse:** completed in Phase 6 (`useAuth` / `saveAuth` and preview Auth popover).
 - **No conditionals or loops** in tests beyond data rows.
 - **Tabs, frames, dialogs, uploads and drag-and-drop** are still not modelled as step actions.
 - **Saving variables or environments rewrites `qastudio.yaml` without its comments.**

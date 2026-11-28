@@ -82,6 +82,71 @@ pub struct ViewportSize {
     pub height: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum EvidenceModeKind {
+    Never,
+    OnFailure,
+    Always,
+}
+
+impl From<EvidenceModeKind> for qa_protocol::ScreenshotMode {
+    fn from(m: EvidenceModeKind) -> Self {
+        match m {
+            EvidenceModeKind::Never => Self::Never,
+            EvidenceModeKind::OnFailure => Self::OnFailure,
+            EvidenceModeKind::Always => Self::Always,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MockRuleDto {
+    pub id: Option<String>,
+    pub enabled: bool,
+    pub url: String,
+    pub method: Option<String>,
+    pub status: Option<u32>,
+    pub headers: std::collections::BTreeMap<String, String>,
+    pub content_type: Option<String>,
+    pub body: Option<String>,
+    pub delay_ms: Option<u32>,
+    pub abort: bool,
+}
+
+impl MockRuleDto {
+    pub fn to_protocol(&self) -> qa_protocol::MockRule {
+        qa_protocol::MockRule {
+            id: self.id.clone(),
+            enabled: Some(self.enabled),
+            url: self.url.clone(),
+            method: self.method.clone().filter(|s| !s.trim().is_empty()),
+            status: self.status.map(i64::from),
+            headers: self.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            content_type: self.content_type.clone().filter(|s| !s.trim().is_empty()),
+            body: self.body.clone(),
+            delay_ms: self.delay_ms.map(u64::from),
+            abort: self.abort.then_some(true),
+        }
+    }
+
+    pub fn from_protocol(m: &qa_protocol::MockRule) -> Self {
+        Self {
+            id: m.id.clone(),
+            enabled: m.enabled.unwrap_or(true),
+            url: m.url.clone(),
+            method: m.method.clone(),
+            status: m.status.and_then(|v| u32::try_from(v).ok()),
+            headers: m.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            content_type: m.content_type.clone(),
+            body: m.body.clone(),
+            delay_ms: m.delay_ms.and_then(|v| u32::try_from(v).ok()),
+            abort: m.abort.unwrap_or(false),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenRequest {
@@ -92,6 +157,8 @@ pub struct OpenRequest {
     pub headed: bool,
     #[serde(default)]
     pub emulation: Option<EmulationInput>,
+    #[serde(default)]
+    pub auth_profile: Option<String>,
 }
 
 /// Device / locale / network emulation chosen in the top bar.
@@ -344,6 +411,11 @@ pub struct RunStartRequest {
     /// Run headless in the background instead of in the preview.
     pub background: Option<bool>,
     pub debug: Option<DebugInput>,
+    pub video: Option<EvidenceModeKind>,
+    pub trace: Option<EvidenceModeKind>,
+    pub dom_snapshot_on_failure: Option<bool>,
+    #[serde(default)]
+    pub mocks: Vec<MockRuleDto>,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
@@ -439,4 +511,500 @@ pub struct RunProgressEvent(pub qa_core::runner::RunEvent);
 pub struct SheetImportSummary {
     pub report: qa_core::manage::SheetImportReport,
     pub project: ProjectInfo,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct PageConsoleEvent {
+    pub session_id: String,
+    pub level: String,
+    pub text: String,
+    pub url: Option<String>,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
+    pub timestamp: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct PageErrorEvent {
+    pub session_id: String,
+    pub name: String,
+    pub message: String,
+    pub stack: Option<String>,
+    pub timestamp: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkItemEvent {
+    pub session_id: String,
+    pub request_id: String,
+    pub phase: String,
+    pub method: String,
+    pub url: String,
+    pub resource_type: String,
+    pub status: Option<i32>,
+    pub status_text: Option<String>,
+    pub request_headers: std::collections::BTreeMap<String, String>,
+    pub response_headers: std::collections::BTreeMap<String, String>,
+    pub post_data: Option<String>,
+    pub response_body: Option<String>,
+    pub response_body_truncated: bool,
+    pub mime_type: Option<String>,
+    pub duration_ms: Option<f64>,
+    pub size_bytes: Option<f64>,
+    pub error_text: Option<String>,
+    pub mocked: bool,
+    pub timestamp: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiAuthDto {
+    pub auth_type: String,
+    pub token: Option<String>,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub header_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiRequestDto {
+    pub url: String,
+    pub method: String,
+    pub headers: std::collections::BTreeMap<String, String>,
+    pub body: Option<String>,
+    pub auth: Option<ApiAuthDto>,
+    pub use_preview_cookies: bool,
+}
+
+impl ApiRequestDto {
+    pub fn to_protocol(&self) -> qa_protocol::ApiRequest {
+        let method = match self.method.to_ascii_uppercase().as_str() {
+            "POST" => qa_protocol::HttpMethod::Post,
+            "PUT" => qa_protocol::HttpMethod::Put,
+            "PATCH" => qa_protocol::HttpMethod::Patch,
+            "DELETE" => qa_protocol::HttpMethod::Delete,
+            "HEAD" => qa_protocol::HttpMethod::Head,
+            "OPTIONS" => qa_protocol::HttpMethod::Options,
+            _ => qa_protocol::HttpMethod::Get,
+        };
+        let auth = self.auth.as_ref().map(|a| qa_protocol::ApiAuth {
+            type_: match a.auth_type.as_str() {
+                "bearer" => qa_protocol::ApiAuthType::Bearer,
+                "basic" => qa_protocol::ApiAuthType::Basic,
+                "apiKey" => qa_protocol::ApiAuthType::ApiKey,
+                _ => qa_protocol::ApiAuthType::None,
+            },
+            token: a.token.clone(),
+            username: a.username.clone(),
+            password: a.password.clone(),
+            header_name: a.header_name.clone(),
+        });
+        qa_protocol::ApiRequest {
+            method,
+            headers: self.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            body: self.body.clone(),
+            auth,
+            extract: std::collections::HashMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiResponseDto {
+    pub url: String,
+    pub status: u32,
+    pub status_text: String,
+    pub headers: std::collections::BTreeMap<String, String>,
+    pub body: String,
+    pub duration_ms: f64,
+    pub size_bytes: f64,
+}
+
+impl From<qa_protocol::ApiResponse> for ApiResponseDto {
+    fn from(r: qa_protocol::ApiResponse) -> Self {
+        #[allow(clippy::cast_precision_loss)]
+        let size_bytes = r.size_bytes as f64;
+        Self {
+            url: r.url,
+            status: u32::try_from(r.status).unwrap_or(0),
+            status_text: r.status_text,
+            headers: r.headers.into_iter().collect(),
+            body: r.body,
+            duration_ms: r.duration_ms,
+            size_bytes,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct A11yBoxDto {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct A11yNodeDto {
+    pub html: String,
+    pub target: Vec<String>,
+    pub failure_summary: Option<String>,
+    pub box_rect: Option<A11yBoxDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct A11yViolationDto {
+    pub id: String,
+    pub impact: String,
+    pub description: String,
+    pub help: String,
+    pub help_url: String,
+    pub tags: Vec<String>,
+    pub nodes: Vec<A11yNodeDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct A11yResultDto {
+    pub url: String,
+    pub title: String,
+    pub passes_count: u32,
+    pub incomplete_count: u32,
+    pub violations: Vec<A11yViolationDto>,
+    pub timestamp: f64,
+}
+
+impl From<qa_protocol::A11yResult> for A11yResultDto {
+    fn from(r: qa_protocol::A11yResult) -> Self {
+        Self {
+            url: r.url,
+            title: r.title,
+            passes_count: u32::try_from(r.passes_count).unwrap_or(u32::MAX),
+            incomplete_count: u32::try_from(r.incomplete_count).unwrap_or(u32::MAX),
+            violations: r
+                .violations
+                .into_iter()
+                .map(|v| A11yViolationDto {
+                    id: v.id,
+                    impact: match v.impact {
+                        qa_protocol::A11yImpact::Minor => "minor".into(),
+                        qa_protocol::A11yImpact::Moderate => "moderate".into(),
+                        qa_protocol::A11yImpact::Serious => "serious".into(),
+                        qa_protocol::A11yImpact::Critical => "critical".into(),
+                    },
+                    description: v.description,
+                    help: v.help,
+                    help_url: v.help_url,
+                    tags: v.tags,
+                    nodes: v
+                        .nodes
+                        .into_iter()
+                        .map(|n| A11yNodeDto {
+                            html: n.html,
+                            target: n.target,
+                            failure_summary: n.failure_summary,
+                            box_rect: n.box_.map(|b| A11yBoxDto {
+                                x: b.x,
+                                y: b.y,
+                                width: b.width,
+                                height: b.height,
+                            }),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            timestamp: r.timestamp,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfMetricsDto {
+    pub url: String,
+    pub ttfb_ms: Option<f64>,
+    pub fcp_ms: Option<f64>,
+    pub lcp_ms: Option<f64>,
+    pub cls: Option<f64>,
+    pub inp_ms: Option<f64>,
+    pub dom_content_loaded_ms: Option<f64>,
+    pub load_ms: Option<f64>,
+    pub transfer_bytes: Option<f64>,
+    pub resource_count: u32,
+    pub timestamp: f64,
+}
+
+impl From<qa_protocol::PerfMetrics> for PerfMetricsDto {
+    fn from(m: qa_protocol::PerfMetrics) -> Self {
+        #[allow(clippy::cast_precision_loss)]
+        let transfer_bytes = m.transfer_bytes.map(|b| b as f64);
+        Self {
+            url: m.url,
+            ttfb_ms: m.ttfb_ms,
+            fcp_ms: m.fcp_ms,
+            lcp_ms: m.lcp_ms,
+            cls: m.cls,
+            inp_ms: m.inp_ms,
+            dom_content_loaded_ms: m.dom_content_loaded_ms,
+            load_ms: m.load_ms,
+            transfer_bytes,
+            resource_count: u32::try_from(m.resource_count).unwrap_or(u32::MAX),
+            timestamp: m.timestamp,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LighthouseResultDto {
+    pub available: bool,
+    pub reason: Option<String>,
+    pub performance: Option<f64>,
+    pub accessibility: Option<f64>,
+    pub best_practices: Option<f64>,
+    pub seo: Option<f64>,
+}
+
+impl From<qa_protocol::LighthouseResult> for LighthouseResultDto {
+    fn from(r: qa_protocol::LighthouseResult) -> Self {
+        Self {
+            available: r.available,
+            reason: r.reason,
+            performance: r.performance,
+            accessibility: r.accessibility,
+            best_practices: r.best_practices,
+            seo: r.seo,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponsiveViewportDto {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponsiveShotDto {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub data_url: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NotifyConfigDto {
+    pub desktop: bool,
+    pub slack_webhook: Option<String>,
+    pub teams_webhook: Option<String>,
+    pub on_failure_only: bool,
+}
+
+impl NotifyConfigDto {
+    pub fn from_protocol(n: &qa_protocol::NotifyConfig) -> Self {
+        Self {
+            desktop: n.desktop.unwrap_or(false),
+            slack_webhook: n.slack_webhook.clone(),
+            teams_webhook: n.teams_webhook.clone(),
+            on_failure_only: n.on_failure_only.unwrap_or(false),
+        }
+    }
+
+    pub fn to_protocol(&self) -> qa_protocol::NotifyConfig {
+        qa_protocol::NotifyConfig {
+            desktop: self.desktop.then_some(true),
+            slack_webhook: self.slack_webhook.clone().filter(|s| !s.trim().is_empty()),
+            teams_webhook: self.teams_webhook.clone().filter(|s| !s.trim().is_empty()),
+            on_failure_only: self.on_failure_only.then_some(true),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TestPlanDto {
+    pub id: String,
+    pub name: String,
+    pub test_ids: Vec<String>,
+    pub folders: Vec<String>,
+    pub tags: Vec<String>,
+    pub env: Option<String>,
+    pub browser: Option<String>,
+    pub workers: Option<u32>,
+    pub retries: Option<u32>,
+    pub schedule_cron: Option<String>,
+    pub schedule_enabled: bool,
+    pub notify: Option<NotifyConfigDto>,
+}
+
+impl TestPlanDto {
+    pub fn from_protocol(p: &qa_protocol::TestPlan) -> Self {
+        Self {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            test_ids: p.test_ids.clone(),
+            folders: p.folders.clone(),
+            tags: p.tags.clone(),
+            env: p.env.clone(),
+            browser: p.browser.map(|b| qa_core::model::wire_name(&b)),
+            workers: p.workers.and_then(|w| u32::try_from(w.get()).ok()),
+            retries: p.retries.and_then(|r| u32::try_from(r).ok()),
+            schedule_cron: p.schedule_cron.clone(),
+            schedule_enabled: p.schedule_enabled.unwrap_or(false),
+            notify: p.notify.as_ref().map(NotifyConfigDto::from_protocol),
+        }
+    }
+
+    pub fn to_protocol(&self) -> CmdResult<qa_protocol::TestPlan> {
+        if let Some(cron) = self.schedule_cron.as_deref().filter(|s| !s.trim().is_empty()) {
+            qa_core::schedule::CronExpr::parse(cron).map_err(|e| CommandError::msg(e.to_string()))?;
+        }
+        let browser = match self.browser.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some("chromium") => Some(qa_protocol::TestPlanBrowser::Chromium),
+            Some("chrome") => Some(qa_protocol::TestPlanBrowser::Chrome),
+            Some("msedge") => Some(qa_protocol::TestPlanBrowser::Msedge),
+            Some("firefox") => Some(qa_protocol::TestPlanBrowser::Firefox),
+            Some("webkit") => Some(qa_protocol::TestPlanBrowser::Webkit),
+            Some(other) => return Err(CommandError::msg(format!("Unsupported browser: {other}"))),
+            None => None,
+        };
+        Ok(qa_protocol::TestPlan {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            test_ids: self.test_ids.clone(),
+            folders: self.folders.clone(),
+            tags: self.tags.clone(),
+            env: self.env.clone().filter(|s| !s.trim().is_empty()),
+            browser,
+            workers: self.workers.map(|w| {
+                std::num::NonZeroU64::new(u64::from(w.clamp(1, 8))).unwrap_or(std::num::NonZeroU64::MIN)
+            }),
+            retries: self.retries.map(|r| i64::from(r.min(5))),
+            schedule_cron: self.schedule_cron.clone().filter(|s| !s.trim().is_empty()),
+            schedule_enabled: self.schedule_enabled.then_some(true),
+            notify: self.notify.as_ref().map(NotifyConfigDto::to_protocol),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueTrackerDto {
+    pub kind: String,
+    pub url: String,
+    pub project_key: String,
+    pub username: Option<String>,
+    pub issue_type: Option<String>,
+    pub secret_name: String,
+    pub has_token: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueTrackerInput {
+    pub kind: String,
+    pub url: String,
+    pub project_key: String,
+    pub username: Option<String>,
+    pub issue_type: Option<String>,
+    pub secret_name: Option<String>,
+    pub token: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectIntegrationsDto {
+    pub plans: Vec<TestPlanDto>,
+    pub notifications: NotifyConfigDto,
+    pub tracker: Option<IssueTrackerDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BugDraftDto {
+    pub title: String,
+    pub environment: String,
+    pub browser: String,
+    pub url: Option<String>,
+    pub expected: Option<String>,
+    pub actual: Option<String>,
+    pub error_message: Option<String>,
+    pub steps_to_reproduce: Vec<String>,
+    pub console_logs: Vec<String>,
+    pub network_errors: Vec<String>,
+    pub attachment_paths: Vec<String>,
+}
+
+impl From<qa_core::bugs::BugDraft> for BugDraftDto {
+    fn from(d: qa_core::bugs::BugDraft) -> Self {
+        Self {
+            title: d.title,
+            environment: d.environment,
+            browser: d.browser,
+            url: d.url,
+            expected: d.expected,
+            actual: d.actual,
+            error_message: d.error_message,
+            steps_to_reproduce: d.steps_to_reproduce,
+            console_logs: d.console_logs,
+            network_errors: d.network_errors,
+            attachment_paths: d.attachment_paths,
+        }
+    }
+}
+
+impl BugDraftDto {
+    pub fn to_core(&self) -> qa_core::bugs::BugDraft {
+        qa_core::bugs::BugDraft {
+            title: self.title.clone(),
+            environment: self.environment.clone(),
+            browser: self.browser.clone(),
+            url: self.url.clone(),
+            expected: self.expected.clone(),
+            actual: self.actual.clone(),
+            error_message: self.error_message.clone(),
+            steps_to_reproduce: self.steps_to_reproduce.clone(),
+            console_logs: self.console_logs.clone(),
+            network_errors: self.network_errors.clone(),
+            attachment_paths: self.attachment_paths.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanNotificationEvent {
+    pub run_id: String,
+    pub title: String,
+    pub body: String,
+    pub passed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserStatusDto {
+    pub browser: String,
+    pub installed: bool,
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserInstallEvent {
+    pub browser: String,
+    pub line: String,
+    pub done: bool,
+    pub ok: bool,
 }

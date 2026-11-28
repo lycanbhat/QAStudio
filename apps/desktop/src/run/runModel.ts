@@ -32,6 +32,9 @@ export interface TestView {
   status: Status;
   durationMs: number | null;
   error: string | null;
+  videoPath: string | null;
+  tracePath: string | null;
+  harPath: string | null;
   steps: StepView[];
 }
 
@@ -59,6 +62,9 @@ const testFromInfo = (t: RunTestInfo): TestView => ({
   status: 'queued',
   durationMs: null,
   error: null,
+  videoPath: null,
+  tracePath: null,
+  harPath: null,
   steps: t.steps.map((s) => ({ ...s, state: 'pending', record: null })),
 });
 
@@ -110,6 +116,9 @@ export function applyRunEvent(run: RunView | null, e: RunEvent, now = Date.now()
         status: e.status,
         durationMs: e.durationMs,
         error: e.error,
+        videoPath: e.videoPath ?? t.videoPath,
+        tracePath: e.tracePath ?? t.tracePath,
+        harPath: e.harPath ?? t.harPath,
       }));
       const c = { ...run.counts };
       if (e.status === 'passed') c.passed += 1;
@@ -168,6 +177,9 @@ export function fromDetail(d: RunDetail): RunView {
       status: t.status,
       durationMs: t.durationMs,
       error: t.errorMessage,
+      videoPath: t.videoPath,
+      tracePath: t.tracePath,
+      harPath: t.harPath,
       steps: t.steps.map((s) => ({
         index: s.stepIndex,
         stepId: s.stepId,

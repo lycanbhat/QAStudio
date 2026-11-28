@@ -1,21 +1,36 @@
+import { lazy, Suspense } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useWorkspace, type BottomTab } from '@/stores/workspace';
+import { useEvidence } from '@/evidence/store';
 import { LogView } from './LogView';
 import { RunsView } from './RunsView';
 import { StepsView } from './StepsView';
-import { CodeView } from '@/editor/CodeView';
+import { ConsoleView } from './ConsoleView';
+import { NetworkView } from './NetworkView';
+import { ErrorsView } from './ErrorsView';
 import { CoverageView } from './CoverageView';
+import { ApiView } from './ApiView';
+import { A11yView } from './A11yView';
+import { PerfView } from './PerfView';
 
-const PLACEHOLDERS: { value: BottomTab; label: string; text: string }[] = [
-  { value: 'console', label: 'Console', text: 'Browser console output (Phase 6).' },
-  { value: 'network', label: 'Network', text: 'Requests, timings and payloads (Phase 6).' },
-  { value: 'errors', label: 'Errors', text: 'JavaScript errors from the page (Phase 6).' },
-  { value: 'data', label: 'Data', text: 'Test data and variables (Phase 5).' },
-];
+const CodeView = lazy(() => import('@/editor/CodeView').then((m) => ({ default: m.CodeView })));
+const DashboardView = lazy(() =>
+  import('./DashboardView').then((m) => ({ default: m.DashboardView })),
+);
 
 export function BottomPanel() {
   const tab = useWorkspace((s) => s.bottomTab);
   const setTab = useWorkspace((s) => s.setBottomTab);
+  const consoleCount = useEvidence((s) =>
+    s.history ? s.history.data.console.length : s.console.length,
+  );
+  const networkCount = useEvidence((s) =>
+    s.history ? s.history.data.network.length : s.network.length,
+  );
+  const errorCount = useEvidence((s) =>
+    s.history ? s.history.data.errors.length : s.errors.length,
+  );
+
   return (
     <Tabs
       value={tab}
@@ -35,11 +50,32 @@ export function BottomPanel() {
         <TabsTrigger value="runs" className="flex-none text-xs">
           Runs
         </TabsTrigger>
-        {PLACEHOLDERS.map((p) => (
-          <TabsTrigger key={p.value} value={p.value} className="flex-none text-xs">
-            {p.label}
-          </TabsTrigger>
-        ))}
+        <TabsTrigger value="dashboard" className="flex-none text-xs">
+          Dashboard
+        </TabsTrigger>
+        <TabsTrigger value="console" className="flex-none text-xs">
+          Console{consoleCount > 0 ? ` (${consoleCount})` : ''}
+        </TabsTrigger>
+        <TabsTrigger value="network" className="flex-none text-xs">
+          Network{networkCount > 0 ? ` (${networkCount})` : ''}
+        </TabsTrigger>
+        <TabsTrigger value="errors" className="flex-none text-xs">
+          Errors
+          {errorCount > 0 && (
+            <span className="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] text-white">
+              {errorCount}
+            </span>
+          )}
+        </TabsTrigger>
+        <TabsTrigger value="api" className="flex-none text-xs">
+          API
+        </TabsTrigger>
+        <TabsTrigger value="a11y" className="flex-none text-xs">
+          Accessibility
+        </TabsTrigger>
+        <TabsTrigger value="perf" className="flex-none text-xs">
+          Performance
+        </TabsTrigger>
         <TabsTrigger value="log" className="flex-none text-xs">
           Engine log
         </TabsTrigger>
@@ -48,7 +84,9 @@ export function BottomPanel() {
         <StepsView />
       </TabsContent>
       <TabsContent value="code" className="min-h-0 flex-1">
-        <CodeView />
+        <Suspense fallback={<p className="p-3 text-xs text-muted-foreground">Loading editor…</p>}>
+          <CodeView />
+        </Suspense>
       </TabsContent>
       <TabsContent value="coverage" className="min-h-0 flex-1">
         <CoverageView />
@@ -56,11 +94,31 @@ export function BottomPanel() {
       <TabsContent value="runs" className="min-h-0 flex-1">
         <RunsView />
       </TabsContent>
-      {PLACEHOLDERS.map((p) => (
-        <TabsContent key={p.value} value={p.value} className="p-3 text-sm text-muted-foreground">
-          {p.text}
-        </TabsContent>
-      ))}
+      <TabsContent value="dashboard" className="min-h-0 flex-1">
+        <Suspense
+          fallback={<p className="p-3 text-xs text-muted-foreground">Loading dashboard…</p>}
+        >
+          <DashboardView />
+        </Suspense>
+      </TabsContent>
+      <TabsContent value="console" className="min-h-0 flex-1">
+        <ConsoleView />
+      </TabsContent>
+      <TabsContent value="network" className="min-h-0 flex-1">
+        <NetworkView />
+      </TabsContent>
+      <TabsContent value="errors" className="min-h-0 flex-1">
+        <ErrorsView />
+      </TabsContent>
+      <TabsContent value="api" className="min-h-0 flex-1">
+        <ApiView />
+      </TabsContent>
+      <TabsContent value="a11y" className="min-h-0 flex-1">
+        <A11yView />
+      </TabsContent>
+      <TabsContent value="perf" className="min-h-0 flex-1">
+        <PerfView />
+      </TabsContent>
       <TabsContent value="log" className="min-h-0 flex-1">
         <LogView />
       </TabsContent>

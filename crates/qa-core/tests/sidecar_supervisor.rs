@@ -82,6 +82,9 @@ async fn starts_streams_frames_restarts_after_crash_and_shuts_down() {
             viewport: Viewport { width: nz(800), height: nz(600) },
             device_scale_factor: None,
             emulation: None,
+            record_video_dir: None,
+            storage_state_path: None,
+            mocks: vec![],
         })
         .await
         .unwrap();

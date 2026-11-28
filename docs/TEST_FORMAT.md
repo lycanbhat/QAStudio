@@ -30,6 +30,27 @@ environments: # chosen in the top bar
     baseUrl: https://staging.example.com # replaces baseUrl for runs in this environment
     variables: { apiHost: api.staging.example.com }
     secrets: [password] # names only; values live in the OS keychain
+plans: # saved execution plans (GUI & `qastudio run <plan>`)
+  - id: smoke
+    name: Smoke Suite
+    tags: [smoke]
+    env: staging
+    browser: chromium
+    workers: 2
+    retries: 1
+    scheduleCron: '0 9 * * 1-5'
+    scheduleEnabled: false
+notifications:
+  desktop: true
+  slackWebhook: https://hooks.slack.com/services/...
+  onFailureOnly: true
+tracker:
+  kind: jira # jira | github | azureDevOps | linear
+  url: https://company.atlassian.net
+  projectKey: QA
+  username: qa@company.com
+  issueType: Bug
+  secretName: issue_tracker_token
 ```
 
 ## Test case
@@ -106,26 +127,29 @@ steps:
 
 ### Actions
 
-| Action                                        | Needs                                   | Notes                                                                                |
-| --------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------ |
-| `navigate`                                    | `value` (URL)                           | Relative URLs use `baseUrl`. `options.loadState` sets what to wait for.              |
-| `goBack` / `goForward` / `reload`             | –                                       |                                                                                      |
-| `click` / `dblclick` / `rightClick` / `hover` | `target`                                | `options.button`, `clickCount`, `modifiers`, `force`                                 |
-| `fill`                                        | `target`, `value`                       | Replaces the field's content.                                                        |
-| `type`                                        | `target`, `value`                       | Types key by key (`options.delayMs`).                                                |
-| `press`                                       | `value` (e.g. `Enter`, `Control+A`)     | With a `target`, the key goes to that element; otherwise to the page.                |
-| `selectOption`                                | `target`, `value`                       | Matches by option value or label.                                                    |
-| `check` / `uncheck`                           | `target`                                |                                                                                      |
-| `scroll`                                      | `target`, or `value` `"dx,dy"`          |                                                                                      |
-| `wait`                                        | `value` (ms)                            |                                                                                      |
-| `waitFor`                                     | `target`                                | `options.state`: attached \| detached \| visible \| hidden                           |
-| `waitForUrl`                                  | `value`                                 | Substring match, or a regex written as `/…/flags`.                                   |
-| `waitForLoadState`                            | –                                       | `options.loadState`                                                                  |
-| `evaluate`                                    | `value` (JS expression)                 | The result is recorded as the step output; `options.variable` also stores it.        |
-| `setVariable`                                 | `options.variable`, `value` or `target` | Stores `value`, or the target element's value / text, in the variable.               |
-| `runTest`                                     | `value` (test id)                       | Sub-flow, see above.                                                                 |
-| `assert`                                      | `assert`                                | See below. Any other action can also carry an `assert`, which runs after the action. |
-| `manual`                                      | –                                       | Skipped in automated runs. Executed by hand in the manual runner (Phase 4).          |
+| Action                                        | Needs                                   | Notes                                                                                             |
+| --------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `navigate`                                    | `value` (URL)                           | Relative URLs use `baseUrl`. `options.loadState` sets what to wait for.                           |
+| `goBack` / `goForward` / `reload`             | –                                       |                                                                                                   |
+| `click` / `dblclick` / `rightClick` / `hover` | `target`                                | `options.button`, `clickCount`, `modifiers`, `force`                                              |
+| `fill`                                        | `target`, `value`                       | Replaces the field's content.                                                                     |
+| `type`                                        | `target`, `value`                       | Types key by key (`options.delayMs`).                                                             |
+| `press`                                       | `value` (e.g. `Enter`, `Control+A`)     | With a `target`, the key goes to that element; otherwise to the page.                             |
+| `selectOption`                                | `target`, `value`                       | Matches by option value or label.                                                                 |
+| `check` / `uncheck`                           | `target`                                |                                                                                                   |
+| `scroll`                                      | `target`, or `value` `"dx,dy"`          |                                                                                                   |
+| `wait`                                        | `value` (ms)                            |                                                                                                   |
+| `waitFor`                                     | `target`                                | `options.state`: attached \| detached \| visible \| hidden                                        |
+| `waitForUrl`                                  | `value`                                 | Substring match, or a regex written as `/…/flags`.                                                |
+| `waitForLoadState`                            | –                                       | `options.loadState`                                                                               |
+| `evaluate`                                    | `value` (JS expression)                 | The result is recorded as the step output; `options.variable` also stores it.                     |
+| `setVariable`                                 | `options.variable`, `value` or `target` | Stores `value`, or the target element's value / text, in the variable.                            |
+| `runTest`                                     | `value` (test id)                       | Sub-flow, see above.                                                                              |
+| `callApi`                                     | `value` (URL), `options.api`            | Sends an HTTP request using session cookies (`method`, `headers`, `body`, `auth`, `extract`).     |
+| `a11yScan`                                    | optional `value` (CSS selector)         | Runs an `axe-core` audit; `options.a11yImpact` sets minimum failing severity (default `serious`). |
+| `perfCheck`                                   | `options.perfBudget`                    | Measures Core Web Vitals and enforces optional `lcpMs`/`cls`/`ttfbMs`/`loadMs` budgets.           |
+| `assert`                                      | `assert`                                | See below. Any other action can also carry an `assert`, which runs after the action.              |
+| `manual`                                      | –                                       | Skipped in automated runs. Executed by hand in the manual runner (Phase 4).                       |
 
 ### Assertions
 
@@ -148,6 +172,8 @@ Types:
 - **Value and attributes:** `valueEquals`, `attributeEquals`, `attributeContains`
 - **Count:** `count`
 - **Page:** `urlEquals` (relative URLs resolve against `baseUrl`), `urlContains`, `urlMatches`, `titleEquals`, `titleContains`
+- **Visual regression:** `screenshotMatch` (`baseline`, `threshold` %, `ignoreRegions` `[{x,y,width,height}]`, `fullPage`; baselines live in `baselines/<name>.png`)
+- **API:** `apiStatus`, `apiBodyContains`, `apiJsonPath` (`attribute` is the JSON path, e.g. `$.user.id`)
 
 A failed assertion records `expected` and `actual`, for example `text equals "5"` / `"3"`.
 
@@ -156,10 +182,16 @@ A failed assertion records `expected` and `actual`, for example `text equals "5"
 Every run is stored in `.qastudio/qastudio.db` (SQLite):
 
 - **`runs`:** one row per run, with status, counts, browser, viewport, `created_by` and timings.
-- **`test_results`:** one row per test in the run.
-- **`step_results`:** one row per step, with status, error kind/message, expected/actual, screenshot path, the healed fallback index, and the URL after the step.
+- **`test_results`:** one row per test in the run, including `video_path`, `trace_path` and `har_path`.
+- **`step_results`:** one row per step, with status, error kind/message, expected/actual, screenshot path, `dom_snapshot_path`, the healed fallback index, and the URL after the step.
+- **`console_logs`, `page_errors`, `network_requests`:** per-test-result evidence captured during execution (secrets masked).
 
-Screenshots are written to `.qastudio/artifacts/<run-id>/<NN>-<test-id>/<NNN>-<step-id>.png`.
+Artifacts are written under `.qastudio/artifacts/<run-id>/<NN>-<test-id>/`: screenshots (`<NNN>-<step-id>.png`), failure DOM snapshots (`dom-<NNN>-<step-id>.html`), Playwright traces (`trace.zip`), videos (`.webm`), and HTTP archives (`network.har`). Named `storageState` auth profiles live under `.qastudio/auth/<name>.json`.
+
+## Auth state & network mocks
+
+- **Auth state (`useAuth`, `saveAuth`):** a test with `saveAuth: admin` writes the browser context's `storageState` to `.qastudio/auth/admin.json` when it passes; another test with `useAuth: admin` starts its browser context from that file.
+- **Mocks (`mocks:`):** both `qastudio.yaml` (project-wide) and individual test files accept a `mocks:` array (`url`, optional `method`, `status`, `headers`, `contentType`, `body`, `delayMs`, `abort`, `enabled`). `url` supports glob patterns (`**/api/*`), `/regex/flags`, or substrings.
 
 **Status values:**
 

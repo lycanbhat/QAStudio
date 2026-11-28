@@ -1,0 +1,28 @@
+<svg viewBox="0 0 320 92" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="42" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#39D5F4" />
+      <stop offset="1" stop-color="#1EC0E3" />
+    </linearGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="42" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1D7BFF" />
+      <stop offset="1" stop-color="#0D63EA" />
+    </linearGradient>
+    <linearGradient id="f" x1="0" y1="0" x2="42" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#382DC0" />
+      <stop offset="1" stop-color="#281F9D" />
+    </linearGradient>
+  </defs>
+  <rect width="42" height="45" rx="6.5" transform="translate(13 27.5) skewY(-30)" fill="url(#b)" />
+  <rect width="42" height="45" rx="6.5" transform="translate(25 35.5) skewY(-30)" fill="url(#m)" />
+  <rect width="42" height="45" rx="6.5" transform="translate(37 43.5) skewY(-30)" fill="url(#f)" />
+  <text
+    x="96"
+    y="59"
+    fill="#0F172A"
+    font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+    font-size="40"
+    font-weight="700"
+    letter-spacing="-0.8"
+  >QA Studio</text>
+</svg>

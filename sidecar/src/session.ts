@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import {
   devices,
   errors,
@@ -7,7 +9,13 @@ import {
   type CDPSession,
   type Page,
 } from 'playwright-core';
-import { ErrorCode, type ParamsOf, type ResultOf, type Viewport } from '@qastudio/protocol';
+import {
+  ErrorCode,
+  type MockRule,
+  type ParamsOf,
+  type ResultOf,
+  type Viewport,
+} from '@qastudio/protocol';
 import { RpcError } from './rpc.ts';
 import {
   CdpScreencast,
@@ -17,6 +25,8 @@ import {
 } from './screencast.ts';
 import { Recorder, installPageScript } from './authoring.ts';
 import { InputQueue } from './input.ts';
+import { MockRouter } from './mocks.ts';
+import { EvidenceCollector } from './evidence.ts';
 import type { Peer } from './peer.ts';
 import { errMessage, type Logger } from './logger.ts';
 
@@ -87,10 +97,13 @@ export class Session {
   readonly cdp: CDPSession | null;
   readonly input: InputQueue;
   readonly recorder: Recorder;
+  readonly mocks: MockRouter;
+  readonly evidence: EvidenceCollector;
   private screencast: Screencast | null = null;
   private readonly peer: Peer;
   private readonly log: Logger;
   private closed = false;
+  private tracing = false;
 
   private constructor(
     ids: { id: string; browserId: string },
@@ -107,19 +120,34 @@ export class Session {
     this.log = log;
     this.input = new InputQueue(this.cdp, this.page, log);
     this.recorder = new Recorder(ids.id, peer, log);
+    this.mocks = new MockRouter(parts.context);
+    this.evidence = new EvidenceCollector(ids.id, parts.page, peer, this.mocks);
   }
 
   static async create(
     ids: { id: string; browserId: string },
     browser: Browser,
-    opts: { viewport: Viewport; deviceScaleFactor?: number; emulation?: Emulation },
+    opts: {
+      viewport: Viewport;
+      deviceScaleFactor?: number;
+      emulation?: Emulation;
+      recordVideoDir?: string;
+      storageStatePath?: string;
+      mocks?: MockRule[];
+    },
     peer: Peer,
     log: Logger,
   ): Promise<Session> {
     const type = browser.browserType().name() as 'chromium' | 'firefox' | 'webkit';
-    const context = await browser.newContext(
-      contextOptions(opts.viewport, opts.deviceScaleFactor, opts.emulation, type),
-    );
+    const ctxOpts = contextOptions(opts.viewport, opts.deviceScaleFactor, opts.emulation, type);
+    if (opts.recordVideoDir) {
+      await mkdir(opts.recordVideoDir, { recursive: true });
+      ctxOpts.recordVideo = { dir: opts.recordVideoDir, size: opts.viewport };
+    }
+    if (opts.storageStatePath) {
+      ctxOpts.storageState = opts.storageStatePath;
+    }
+    const context = await browser.newContext(ctxOpts);
     // Install before the first page exists so every document gets it.
     let session: Session | null = null;
     await installPageScript(context, (_page, payload) => session?.recorder.onPayload(payload));
@@ -127,6 +155,9 @@ export class Session {
     const cdp = type === 'chromium' ? await context.newCDPSession(page) : null;
     const s = new Session(ids, { context, page, cdp }, peer, log);
     session = s;
+    if (opts.mocks?.length) {
+      await s.mocks.setMocks(opts.mocks);
+    }
     await s.wireEvents();
     const throttle = opts.emulation?.throttling;
     if (throttle === 'fast3g' || throttle === 'slow3g') {
@@ -260,10 +291,55 @@ export class Session {
     this.screencast = null;
   }
 
-  async close(): Promise<void> {
-    if (this.closed) return;
+  async traceStart(opts: { screenshots?: boolean; snapshots?: boolean }): Promise<void> {
+    if (this.tracing) {
+      await this.context.tracing.stop().catch(() => undefined);
+    }
+    this.tracing = true;
+    await this.context.tracing.start({
+      screenshots: opts.screenshots ?? true,
+      snapshots: opts.snapshots ?? true,
+    });
+  }
+
+  async traceStop(path: string): Promise<string> {
+    await mkdir(dirname(path), { recursive: true });
+    if (this.tracing) {
+      this.tracing = false;
+      await this.context.tracing.stop({ path });
+    }
+    return path;
+  }
+
+  async storageState(path: string): Promise<string> {
+    await mkdir(dirname(path), { recursive: true });
+    await this.context.storageState({ path });
+    return path;
+  }
+
+  async videoPath(): Promise<string | undefined> {
+    const v = this.page.video();
+    if (!v) return undefined;
+    return await v.path().catch(() => undefined);
+  }
+
+  async domSnapshot(path: string): Promise<string> {
+    await mkdir(dirname(path), { recursive: true });
+    const html = await this.page.content();
+    await writeFile(path, html, 'utf8');
+    return path;
+  }
+
+  async close(): Promise<string | undefined> {
+    if (this.closed) return undefined;
     this.closed = true;
+    const video = await this.videoPath();
+    if (this.tracing) {
+      this.tracing = false;
+      await this.context.tracing.stop().catch(() => undefined);
+    }
     await this.stopScreencast().catch(() => undefined);
     await this.context.close().catch(() => undefined);
+    return video;
   }
 }

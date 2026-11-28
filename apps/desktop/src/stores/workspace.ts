@@ -10,7 +10,19 @@ import { applyRunEvent, type RunView } from '@/run/runModel';
 import { NO_FILTERS, type TreeFilters } from '@/layout/tree';
 
 export type BottomTab =
-  'steps' | 'code' | 'runs' | 'coverage' | 'console' | 'network' | 'errors' | 'data' | 'log';
+  | 'steps'
+  | 'code'
+  | 'runs'
+  | 'dashboard'
+  | 'coverage'
+  | 'console'
+  | 'network'
+  | 'errors'
+  | 'api'
+  | 'a11y'
+  | 'perf'
+  | 'data'
+  | 'log';
 
 export interface Highlight {
   stepIndex: number;

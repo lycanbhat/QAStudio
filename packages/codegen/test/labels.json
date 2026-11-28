@@ -181,5 +181,55 @@
       "value": "TC-0001"
     },
     "label": "Run test TC-0001"
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "callApi",
+      "value": "/api/users",
+      "options": {
+        "api": {
+          "method": "POST"
+        }
+      }
+    },
+    "label": "API POST /api/users"
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "a11yScan",
+      "value": "#main"
+    },
+    "label": "Accessibility scan (#main)"
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "perfCheck"
+    },
+    "label": "Performance check"
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "assert",
+      "assert": {
+        "type": "screenshotMatch",
+        "baseline": "home"
+      }
+    },
+    "label": "Assert matches baseline home"
+  },
+  {
+    "step": {
+      "id": "a",
+      "action": "assert",
+      "assert": {
+        "type": "apiStatus",
+        "value": "200"
+      }
+    },
+    "label": "Assert API status is \"200\""
   }
 ]

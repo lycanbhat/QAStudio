@@ -390,3 +390,303 @@ pub async fn devices_list(state: State<'_, AppState>) -> CmdResult<Vec<crate::dt
 pub fn run_debug(state: State<'_, AppState>, command: qa_core::runner::DebugCommand) {
     state.workspace.debug(command);
 }
+
+// ---------------------------------------------------------------- evidence, mocks & auth
+
+#[tauri::command]
+#[specta::specta]
+pub async fn test_evidence(
+    state: State<'_, AppState>,
+    test_result_id: String,
+) -> CmdResult<qa_core::store::TestEvidence> {
+    let store = state.workspace.store().await?;
+    store.test_evidence(&test_result_id).await.map_err(err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trace_load(state: State<'_, AppState>, path: String) -> CmdResult<qa_core::trace::TraceData> {
+    let canon = state.workspace.check_data_path(&path).await?;
+    tokio::task::spawn_blocking(move || qa_core::trace::parse_trace_zip(&canon))
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn dom_snapshot_read(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+    let canon = state.workspace.check_data_path(&path).await?;
+    std::fs::read_to_string(&canon).map_err(err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn har_export(
+    entries: Vec<qa_core::store::NetworkRecord>,
+    browser: String,
+    path: String,
+) -> CmdResult<()> {
+    let json = qa_core::har::to_har_json(&entries, &browser, None);
+    std::fs::write(Path::new(&path), json).map_err(err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn preview_set_mocks(
+    state: State<'_, AppState>,
+    mocks: Vec<crate::dto::MockRuleDto>,
+) -> CmdResult<()> {
+    let proto = mocks.iter().map(crate::dto::MockRuleDto::to_protocol).collect();
+    state.preview.set_mocks(proto).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn project_mocks_get(state: State<'_, AppState>) -> CmdResult<Vec<crate::dto::MockRuleDto>> {
+    state.workspace.project_mocks_get().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn project_mocks_save(
+    state: State<'_, AppState>,
+    mocks: Vec<crate::dto::MockRuleDto>,
+) -> CmdResult<Vec<crate::dto::MockRuleDto>> {
+    state.workspace.project_mocks_save(mocks).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn auth_profiles_list(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
+    state.workspace.auth_profiles_list().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn auth_profile_capture(state: State<'_, AppState>, name: String) -> CmdResult<Vec<String>> {
+    state.workspace.auth_profile_capture(&name).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn auth_profile_delete(state: State<'_, AppState>, name: String) -> CmdResult<Vec<String>> {
+    state.workspace.auth_profile_delete(&name).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn api_send(
+    state: State<'_, AppState>,
+    req: crate::dto::ApiRequestDto,
+) -> CmdResult<crate::dto::ApiResponseDto> {
+    let session_id = if req.use_preview_cookies { state.preview.current() } else { None };
+    let base_url = state.workspace.project_base_url().await;
+    let r = state
+        .sidecar
+        .call_with_timeout(
+            &qa_protocol::ApiRequestParams {
+                session_id,
+                url: req.url.clone(),
+                base_url,
+                request: req.to_protocol(),
+                timeout_ms: Some(20_000),
+            },
+            std::time::Duration::from_secs(25),
+        )
+        .await?;
+    Ok(r.into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn a11y_scan(
+    state: State<'_, AppState>,
+    selector: Option<String>,
+) -> CmdResult<crate::dto::A11yResultDto> {
+    let session_id = state.workspace.preview_session()?;
+    let r = state
+        .sidecar
+        .call_with_timeout(
+            &qa_protocol::A11yScanParams { session_id, selector },
+            std::time::Duration::from_secs(30),
+        )
+        .await?;
+    Ok(r.into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn perf_measure(state: State<'_, AppState>) -> CmdResult<crate::dto::PerfMetricsDto> {
+    let session_id = state.workspace.preview_session()?;
+    let r = state
+        .sidecar
+        .call_with_timeout(&qa_protocol::PerfMeasureParams { session_id }, std::time::Duration::from_secs(20))
+        .await?;
+    Ok(r.into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn perf_lighthouse(
+    state: State<'_, AppState>,
+    url: String,
+) -> CmdResult<crate::dto::LighthouseResultDto> {
+    let r = state
+        .sidecar
+        .call_with_timeout(&qa_protocol::PerfLighthouseParams { url }, std::time::Duration::from_secs(90))
+        .await?;
+    Ok(r.into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn responsive_capture(
+    state: State<'_, AppState>,
+    viewports: Vec<crate::dto::ResponsiveViewportDto>,
+    full_page: bool,
+) -> CmdResult<Vec<crate::dto::ResponsiveShotDto>> {
+    let session_id = state.workspace.preview_session()?;
+    let proto_vps = viewports
+        .into_iter()
+        .map(|v| qa_protocol::ResponsiveViewport {
+            name: v.name,
+            width: std::num::NonZeroU64::new(u64::from(v.width.max(1))).unwrap_or(std::num::NonZeroU64::MIN),
+            height: std::num::NonZeroU64::new(u64::from(v.height.max(1)))
+                .unwrap_or(std::num::NonZeroU64::MIN),
+        })
+        .collect();
+    let r = state
+        .sidecar
+        .call_with_timeout(
+            &qa_protocol::ResponsiveCaptureParams {
+                session_id,
+                viewports: proto_vps,
+                full_page: Some(full_page),
+            },
+            std::time::Duration::from_secs(60),
+        )
+        .await?;
+    Ok(r.shots
+        .into_iter()
+        .map(|s| crate::dto::ResponsiveShotDto {
+            name: s.name,
+            width: u32::try_from(s.width.get()).unwrap_or(0),
+            height: u32::try_from(s.height.get()).unwrap_or(0),
+            data_url: s.data_url,
+        })
+        .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn visual_approve(
+    state: State<'_, AppState>,
+    actual_path: String,
+    baseline_path: String,
+) -> CmdResult<String> {
+    state.workspace.approve_visual_baseline(&actual_path, &baseline_path).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn analytics_get(
+    state: State<'_, AppState>,
+    limit_runs: Option<u32>,
+) -> CmdResult<qa_core::store::AnalyticsReport> {
+    state.workspace.analytics_get(limit_runs).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn report_export(
+    state: State<'_, AppState>,
+    run_id: String,
+    format: String,
+    path: String,
+) -> CmdResult<()> {
+    state.workspace.report_export(&run_id, &format, &path).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn integrations_get(state: State<'_, AppState>) -> CmdResult<crate::dto::ProjectIntegrationsDto> {
+    state.workspace.integrations_get().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plans_save(
+    state: State<'_, AppState>,
+    plans: Vec<crate::dto::TestPlanDto>,
+) -> CmdResult<crate::dto::ProjectIntegrationsDto> {
+    state.workspace.plans_save(plans).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn notifications_save(
+    state: State<'_, AppState>,
+    cfg: crate::dto::NotifyConfigDto,
+) -> CmdResult<crate::dto::ProjectIntegrationsDto> {
+    state.workspace.notifications_save(cfg).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn tracker_save(
+    state: State<'_, AppState>,
+    input: crate::dto::IssueTrackerInput,
+) -> CmdResult<crate::dto::ProjectIntegrationsDto> {
+    state.workspace.tracker_save(input).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_run(state: State<'_, AppState>, plan_id: String) -> CmdResult<String> {
+    state.workspace.run_plan(&plan_id, "ui", true).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn bug_draft_build(
+    state: State<'_, AppState>,
+    run_id: String,
+    test_result_id: String,
+    step_index: u32,
+) -> CmdResult<crate::dto::BugDraftDto> {
+    state.workspace.bug_draft_build(&run_id, &test_result_id, step_index).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn bug_report_submit(
+    state: State<'_, AppState>,
+    run_id: String,
+    test_result_id: String,
+    step_index: u32,
+    draft: crate::dto::BugDraftDto,
+) -> CmdResult<qa_core::store::LinkedBugRecord> {
+    state.workspace.bug_report_submit(&run_id, &test_result_id, step_index, draft).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn bugs_list(
+    state: State<'_, AppState>,
+    run_id: Option<String>,
+) -> CmdResult<Vec<qa_core::store::LinkedBugRecord>> {
+    state.workspace.bugs_list(run_id.as_deref()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn browsers_check(state: State<'_, AppState>) -> Vec<crate::dto::BrowserStatusDto> {
+    state.workspace.browsers_check()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn browsers_install(state: State<'_, AppState>, browser: String) -> CmdResult<()> {
+    state.workspace.browsers_install(&browser).await
+}

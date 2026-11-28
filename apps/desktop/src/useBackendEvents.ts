@@ -6,7 +6,10 @@ import { refreshRuns, restoreProject } from '@/run/actions';
 import { useEditor } from '@/editor/store';
 import { stopRecording } from '@/editor/actions';
 import { usePicker } from '@/editor/picker';
+import { useEvidence } from '@/evidence/store';
 import type { Step } from '@qastudio/protocol';
+
+let didInitialRestore = false;
 
 /** Subscribe the store to backend events for the app's lifetime. */
 export function useBackendEvents(): void {
@@ -71,6 +74,10 @@ export function useBackendEvents(): void {
       events.runProgressEvent.listen((e) => {
         const ws = useWorkspace.getState();
         ws.onRunEvent(e.payload);
+        if (e.payload.type === 'runStarted') {
+          useEvidence.getState().clearLive();
+          useEvidence.getState().backToLive();
+        }
         if (e.payload.type === 'runFinished') {
           void refreshRuns();
           const { passed, failed, skipped } = e.payload;
@@ -84,6 +91,23 @@ export function useBackendEvents(): void {
           window.setTimeout(() => useWorkspace.getState().setHighlight(null), 1500);
         }
       }),
+      events.planNotificationEvent.listen((e) => {
+        s.addLog({
+          level: e.payload.passed ? 'info' : 'warn',
+          message: `${e.payload.title}: ${e.payload.body}`,
+          timestamp: Date.now(),
+          source: 'notify',
+        });
+        if (typeof Notification !== 'undefined') {
+          if (Notification.permission === 'granted') {
+            new Notification(e.payload.title, { body: e.payload.body });
+          } else if (Notification.permission === 'default') {
+            void Notification.requestPermission().then((perm) => {
+              if (perm === 'granted') new Notification(e.payload.title, { body: e.payload.body });
+            });
+          }
+        }
+      }),
       events.recorderStepEvent.listen((e) => {
         const ed = useEditor.getState();
         if (!ed.recording) return;
@@ -93,6 +117,9 @@ export function useBackendEvents(): void {
           useWorkspace.getState().project?.baseUrl,
         );
       }),
+      events.pageConsoleEvent.listen((e) => useEvidence.getState().onConsole(e.payload)),
+      events.pageErrorEvent.listen((e) => useEvidence.getState().onError(e.payload)),
+      events.networkItemEvent.listen((e) => useEvidence.getState().onNetwork(e.payload)),
       events.previewClosedEvent.listen(() => {
         usePicker.getState().cancel();
         if (useEditor.getState().recording) void stopRecording();
@@ -108,7 +135,10 @@ export function useBackendEvents(): void {
       ),
     ];
     void commands.sidecarStatus().then((st) => useApp.getState().setSidecar(st as never));
-    void restoreProject();
+    if (!didInitialRestore) {
+      didInitialRestore = true;
+      void restoreProject();
+    }
     return () => unlisteners.forEach((p) => void p.then((u) => u()));
   }, []);
 }

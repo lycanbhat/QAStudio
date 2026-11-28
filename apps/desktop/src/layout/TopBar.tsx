@@ -1,27 +1,42 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+  Bug,
+  CalendarClock,
   Circle,
   Globe2,
+  KeyRound,
+  MonitorSmartphone,
   Pause,
   Play,
   RefreshCw,
+  Settings,
   Settings2,
   SkipForward,
   Square,
+  Trash2,
   Variable,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { commands, errorMessage, type EmulationInput, type PreviewBrowser } from '@/ipc';
+import {
+  commands,
+  errorMessage,
+  type EmulationInput,
+  type EvidenceModeKind,
+  type PreviewBrowser,
+} from '@/ipc';
 import type { DeviceInfoDto } from '@/ipc/bindings';
 import { VIEWPORT_PRESETS, useApp } from '@/stores/app';
 import { useWorkspace } from '@/stores/workspace';
-import { debugCommand, startRun, stopRun } from '@/run/actions';
+import { debugCommand, log, startRun, stopRun } from '@/run/actions';
 import { useEditor } from '@/editor/store';
 import { useManual } from '@/manual/store';
+import { useEvidence } from '@/evidence/store';
+import { useSettings } from '@/stores/settings';
 import { startRecording, stopRecording } from '@/editor/actions';
 import { openVariables } from '@/vars/store';
 import { cn } from '@/lib/utils';
@@ -110,6 +125,7 @@ async function reopenPreview() {
       viewport: app.viewport,
       headed: false,
       emulation: app.emulation,
+      authProfile: useEvidence.getState().activeAuth,
     });
     useApp
       .getState()
@@ -340,13 +356,105 @@ function EmulationPopover({ disabled }: { disabled: boolean }) {
   );
 }
 
+function AuthPopover({ disabled }: { disabled: boolean }) {
+  const hasProject = useWorkspace((s) => s.project !== null);
+  const previewOpen = useApp((s) => s.preview.status === 'open');
+  const profiles = useEvidence((s) => s.authProfiles);
+  const active = useEvidence((s) => s.activeAuth);
+  const [name, setName] = useState('user');
+
+  const save = async () => {
+    try {
+      await useEvidence.getState().captureAuth(name);
+    } catch (e) {
+      log('error', `Could not save auth state: ${errorMessage(e)}`);
+    }
+  };
+
+  return (
+    <Popover>
+      <Hint label="Signed-in auth state (storageState)">
+        <PopoverTrigger asChild>
+          <Button
+            variant={active ? 'secondary' : 'ghost'}
+            size="icon-sm"
+            disabled={disabled || !hasProject}
+            aria-label="Auth state"
+          >
+            <KeyRound />
+          </Button>
+        </PopoverTrigger>
+      </Hint>
+      <PopoverContent className="w-72 space-y-2.5 text-xs">
+        <p className="font-medium">Signed-in auth state</p>
+        <label className="block">
+          Use profile when opening preview
+          <select
+            className={cn(selectCls, 'mt-1 w-full')}
+            value={active ?? ''}
+            onChange={(e) => {
+              useEvidence.getState().setActiveAuth(e.target.value || null);
+              void reopenPreview();
+            }}
+          >
+            <option value="">None (fresh session)</option>
+            {profiles.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="space-y-1 border-t pt-2">
+          <p className="text-[11px] text-muted-foreground">
+            Save cookies & localStorage from the open preview:
+          </p>
+          <div className="flex gap-1">
+            <Input
+              className="h-7 flex-1 font-mono text-xs"
+              placeholder="profile name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <Button size="xs" disabled={!previewOpen || !name.trim()} onClick={() => void save()}>
+              Save
+            </Button>
+          </div>
+        </div>
+        {profiles.length > 0 && (
+          <div className="space-y-1 border-t pt-2">
+            {profiles.map((p) => (
+              <div key={p} className="flex items-center justify-between">
+                <span className="font-mono">{p}</span>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={`Delete ${p}`}
+                  onClick={() => void useEvidence.getState().deleteAuth(p)}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function RunOptions({ disabled }: { disabled: boolean }) {
   const o = useApp((s) => s.runOptions);
   const set = useApp((s) => s.setRunOptions);
-  const custom = o.workers > 1 || o.retries > 0 || o.background;
+  const custom =
+    o.workers > 1 ||
+    o.retries > 0 ||
+    o.background ||
+    o.video !== 'never' ||
+    o.trace !== 'onFailure';
   return (
     <Popover>
-      <Hint label="Run options: parallel workers, retries, background">
+      <Hint label="Run options: workers, retries, video, trace, DOM snapshot">
         <PopoverTrigger asChild>
           <Button
             variant={custom ? 'secondary' : 'ghost'}
@@ -384,6 +492,38 @@ function RunOptions({ disabled }: { disabled: boolean }) {
               set({ retries: Math.min(5, Math.max(0, Number(e.target.value) || 0)) })
             }
           />
+        </label>
+        <label className="flex items-center justify-between gap-2">
+          Record video
+          <select
+            className={cn(selectCls, 'w-28')}
+            value={o.video}
+            onChange={(e) => set({ video: e.target.value as EvidenceModeKind })}
+          >
+            <option value="never">Never</option>
+            <option value="onFailure">On failure</option>
+            <option value="always">Always</option>
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-2">
+          Record Playwright trace
+          <select
+            className={cn(selectCls, 'w-28')}
+            value={o.trace}
+            onChange={(e) => set({ trace: e.target.value as EvidenceModeKind })}
+          >
+            <option value="never">Never</option>
+            <option value="onFailure">On failure</option>
+            <option value="always">Always</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={o.domSnapshotOnFailure}
+            onChange={(e) => set({ domSnapshotOnFailure: e.target.checked })}
+          />
+          Capture DOM snapshot on failure
         </label>
         <label className="flex items-center gap-2">
           <input
@@ -431,9 +571,8 @@ export function TopBar() {
 
   return (
     <header className="flex h-11 shrink-0 items-center gap-1.5 border-b px-3">
-      <div className="flex items-center gap-2 pr-1">
-        <div className="size-5 rounded-md bg-indigo-600" aria-hidden />
-        <span className="text-sm font-semibold">QA Studio</span>
+      <div className="flex items-center pr-1">
+        <BrandLogo size="sm" />
       </div>
       <Separator orientation="vertical" className="h-5" />
 
@@ -480,6 +619,42 @@ export function TopBar() {
       </select>
       <DeviceSelect disabled={runActive} />
       <EmulationPopover disabled={runActive} />
+      <AuthPopover disabled={runActive} />
+      <Hint
+        label={previewOpen ? 'Compare page across viewports' : 'Open a page in the preview first'}
+      >
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          disabled={!previewOpen || runActive}
+          aria-label="Responsive check"
+          onClick={() => useEvidence.getState().openResponsive(true)}
+        >
+          <MonitorSmartphone />
+        </Button>
+      </Hint>
+      <Hint label="Test plans, cron schedules & notifications">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          disabled={!hasProject}
+          aria-label="Test plans and schedules"
+          onClick={() => useEvidence.getState().openPlans(true)}
+        >
+          <CalendarClock />
+        </Button>
+      </Hint>
+      <Hint label="Issue tracker integrations & linked bugs">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          disabled={!hasProject}
+          aria-label="Bug reporting integrations"
+          onClick={() => useEvidence.getState().openIntegrations(true)}
+        >
+          <Bug />
+        </Button>
+      </Hint>
 
       <div className="mx-auto flex items-center gap-1">
         <Hint label={runActive ? 'A run is in progress' : runHint}>
@@ -560,6 +735,16 @@ export function TopBar() {
       </div>
 
       <EngineStatus />
+      <Hint label="Settings, theme, browsers, shortcuts & diagnostics (⌘/Ctrl+,)">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Settings"
+          onClick={() => useSettings.getState().openSettings()}
+        >
+          <Settings />
+        </Button>
+      </Hint>
     </header>
   );
 }

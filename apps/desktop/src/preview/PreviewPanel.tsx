@@ -1,15 +1,31 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, Camera, Globe, Loader2, RotateCw, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  Download,
+  FolderOpen,
+  Globe,
+  Loader2,
+  RotateCw,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { Button } from '@/components/ui/button';
+import { BrandMark } from '@/components/BrandLogo';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { commands, errorMessage, inTauri } from '@/ipc';
+import { commands, errorMessage, events, inTauri } from '@/ipc';
 import { useApp } from '@/stores/app';
 import { PreviewCanvas } from './PreviewCanvas';
 import { captureFor } from '@/manual/actions';
 import { useManual } from '@/manual/store';
+import { useEvidence } from '@/evidence/store';
 import { DEMO_URL, normalizeUrl } from './url';
 import { useWorkspace } from '@/stores/workspace';
+import { openProject } from '@/run/actions';
+import { useSettings } from '@/stores/settings';
 
 export function PreviewPanel() {
   const preview = useApp((s) => s.preview);
@@ -22,7 +38,36 @@ export function PreviewPanel() {
   const open = preview.status === 'open';
   const runActive = useWorkspace((s) => s.runActive);
   const runName = useWorkspace((s) => s.run?.name);
+  const hasProject = useWorkspace((s) => s.project !== null);
   const engineReady = sidecarState === 'ready' || sidecarState === 'degraded';
+  const [missingChromium, setMissingChromium] = useState(false);
+  const [installingBrowser, setInstallingBrowser] = useState(false);
+  const [installLine, setInstallLine] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!inTauri() || !engineReady) return;
+    let cancelled = false;
+    void commands
+      .browsersCheck()
+      .then((list) => {
+        if (cancelled) return;
+        const cr = list.find((b) => b.browser === 'chromium');
+        setMissingChromium(!!cr && !cr.installed);
+      })
+      .catch(() => undefined);
+    const unlisten = events.browserInstallEvent.listen((e) => {
+      if (cancelled || e.payload.browser !== 'chromium') return;
+      setInstallLine(e.payload.line);
+      if (e.payload.done) {
+        setInstallingBrowser(false);
+        if (e.payload.ok) setMissingChromium(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+      void unlisten.then((fn) => fn());
+    };
+  }, [engineReady]);
 
   const go = async (raw: string) => {
     const url = normalizeUrl(raw);
@@ -39,6 +84,7 @@ export function PreviewPanel() {
           viewport,
           headed: false,
           emulation: useApp.getState().emulation,
+          authProfile: useEvidence.getState().activeAuth,
         });
         patch({ status: 'open', browserVersion: info.browserVersion });
       }
@@ -158,26 +204,104 @@ export function PreviewPanel() {
                 </p>
               ) : (
                 <>
-                  <h2 className="text-base font-medium">Live preview</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Open any URL to drive it from here. Click, type and scroll as you would in a
-                    browser.
-                  </p>
-                  {preview.message && (
-                    <p className="mt-3 text-sm break-words text-destructive">{preview.message}</p>
+                  {missingChromium && (
+                    <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-left text-xs">
+                      <p className="font-medium text-amber-800 dark:text-amber-200">
+                        Playwright Chromium is not installed yet
+                      </p>
+                      <p className="mt-0.5 text-muted-foreground">
+                        {installLine ??
+                          'Download Chromium once (~150 MB) to preview and run tests.'}
+                      </p>
+                      <div className="mt-2 flex gap-2">
+                        <Button
+                          size="xs"
+                          disabled={installingBrowser}
+                          onClick={() => {
+                            setInstallingBrowser(true);
+                            void commands
+                              .browsersInstall('chromium')
+                              .catch(() => setInstallingBrowser(false));
+                          }}
+                        >
+                          <Download className="size-3" />{' '}
+                          {installingBrowser ? 'Downloading…' : 'Download Chromium'}
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => useSettings.getState().openSettings('browsers')}
+                        >
+                          Manage browsers
+                        </Button>
+                      </div>
+                    </div>
                   )}
-                  <Button
-                    className="mt-4"
-                    size="sm"
-                    disabled={!engineReady}
-                    onClick={() => void go(DEMO_URL)}
-                  >
-                    Open demo app
-                  </Button>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Serve it with <code>pnpm demo</code> (started automatically by{' '}
-                    <code>pnpm dev</code>).
-                  </p>
+                  {!hasProject ? (
+                    <>
+                      <BrandMark className="mx-auto mb-3 size-12" />
+                      <h2 className="text-base font-medium">Welcome to QA Studio</h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Start with the bundled onboarding sample project (login, forms, tables,
+                        modals, and hybrid tests) or open your own folder.
+                      </p>
+                      <div className="mt-4 flex flex-wrap justify-center gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => void openProject('demo').catch(() => undefined)}
+                        >
+                          <Sparkles /> Open sample project
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            const dir = await openDialog({
+                              directory: true,
+                              title: 'Open QA Studio project',
+                            });
+                            if (typeof dir === 'string') {
+                              await openProject(dir).catch(() => undefined);
+                            }
+                          }}
+                        >
+                          <FolderOpen /> Open project…
+                        </Button>
+                      </div>
+                      <ul className="mt-4 space-y-1 text-left text-xs text-muted-foreground">
+                        <li>• Record interactions or pick locators visually from live preview</li>
+                        <li>
+                          • Run locally or via CLI (`qastudio run`) with JUnit, HTML & PDF reports
+                        </li>
+                        <li>• Press ⌘/Ctrl+, anytime for theme, browsers & diagnostics</li>
+                      </ul>
+                    </>
+                  ) : (
+                    <>
+                      <h2 className="text-base font-medium">Live preview</h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Open any URL to drive it from here. Click, type and scroll as you would in a
+                        browser.
+                      </p>
+                      {preview.message && (
+                        <p className="mt-3 text-sm break-words text-destructive">
+                          {preview.message}
+                        </p>
+                      )}
+                      <Button
+                        className="mt-4"
+                        size="sm"
+                        disabled={!engineReady}
+                        onClick={() => void go(DEMO_URL)}
+                      >
+                        Open demo app
+                      </Button>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Serve it with <code>pnpm demo</code> (started automatically by{' '}
+                        <code>pnpm dev</code>).
+                      </p>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -189,7 +313,7 @@ export function PreviewPanel() {
         {open ? (
           <>
             <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-              Live · CDP
+              {browser === 'firefox' || browser === 'webkit' ? 'Preview mode' : 'Live · CDP'}
             </Badge>
             <span className="truncate">{preview.title || preview.url}</span>
             {preview.message && (

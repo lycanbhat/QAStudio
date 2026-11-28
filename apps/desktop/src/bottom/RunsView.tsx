@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
+import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { Button } from '@/components/ui/button';
-import { openRun, refreshRuns } from '@/run/actions';
+import { commands, errorMessage } from '@/ipc';
+import { log, openRun, refreshRuns } from '@/run/actions';
 import { formatDuration } from '@/run/runModel';
 import { StatusIcon } from '@/run/StatusIcon';
 import { useWorkspace } from '@/stores/workspace';
@@ -41,7 +43,8 @@ export function RunsView() {
               <th className="px-2 font-normal">Results</th>
               <th className="px-2 font-normal">Browser</th>
               <th className="px-2 font-normal">Started</th>
-              <th className="px-2 pr-10 text-right font-normal">Duration</th>
+              <th className="px-2 text-right font-normal">Duration</th>
+              <th className="px-2 pr-10 text-right font-normal">Reports</th>
             </tr>
           </thead>
           <tbody>
@@ -77,8 +80,39 @@ export function RunsView() {
                 <td className="px-2 whitespace-nowrap text-muted-foreground">
                   {r.startedAt ? new Date(r.startedAt).toLocaleString() : ''}
                 </td>
-                <td className="px-2 pr-10 text-right text-muted-foreground tabular-nums">
+                <td className="px-2 text-right text-muted-foreground tabular-nums">
                   {formatDuration(r.durationMs)}
+                </td>
+                <td
+                  className="px-2 pr-10 text-right whitespace-nowrap"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {(['html', 'pdf', 'junit'] as const).map((fmt) => (
+                    <Button
+                      key={fmt}
+                      size="xs"
+                      variant="ghost"
+                      className="h-6 px-1.5 text-[10px] uppercase"
+                      title={`Export ${fmt.toUpperCase()} report`}
+                      onClick={async () => {
+                        const ext = fmt === 'junit' ? 'xml' : fmt;
+                        const path = await saveDialog({
+                          title: `Export ${fmt.toUpperCase()} report`,
+                          defaultPath: `${r.name.replace(/\s+/g, '-').toLowerCase()}.${ext}`,
+                          filters: [{ name: fmt.toUpperCase(), extensions: [ext] }],
+                        });
+                        if (!path) return;
+                        try {
+                          await commands.reportExport(r.id, fmt, path);
+                          log('info', `Exported ${fmt.toUpperCase()} report to ${path}`);
+                        } catch (err) {
+                          log('error', `Export failed: ${errorMessage(err)}`);
+                        }
+                      }}
+                    >
+                      <Download className="size-3" /> {fmt}
+                    </Button>
+                  ))}
                 </td>
               </tr>
             ))}

@@ -1,0 +1,93 @@
+import { execFileSync } from 'node:child_process';
+import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+/**
+ * Stage clean, self-contained bundle resources (runtime/node, sidecar + deps, demo-project)
+ * into `apps/desktop/src-tauri/resources` for desktop packaging.
+ */
+const root = resolve(import.meta.dirname, '..');
+const outDir = resolve(root, 'apps/desktop/src-tauri/resources');
+const sidecarOut = resolve(outDir, 'sidecar');
+const tscBin = resolve(root, 'node_modules/.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
+const nodeBinSrc = process.env.QA_STUDIO_NODE_BIN || process.execPath;
+const nodeBinDest = resolve(outDir, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node');
+
+await rm(outDir, { recursive: true, force: true });
+await mkdir(resolve(outDir, 'examples'), { recursive: true });
+await mkdir(resolve(outDir, 'runtime'), { recursive: true });
+
+await copyFile(nodeBinSrc, nodeBinDest);
+if (process.platform !== 'win32') {
+  await chmod(nodeBinDest, 0o755);
+}
+
+await cp(resolve(root, 'examples/demo-project'), resolve(outDir, 'examples/demo-project'), {
+  recursive: true,
+  filter: (src) => !src.includes('.qastudio'),
+});
+
+await mkdir(sidecarOut, { recursive: true });
+for (const entry of ['src', 'package.json', 'tsconfig.json']) {
+  await cp(resolve(root, 'sidecar', entry), resolve(sidecarOut, entry), { recursive: true });
+}
+
+const deployTmp = await mkdtemp(join(tmpdir(), 'qastudio-sidecar-deploy-'));
+try {
+  execFileSync(
+    process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
+    ['--filter', '@qastudio/sidecar', 'deploy', '--prod', '--legacy', deployTmp],
+    { cwd: root, stdio: 'inherit' },
+  );
+
+  // Dereference symlinks so macOS .app bundling/signing sees real files with no broken links.
+  await cp(resolve(deployTmp, 'node_modules'), resolve(sidecarOut, 'node_modules'), {
+    recursive: true,
+    dereference: true,
+    filter: (src) => !src.endsWith('/.pnpm') && !src.includes('/.pnpm/'),
+  });
+
+  // Node 24 refuses to strip TypeScript types from files under `node_modules/`,
+  // so compile workspace packages to standard ESM `.js` in `dist/` and point exports there.
+  for (const pkg of ['protocol', 'codegen'] as const) {
+    const pkgSrc = resolve(root, 'packages', pkg);
+    const pkgOut = resolve(sidecarOut, 'node_modules/@qastudio', pkg);
+    await rm(pkgOut, { recursive: true, force: true });
+    await mkdir(resolve(pkgOut, 'dist'), { recursive: true });
+
+    const emitTsConfig = resolve(deployTmp, `tsconfig.${pkg}.json`);
+    await writeFile(
+      emitTsConfig,
+      JSON.stringify({
+        extends: resolve(pkgSrc, 'tsconfig.json'),
+        compilerOptions: {
+          noEmit: false,
+          emitDeclarationOnly: false,
+          rewriteRelativeImportExtensions: true,
+          rootDir: resolve(pkgSrc, 'src'),
+          outDir: resolve(pkgOut, 'dist'),
+          typeRoots: [resolve(pkgSrc, 'node_modules/@types'), resolve(root, 'node_modules/@types')],
+        },
+        include: [resolve(pkgSrc, 'src/**/*.ts')],
+      }),
+    );
+    execFileSync(tscBin, ['-p', emitTsConfig], { cwd: root, stdio: 'inherit' });
+
+    const rawPkg = await readFile(resolve(pkgSrc, 'package.json'), 'utf8');
+    const pkgJson = JSON.parse(rawPkg) as {
+      exports?: Record<string, string>;
+      [key: string]: unknown;
+    };
+    if (pkgJson.exports) {
+      for (const [subpath, target] of Object.entries(pkgJson.exports)) {
+        pkgJson.exports[subpath] = target.replace(/^\.\/src\//, './dist/').replace(/\.ts$/, '.js');
+      }
+    }
+    await writeFile(resolve(pkgOut, 'package.json'), `${JSON.stringify(pkgJson, null, 2)}\n`);
+  }
+} finally {
+  await rm(deployTmp, { recursive: true, force: true });
+}
+
+console.log(`Staged bundle resources in ${outDir}`);

@@ -6,6 +6,7 @@
   "scripts": {
     "dev:web": "vite",
     "build:web": "tsc -p . && vite build",
+    "build:mac": "tauri build --config src-tauri/tauri.bundle.json",
     "tauri": "tauri",
     "typecheck": "tsc -p .",
     "test": "vitest run"

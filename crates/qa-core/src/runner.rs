@@ -13,8 +13,9 @@ use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use qa_protocol::{
-    BrowserName, Emulation, ScreenshotMode, Step, StepAction, StepContext, StepExecuteParams, StepResult,
-    StepStatus, TestCase,
+    AssertionType, BrowserName, Emulation, MockRule, ScreenshotMode, SessionCollectEvidenceParams,
+    SessionSetMocksParams, SessionStorageStateParams, SessionTraceStartParams, SessionTraceStopParams, Step,
+    StepAction, StepContext, StepExecuteParams, StepResult, StepStatus, TestCase,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, mpsc, watch};
@@ -25,7 +26,9 @@ use crate::error::CoreError;
 use crate::model::{step_label, wire_name};
 use crate::project::{Project, TestEntry};
 use crate::sidecar::Sidecar;
-use crate::store::{NewRun, NewTestResult, Status, StepRecord, Store, now_ms};
+use crate::store::{
+    ConsoleRecord, NetworkRecord, NewRun, NewTestResult, PageErrorRecord, Status, StepRecord, Store, now_ms,
+};
 use crate::vars::Vars;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -38,6 +41,9 @@ pub struct SessionSpec {
     pub emulation: Option<Emulation>,
     /// Debugging "run from here": keep the current page instead of a fresh context.
     pub reuse: bool,
+    pub record_video_dir: Option<PathBuf>,
+    pub storage_state_path: Option<PathBuf>,
+    pub mocks: Vec<MockRule>,
 }
 
 /// Supplies browser sessions for tests. The desktop app attaches them to the live
@@ -45,8 +51,8 @@ pub struct SessionSpec {
 pub trait SessionProvider: Send + Sync + 'static {
     /// A fresh, isolated session (new browser context) for one test.
     fn open_session<'a>(&'a self, spec: &'a SessionSpec) -> BoxFuture<'a, Result<String, CoreError>>;
-    /// The test is done with the session. Providers may keep it (e.g. to show the final page).
-    fn release_session<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, ()>;
+    /// The test is done with the session. Returns the finalized video path if closed.
+    fn release_session<'a>(&'a self, session_id: &'a str, close: bool) -> BoxFuture<'a, Option<String>>;
     /// The run is over (close browsers that were opened for it).
     fn finish(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {})
@@ -97,16 +103,22 @@ impl SessionProvider for HeadlessProvider {
                     },
                     device_scale_factor: None,
                     emulation: spec.emulation.clone(),
+                    record_video_dir: spec.record_video_dir.as_ref().map(|p| p.to_string_lossy().into()),
+                    storage_state_path: spec.storage_state_path.as_ref().map(|p| p.to_string_lossy().into()),
+                    mocks: spec.mocks.clone(),
                 })
                 .await?;
             Ok(s.session_id)
         })
     }
 
-    fn release_session<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, ()> {
+    fn release_session<'a>(&'a self, session_id: &'a str, _close: bool) -> BoxFuture<'a, Option<String>> {
         Box::pin(async move {
-            let _ =
-                self.sidecar.call(&qa_protocol::SessionCloseParams { session_id: session_id.into() }).await;
+            self.sidecar
+                .call(&qa_protocol::SessionCloseParams { session_id: session_id.into() })
+                .await
+                .ok()
+                .and_then(|r| r.video_path)
         })
     }
 
@@ -184,7 +196,13 @@ pub struct RunRequest {
     /// Pause after highlighting each target so a viewer can follow (0 for headless).
     pub highlight_ms: u64,
     pub screenshots: ScreenshotMode,
+    pub video: ScreenshotMode,
+    pub trace: ScreenshotMode,
+    pub dom_snapshot_on_failure: bool,
     pub artifacts_root: PathBuf,
+    pub baselines_dir: PathBuf,
+    pub auth_dir: PathBuf,
+    pub mocks: Vec<MockRule>,
     pub trigger: String,
     pub created_by: String,
     /// Variables available to every test (global, project, environment, secrets).
@@ -212,7 +230,13 @@ impl RunRequest {
             default_timeout_ms: defaults.and_then(|d| d.timeout_ms).unwrap_or(10_000),
             highlight_ms: 0,
             screenshots: defaults.and_then(|d| d.screenshots).unwrap_or(ScreenshotMode::OnFailure),
+            video: ScreenshotMode::Never,
+            trace: ScreenshotMode::OnFailure,
+            dom_snapshot_on_failure: true,
             artifacts_root: project.artifacts_dir(),
+            baselines_dir: project.baselines_dir(),
+            auth_dir: project.auth_dir(),
+            mocks: project.manifest.mocks.clone(),
             trigger: "ui".into(),
             created_by: current_user(),
             vars,
@@ -329,6 +353,9 @@ pub enum RunEvent {
         status: Status,
         duration_ms: f64,
         error: Option<String>,
+        video_path: Option<String>,
+        trace_path: Option<String>,
+        har_path: Option<String>,
     },
     RunFinished {
         run_id: String,
@@ -507,6 +534,11 @@ fn base_record(index: u32, step: &Step) -> StepRecord {
         actual: None,
         skip_reason: None,
         screenshot_path: None,
+        dom_snapshot_path: None,
+        visual_baseline_path: None,
+        visual_actual_path: None,
+        visual_diff_path: None,
+        visual_diff_percent: None,
         healed_with: None,
         url: None,
         manual: false,
@@ -516,17 +548,118 @@ fn base_record(index: u32, step: &Step) -> StepRecord {
     }
 }
 
-/// Value to store for `options.variable`: evaluate returns JSON, setVariable plain text.
+/// Value to store for `options.variable`: evaluate returns JSON, callApi returns body, setVariable plain text.
 fn captured(step: &Step, output: &str) -> String {
-    if matches!(step.action, StepAction::Evaluate) {
-        match serde_json::from_str::<serde_json::Value>(output) {
+    match step.action {
+        StepAction::Evaluate => match serde_json::from_str::<serde_json::Value>(output) {
             Ok(serde_json::Value::String(s)) => s,
             Ok(v) => v.to_string(),
             Err(_) => output.to_string(),
-        }
-    } else {
-        output.to_string()
+        },
+        StepAction::CallApi => serde_json::from_str::<serde_json::Value>(output)
+            .ok()
+            .and_then(|v| v.get("body").and_then(|b| b.as_str()).map(str::to_string))
+            .unwrap_or_else(|| output.to_string()),
+        _ => output.to_string(),
     }
+}
+
+fn json_path_value<'a>(root: &'a serde_json::Value, path: &str) -> Option<&'a serde_json::Value> {
+    let clean = path.trim().trim_start_matches('$').trim_start_matches('.');
+    if clean.is_empty() {
+        return Some(root);
+    }
+    let normalized = clean.replace('[', ".").replace(']', "");
+    let mut cur = root;
+    for part in normalized.split('.').filter(|p| !p.is_empty()) {
+        match cur {
+            serde_json::Value::Array(arr) => {
+                let idx: usize = part.parse().ok()?;
+                cur = arr.get(idx)?;
+            }
+            serde_json::Value::Object(map) => {
+                cur = map.get(part)?;
+            }
+            _ => return None,
+        }
+    }
+    Some(cur)
+}
+
+fn extract_api_vars(step: &Step, output: &str, vars: &mut Vars) {
+    let Some(extract) = step.options.as_ref().and_then(|o| o.api.as_ref()).map(|a| &a.extract) else {
+        return;
+    };
+    if extract.is_empty() {
+        return;
+    }
+    let Ok(resp) = serde_json::from_str::<serde_json::Value>(output) else { return };
+    let Some(body_str) = resp.get("body").and_then(|b| b.as_str()) else { return };
+    let Ok(body_json) = serde_json::from_str::<serde_json::Value>(body_str) else { return };
+    for (var_name, path) in extract {
+        if let Some(found) = json_path_value(&body_json, path) {
+            let text = match found {
+                serde_json::Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            vars.set(var_name.clone(), text);
+        }
+    }
+}
+
+fn apply_visual_check(
+    baselines_dir: &std::path::Path,
+    index: u32,
+    step: &Step,
+    mut rec: StepRecord,
+    actual_path_str: &str,
+) -> StepRecord {
+    let Some(assertion) = step.assert.as_ref() else { return rec };
+    let raw_name = assertion.baseline.as_deref().unwrap_or(&step.id);
+    let stem = safe_name(raw_name.strip_suffix(".png").unwrap_or(raw_name));
+    let baseline_path = baselines_dir.join(format!("{stem}.png"));
+    let actual_path = PathBuf::from(actual_path_str);
+    let diff_path = actual_path.with_file_name(format!("visual-{:03}-{stem}-diff.png", index + 1));
+    let threshold = assertion.threshold.unwrap_or(0.1);
+    let ignore_regions = &assertion.ignore_regions;
+
+    rec.visual_baseline_path = Some(baseline_path.to_string_lossy().to_string());
+    rec.visual_actual_path = Some(actual_path_str.to_string());
+    if rec.screenshot_path.is_none() {
+        rec.screenshot_path = Some(actual_path_str.to_string());
+    }
+
+    match crate::visual::compare_png(&actual_path, &baseline_path, &diff_path, threshold, ignore_regions) {
+        Ok(crate::visual::VisualOutcome::Matched { diff_percent }) => {
+            rec.visual_diff_percent = Some(diff_percent);
+        }
+        Ok(crate::visual::VisualOutcome::BaselineMissing) => {
+            rec.status = Status::Failed;
+            rec.error_kind = Some("assertion".into());
+            rec.error_message = Some(format!(
+                "Baseline screenshot missing: {}. Approve the captured screenshot to create it.",
+                baseline_path.display()
+            ));
+            rec.expected = Some(baseline_path.display().to_string());
+            rec.actual = Some(actual_path_str.to_string());
+        }
+        Ok(crate::visual::VisualOutcome::Mismatched { diff_percent, reason }) => {
+            rec.visual_diff_percent = Some(diff_percent);
+            rec.visual_diff_path = Some(diff_path.to_string_lossy().to_string());
+            rec.status = Status::Failed;
+            rec.error_kind = Some("assertion".into());
+            rec.error_message =
+                Some(format!("Visual mismatch ({diff_percent}% diff > {threshold}% threshold): {reason}"));
+            rec.expected = Some(format!("<= {threshold}% diff vs {}", baseline_path.display()));
+            rec.actual = Some(format!("{diff_percent}% diff"));
+        }
+        Err(e) => {
+            rec.status = Status::Failed;
+            rec.error_kind = Some("internal".into());
+            rec.error_message = Some(format!("Visual comparison failed: {e}"));
+        }
+    }
+    rec
 }
 
 impl RunCtx {
@@ -640,6 +773,9 @@ impl RunCtx {
                     status: Status::Stopped,
                     duration_ms: 0.0,
                     error: None,
+                    video_path: None,
+                    trace_path: None,
+                    har_path: None,
                 });
                 return Status::Stopped;
             }
@@ -686,7 +822,11 @@ impl RunCtx {
         let artifact_str = artifact_dir.to_string_lossy().to_string();
         Self::log_store(self.store.start_test(result_id, now_ms(), Some(&artifact_str)).await);
 
-        let finish = |status: Status, error: Option<String>| {
+        let finish = |status: Status,
+                      error: Option<String>,
+                      video_path: Option<String>,
+                      trace_path: Option<String>,
+                      har_path: Option<String>| {
             let duration = elapsed_ms(started);
             async move {
                 #[allow(clippy::cast_possible_truncation)]
@@ -700,6 +840,9 @@ impl RunCtx {
                     status,
                     duration_ms: duration,
                     error,
+                    video_path,
+                    trace_path,
+                    har_path,
                 });
                 status
             }
@@ -712,7 +855,7 @@ impl RunCtx {
         };
         if Project::is_manual(&test.case) {
             self.emit(started_event(None));
-            return finish(Status::Skipped, Some("manual test".into())).await;
+            return finish(Status::Skipped, Some("manual test".into()), None, None, None).await;
         }
 
         // Variables: run-wide layers, then test variables, then the data row.
@@ -725,48 +868,121 @@ impl RunCtx {
             vars.extend(row.iter().map(|(k, v)| (k.clone(), v.clone())));
         }
 
+        let storage_state_path = match test.case.use_auth.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(name) => {
+                let p = auth_file(&req.auth_dir, name);
+                if !p.is_file() {
+                    self.emit(started_event(None));
+                    return finish(
+                        Status::Error,
+                        Some(format!(
+                            "Auth profile \"{name}\" not found (save it first via saveAuth or the preview)"
+                        )),
+                        None,
+                        None,
+                        None,
+                    )
+                    .await;
+                }
+                Some(p)
+            }
+            None => None,
+        };
+
+        let mocks: Vec<MockRule> = req
+            .mocks
+            .iter()
+            .chain(&test.case.mocks)
+            .cloned()
+            .map(|mut m| {
+                m.url = vars.resolve_str(&m.url).unwrap_or(m.url);
+                if let Some(b) = m.body {
+                    m.body = Some(vars.resolve_str(&b).unwrap_or(b));
+                }
+                m
+            })
+            .collect();
+
+        let want_video = req.video != ScreenshotMode::Never;
+        let want_trace = req.trace != ScreenshotMode::Never;
+        let reuse = self.debug.as_ref().is_some_and(|d| d.start_at.is_some());
+
         let spec = SessionSpec {
             browser: req.browser,
             viewport: req.viewport,
             emulation: req.emulation.clone(),
-            reuse: self.debug.as_ref().is_some_and(|d| d.start_at.is_some()),
+            reuse,
+            record_video_dir: want_video.then(|| artifact_dir.clone()),
+            storage_state_path,
+            mocks: mocks.clone(),
         };
         let session = match self.provider.open_session(&spec).await {
             Ok(s) => s,
             Err(e) => {
                 self.emit(started_event(None));
-                return finish(Status::Error, Some(format!("could not open a browser session: {e}"))).await;
+                return finish(
+                    Status::Error,
+                    Some(format!("could not open a browser session: {e}")),
+                    None,
+                    None,
+                    None,
+                )
+                .await;
             }
         };
         self.emit(started_event(Some(session.clone())));
+
+        if reuse && !mocks.is_empty() {
+            let _ = self
+                .sidecar
+                .call(&SessionSetMocksParams { session_id: session.clone(), mocks })
+                .await;
+        }
+        if want_trace {
+            let _ = self
+                .sidecar
+                .call(&SessionTraceStartParams {
+                    session_id: session.clone(),
+                    screenshots: Some(true),
+                    snapshots: Some(true),
+                })
+                .await;
+        }
 
         let ctx = StepContext {
             base_url: req.base_url.as_ref().map(|b| vars.resolve_str(b).unwrap_or_else(|_| b.clone())),
             default_timeout_ms: req.default_timeout_ms,
             highlight_ms: req.highlight_ms,
             screenshot: req.screenshots,
+            dom_snapshot_on_failure: Some(req.dom_snapshot_on_failure),
             artifact_dir: Some(artifact_str),
+            baseline_dir: Some(req.baselines_dir.to_string_lossy().to_string()),
         };
         let end = self.run_steps(test, result_id, &session, &ctx, &mut vars).await;
-        self.provider.release_session(&session).await;
 
-        match end {
+        let (test_status, test_error) = match end {
             StepLoopEnd::Completed => {
                 let executed = test
                     .case
                     .steps
                     .iter()
                     .any(|s| s.enabled != Some(false) && !matches!(s.action, StepAction::Manual));
-                finish(
-                    if executed { Status::Passed } else { Status::Skipped },
-                    (!executed).then(|| "no automated steps".into()),
-                )
-                .await
+                if executed {
+                    (Status::Passed, None)
+                } else {
+                    (Status::Skipped, Some("no automated steps".into()))
+                }
             }
-            StepLoopEnd::Failed(msg) => finish(Status::Failed, Some(msg)).await,
-            StepLoopEnd::Stopped => finish(Status::Stopped, Some("run stopped".into())).await,
-            StepLoopEnd::Aborted(msg) => finish(Status::Error, Some(msg)).await,
-        }
+            StepLoopEnd::Failed(msg) => (Status::Failed, Some(msg)),
+            StepLoopEnd::Stopped => (Status::Stopped, Some("run stopped".into())),
+            StepLoopEnd::Aborted(msg) => (Status::Error, Some(msg)),
+        };
+
+        let (har_path, trace_path, video_path) = self
+            .collect_artifacts(&session, result_id, test, test_status, &artifact_dir, &vars)
+            .await;
+
+        finish(test_status, test_error, video_path, trace_path, har_path).await
     }
 
     /// Wait for a debugger decision while paused.
@@ -985,7 +1201,7 @@ impl RunCtx {
         let params = StepExecuteParams {
             session_id: session.into(),
             step_index: u64::from(index),
-            step: resolved,
+            step: resolved.clone(),
             context: ctx.clone(),
         };
         let mut cancel = self.cancel.clone();
@@ -1013,12 +1229,23 @@ impl RunCtx {
             },
             Some(Ok(r)) => {
                 if r.status == StepStatus::Passed
-                    && let (Some(name), Some(out)) =
-                        (step.options.as_ref().and_then(|o| o.variable.as_ref()), r.output.as_ref())
+                    && let Some(out) = r.output.as_ref()
                 {
-                    vars.set(name.clone(), captured(step, out));
+                    if let Some(name) = resolved.options.as_ref().and_then(|o| o.variable.as_ref()) {
+                        vars.set(name.clone(), captured(&resolved, out));
+                    }
+                    if matches!(resolved.action, StepAction::CallApi) {
+                        extract_api_vars(&resolved, out, vars);
+                    }
                 }
-                from_result(base, &r)
+                let mut rec = from_result(base, &r);
+                if rec.status == Status::Passed
+                    && resolved.assert.as_ref().is_some_and(|a| a.type_ == AssertionType::ScreenshotMatch)
+                    && let Some(actual_path) = r.visual_actual_path.as_deref()
+                {
+                    rec = apply_visual_check(&self.req.baselines_dir, index, &resolved, rec, actual_path);
+                }
+                rec
             }
         }
     }
@@ -1059,9 +1286,175 @@ pub(crate) fn from_result(base: StepRecord, r: &StepResult) -> StepRecord {
         actual: err.and_then(|e| e.actual.clone()),
         skip_reason: r.skip_reason.clone(),
         screenshot_path: r.screenshot_path.clone(),
+        dom_snapshot_path: r.dom_snapshot_path.clone(),
+        visual_baseline_path: r.visual_baseline_path.clone(),
+        visual_actual_path: r.visual_actual_path.clone(),
+        visual_diff_path: r.visual_diff_path.clone(),
+        visual_diff_percent: r.visual_diff_percent,
         healed_with: r.healed_with.and_then(|h| u32::try_from(h).ok()),
         url: Some(r.url.clone()),
         ..base
+    }
+}
+
+fn auth_file(auth_dir: &std::path::Path, name: &str) -> PathBuf {
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .take(64)
+        .collect();
+    let stem = if safe.is_empty() { "default".into() } else { safe };
+    auth_dir.join(format!("{stem}.json"))
+}
+
+impl RunCtx {
+    async fn collect_artifacts(
+        &self,
+        session: &str,
+        result_id: &str,
+        test: &RunTest,
+        test_status: Status,
+        artifact_dir: &std::path::Path,
+        vars: &Vars,
+    ) -> (Option<String>, Option<String>, Option<String>) {
+        let req = &self.req;
+        let failed = matches!(test_status, Status::Failed | Status::Error);
+
+        let mut har_path = None;
+        if let Ok(ev) = self
+            .sidecar
+            .call(&SessionCollectEvidenceParams { session_id: session.into(), clear: Some(false) })
+            .await
+        {
+            let mask = |s: &str| if vars.has_secrets() { vars.mask(s) } else { s.to_string() };
+            let console: Vec<ConsoleRecord> = ev
+                .console
+                .into_iter()
+                .map(|c| ConsoleRecord {
+                    level: c.level,
+                    text: mask(&c.text),
+                    url: c.url.map(|u| mask(&u)),
+                    line: c.line.and_then(|n| u32::try_from(n).ok()),
+                    col: c.column.and_then(|n| u32::try_from(n).ok()),
+                    timestamp: c.timestamp,
+                })
+                .collect();
+            let errors: Vec<PageErrorRecord> = ev
+                .errors
+                .into_iter()
+                .map(|e| PageErrorRecord {
+                    name: e.name,
+                    message: mask(&e.message),
+                    stack: e.stack.map(|s| mask(&s)),
+                    timestamp: e.timestamp,
+                })
+                .collect();
+            let network: Vec<NetworkRecord> = ev
+                .network
+                .into_iter()
+                .map(|n| NetworkRecord {
+                    request_id: n.request_id,
+                    method: n.method,
+                    url: mask(&n.url),
+                    resource_type: n.resource_type,
+                    status: n.status.and_then(|s| i32::try_from(s).ok()),
+                    status_text: n.status_text,
+                    request_headers: n
+                        .request_headers
+                        .into_iter()
+                        .map(|(k, v)| (k, mask(&v)))
+                        .collect(),
+                    response_headers: n
+                        .response_headers
+                        .into_iter()
+                        .map(|(k, v)| (k, mask(&v)))
+                        .collect(),
+                    post_data: n.post_data.map(|p| mask(&p)),
+                    response_body: n.response_body.map(|b| mask(&b)),
+                    response_body_truncated: n.response_body_truncated.unwrap_or(false),
+                    mime_type: n.mime_type,
+                    duration_ms: n.duration_ms,
+                    size_bytes: n.size_bytes.map(|v| {
+                        #[allow(clippy::cast_precision_loss)]
+                        {
+                            v as f64
+                        }
+                    }),
+                    error_text: n.error_text,
+                    mocked: n.mocked.unwrap_or(false),
+                    timestamp: n.timestamp,
+                })
+                .collect();
+            Self::log_store(self.store.record_test_evidence(result_id, &console, &errors, &network).await);
+            if !network.is_empty() {
+                let har_file = artifact_dir.join("network.har");
+                let har_json =
+                    crate::har::to_har_json(&network, &wire_name(&req.browser), Some(vars));
+                if std::fs::create_dir_all(artifact_dir).is_ok()
+                    && std::fs::write(&har_file, har_json).is_ok()
+                {
+                    har_path = Some(har_file.to_string_lossy().to_string());
+                }
+            }
+        }
+
+        if test_status == Status::Passed
+            && let Some(auth_name) = test.case.save_auth.as_deref().filter(|s| !s.trim().is_empty())
+        {
+            let path = auth_file(&req.auth_dir, auth_name);
+            let _ = self
+                .sidecar
+                .call(&SessionStorageStateParams {
+                    session_id: session.into(),
+                    path: path.to_string_lossy().into(),
+                })
+                .await;
+        }
+
+        let mut trace_path = None;
+        if req.trace != ScreenshotMode::Never {
+            let keep_trace =
+                req.trace == ScreenshotMode::Always || (req.trace == ScreenshotMode::OnFailure && failed);
+            let trace_file = artifact_dir.join("trace.zip");
+            let res = self
+                .sidecar
+                .call(&SessionTraceStopParams {
+                    session_id: session.into(),
+                    path: trace_file.to_string_lossy().into(),
+                })
+                .await;
+            if res.is_ok() {
+                if keep_trace {
+                    trace_path = Some(trace_file.to_string_lossy().to_string());
+                } else {
+                    let _ = std::fs::remove_file(&trace_file);
+                }
+            }
+        }
+
+        let keep_video = req.video == ScreenshotMode::Always
+            || (req.video == ScreenshotMode::OnFailure && failed);
+        let closed_video = self.provider.release_session(session, keep_video).await;
+        let video_path = if keep_video {
+            closed_video
+        } else {
+            if let Some(p) = closed_video {
+                let _ = std::fs::remove_file(p);
+            }
+            None
+        };
+
+        Self::log_store(
+            self.store
+                .set_test_artifacts(
+                    result_id,
+                    video_path.as_deref(),
+                    trace_path.as_deref(),
+                    har_path.as_deref(),
+                )
+                .await,
+        );
+        (har_path, trace_path, video_path)
     }
 }
 

@@ -12,11 +12,14 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { Obj, StringEnum } from './schemaUtil.ts';
 import {
+  A11yImpact,
+  ApiRequest,
   Box,
   ElementInfo,
   ImportedTest,
   Locator,
   LocatorSuggestion,
+  MockRule,
   Step,
   StepAction,
   StepContext,
@@ -24,7 +27,7 @@ import {
   TestCase,
 } from './model.ts';
 
-export const PROTOCOL_VERSION = '1.4';
+export const PROTOCOL_VERSION = '1.6';
 
 const Empty = () => Obj({});
 
@@ -114,6 +117,150 @@ export const DeviceInfo = Obj(
   { $id: 'DeviceInfo' },
 );
 
+export const ConsoleEntry = Obj(
+  {
+    level: Type.String(),
+    text: Type.String(),
+    url: Type.Optional(Type.String()),
+    line: Type.Optional(Type.Integer({ minimum: 0 })),
+    column: Type.Optional(Type.Integer({ minimum: 0 })),
+    timestamp: Type.Number({ description: 'ms since epoch' }),
+  },
+  { $id: 'ConsoleEntry' },
+);
+
+export const PageErrorEntry = Obj(
+  {
+    name: Type.String(),
+    message: Type.String(),
+    stack: Type.Optional(Type.String()),
+    timestamp: Type.Number({ description: 'ms since epoch' }),
+  },
+  { $id: 'PageErrorEntry' },
+);
+
+export const NetworkPhase = StringEnum(['request', 'response', 'failed'], { $id: 'NetworkPhase' });
+
+export const NetworkEntry = Obj(
+  {
+    requestId: Type.String(),
+    phase: NetworkPhase,
+    method: Type.String(),
+    url: Type.String(),
+    resourceType: Type.String(),
+    status: Type.Optional(Type.Integer()),
+    statusText: Type.Optional(Type.String()),
+    requestHeaders: Type.Optional(Type.Record(Type.String(), Type.String())),
+    responseHeaders: Type.Optional(Type.Record(Type.String(), Type.String())),
+    postData: Type.Optional(Type.String()),
+    responseBody: Type.Optional(Type.String()),
+    responseBodyTruncated: Type.Optional(Type.Boolean()),
+    mimeType: Type.Optional(Type.String()),
+    durationMs: Type.Optional(Type.Number()),
+    sizeBytes: Type.Optional(Type.Integer({ minimum: 0 })),
+    errorText: Type.Optional(Type.String()),
+    mocked: Type.Optional(Type.Boolean()),
+    timestamp: Type.Number({ description: 'ms since epoch' }),
+  },
+  { $id: 'NetworkEntry' },
+);
+
+export const ApiResponse = Obj(
+  {
+    url: Type.String(),
+    status: Type.Integer(),
+    statusText: Type.String(),
+    headers: Type.Record(Type.String(), Type.String()),
+    body: Type.String(),
+    durationMs: Type.Number(),
+    sizeBytes: Type.Integer({ minimum: 0 }),
+  },
+  { $id: 'ApiResponse' },
+);
+
+export const A11yNode = Obj(
+  {
+    html: Type.String(),
+    target: Type.Array(Type.String()),
+    failureSummary: Type.Optional(Type.String()),
+    box: Type.Optional(Box),
+  },
+  { $id: 'A11yNode' },
+);
+
+export const A11yViolation = Obj(
+  {
+    id: Type.String(),
+    impact: A11yImpact,
+    description: Type.String(),
+    help: Type.String(),
+    helpUrl: Type.String(),
+    tags: Type.Array(Type.String()),
+    nodes: Type.Array(A11yNode),
+  },
+  { $id: 'A11yViolation' },
+);
+
+export const A11yResult = Obj(
+  {
+    url: Type.String(),
+    title: Type.String(),
+    passesCount: Type.Integer({ minimum: 0 }),
+    incompleteCount: Type.Integer({ minimum: 0 }),
+    violations: Type.Array(A11yViolation),
+    timestamp: Type.Number(),
+  },
+  { $id: 'A11yResult' },
+);
+
+export const PerfMetrics = Obj(
+  {
+    url: Type.String(),
+    ttfbMs: Type.Optional(Type.Number()),
+    fcpMs: Type.Optional(Type.Number()),
+    lcpMs: Type.Optional(Type.Number()),
+    cls: Type.Optional(Type.Number()),
+    inpMs: Type.Optional(Type.Number()),
+    domContentLoadedMs: Type.Optional(Type.Number()),
+    loadMs: Type.Optional(Type.Number()),
+    transferBytes: Type.Optional(Type.Integer({ minimum: 0 })),
+    resourceCount: Type.Integer({ minimum: 0 }),
+    timestamp: Type.Number(),
+  },
+  { $id: 'PerfMetrics' },
+);
+
+export const LighthouseResult = Obj(
+  {
+    available: Type.Boolean(),
+    reason: Type.Optional(Type.String()),
+    performance: Type.Optional(Type.Number()),
+    accessibility: Type.Optional(Type.Number()),
+    bestPractices: Type.Optional(Type.Number()),
+    seo: Type.Optional(Type.Number()),
+  },
+  { $id: 'LighthouseResult' },
+);
+
+export const ResponsiveViewport = Obj(
+  {
+    name: Type.String(),
+    width: Type.Integer({ minimum: 1 }),
+    height: Type.Integer({ minimum: 1 }),
+  },
+  { $id: 'ResponsiveViewport' },
+);
+
+export const ResponsiveShot = Obj(
+  {
+    name: Type.String(),
+    width: Type.Integer({ minimum: 1 }),
+    height: Type.Integer({ minimum: 1 }),
+    dataUrl: Type.String(),
+  },
+  { $id: 'ResponsiveShot' },
+);
+
 // ---------------------------------------------------------------- requests
 
 export const Requests = {
@@ -153,10 +300,54 @@ export const Requests = {
       viewport: Viewport,
       deviceScaleFactor: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
       emulation: Type.Optional(Emulation),
+      recordVideoDir: Type.Optional(Type.String({ description: 'Dir for Playwright .webm video' })),
+      storageStatePath: Type.Optional(
+        Type.String({ description: 'Path to storageState JSON to load into the context' }),
+      ),
+      mocks: Type.Optional(Type.Array(MockRule)),
     }),
     result: Obj({ sessionId: Type.String() }),
   },
-  'session.close': { params: Obj({ sessionId: SessionId }), result: Empty() },
+  'session.close': {
+    params: Obj({ sessionId: SessionId }),
+    result: Obj({ videoPath: Type.Optional(Type.String()) }),
+  },
+  'session.traceStart': {
+    params: Obj({
+      sessionId: SessionId,
+      screenshots: Type.Optional(Type.Boolean()),
+      snapshots: Type.Optional(Type.Boolean()),
+    }),
+    result: Empty(),
+  },
+  'session.traceStop': {
+    params: Obj({ sessionId: SessionId, path: Type.String() }),
+    result: Obj({ path: Type.String() }),
+  },
+  'session.storageState': {
+    params: Obj({ sessionId: SessionId, path: Type.String() }),
+    result: Obj({ path: Type.String() }),
+  },
+  'session.videoPath': {
+    params: Obj({ sessionId: SessionId }),
+    result: Obj({ path: Type.Optional(Type.String()) }),
+  },
+  'session.setMocks': {
+    params: Obj({ sessionId: SessionId, mocks: Type.Array(MockRule) }),
+    result: Empty(),
+  },
+  'session.domSnapshot': {
+    params: Obj({ sessionId: SessionId, path: Type.String() }),
+    result: Obj({ path: Type.String() }),
+  },
+  'session.collectEvidence': {
+    params: Obj({ sessionId: SessionId, clear: Type.Optional(Type.Boolean()) }),
+    result: Obj({
+      console: Type.Array(ConsoleEntry),
+      errors: Type.Array(PageErrorEntry),
+      network: Type.Array(NetworkEntry),
+    }),
+  },
 
   'page.navigate': {
     params: Obj({
@@ -252,6 +443,41 @@ export const Requests = {
     params: Obj({ source: Type.String(), fileName: Type.Optional(Type.String()) }),
     result: Obj({ tests: Type.Array(ImportedTest), warnings: Type.Array(Type.String()) }),
   },
+  /** Execute an HTTP API request (uses session cookies when `sessionId` is set). */
+  'api.request': {
+    params: Obj({
+      sessionId: Type.Optional(SessionId),
+      url: Type.String(),
+      baseUrl: Type.Optional(Type.String()),
+      request: ApiRequest,
+      timeoutMs: TimeoutMs,
+    }),
+    result: ApiResponse,
+  },
+  /** Run an axe-core accessibility scan on the session's current page. */
+  'a11y.scan': {
+    params: Obj({ sessionId: SessionId, selector: Type.Optional(Type.String()) }),
+    result: A11yResult,
+  },
+  /** Measure navigation timings and Core Web Vitals on the session's current page. */
+  'perf.measure': {
+    params: Obj({ sessionId: SessionId }),
+    result: PerfMetrics,
+  },
+  /** Optional Lighthouse CLI audit (returns available=false if lighthouse is not installed). */
+  'perf.lighthouse': {
+    params: Obj({ url: Type.String() }),
+    result: LighthouseResult,
+  },
+  /** Capture the current page across multiple viewports side by side. */
+  'responsive.capture': {
+    params: Obj({
+      sessionId: SessionId,
+      viewports: Type.Array(ResponsiveViewport),
+      fullPage: Type.Optional(Type.Boolean()),
+    }),
+    result: Obj({ shots: Type.Array(ResponsiveShot) }),
+  },
 } as const;
 
 // ---------------------------------------------------------------- notifications
@@ -303,6 +529,9 @@ export const SidecarNotifications = {
   'page.loadState': { params: Obj({ sessionId: Type.String(), state: LoadState }) },
   'page.crashed': { params: Obj({ sessionId: Type.String() }) },
   'page.closed': { params: Obj({ sessionId: Type.String() }) },
+  'page.console': { params: Obj({ sessionId: Type.String(), entry: ConsoleEntry }) },
+  'page.error': { params: Obj({ sessionId: Type.String(), entry: PageErrorEntry }) },
+  'network.event': { params: Obj({ sessionId: Type.String(), entry: NetworkEntry }) },
   'browser.disconnected': { params: Obj({ browserId: Type.String() }) },
   /** A user action captured by the recorder, as a step (without a stable id). */
   'recorder.step': {
@@ -375,3 +604,15 @@ export type BrowserName = Static<typeof BrowserName>;
 export type ScreencastMode = Static<typeof ScreencastMode>;
 export type MouseButton = Static<typeof MouseButton>;
 export type LogLevel = Static<typeof LogLevel>;
+export type ConsoleEntry = Static<typeof ConsoleEntry>;
+export type PageErrorEntry = Static<typeof PageErrorEntry>;
+export type NetworkPhase = Static<typeof NetworkPhase>;
+export type NetworkEntry = Static<typeof NetworkEntry>;
+export type ApiResponse = Static<typeof ApiResponse>;
+export type A11yNode = Static<typeof A11yNode>;
+export type A11yViolation = Static<typeof A11yViolation>;
+export type A11yResult = Static<typeof A11yResult>;
+export type PerfMetrics = Static<typeof PerfMetrics>;
+export type LighthouseResult = Static<typeof LighthouseResult>;
+export type ResponsiveViewport = Static<typeof ResponsiveViewport>;
+export type ResponsiveShot = Static<typeof ResponsiveShot>;

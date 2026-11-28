@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// Protocol version spoken by this build. Must match `PROTOCOL_VERSION` in schema.ts.
-pub const PROTOCOL_VERSION: &str = "1.4";
+pub const PROTOCOL_VERSION: &str = "1.6";
 
 /// A request (host -> sidecar) with a typed result.
 pub trait Request: Serialize {
@@ -57,6 +57,13 @@ requests! {
     "browser.close" => BrowserCloseParams -> BrowserCloseResult,
     "session.create" => SessionCreateParams -> SessionCreateResult,
     "session.close" => SessionCloseParams -> SessionCloseResult,
+    "session.traceStart" => SessionTraceStartParams -> SessionTraceStartResult,
+    "session.traceStop" => SessionTraceStopParams -> SessionTraceStopResult,
+    "session.storageState" => SessionStorageStateParams -> SessionStorageStateResult,
+    "session.videoPath" => SessionVideoPathParams -> SessionVideoPathResult,
+    "session.setMocks" => SessionSetMocksParams -> SessionSetMocksResult,
+    "session.domSnapshot" => SessionDomSnapshotParams -> SessionDomSnapshotResult,
+    "session.collectEvidence" => SessionCollectEvidenceParams -> SessionCollectEvidenceResult,
     "page.navigate" => PageNavigateParams -> PageNavigateResult,
     "page.reload" => PageReloadParams -> PageReloadResult,
     "page.goBack" => PageGoBackParams -> PageGoBackResult,
@@ -73,6 +80,11 @@ requests! {
     "recorder.stop" => RecorderStopParams -> RecorderStopResult,
     "spec.export" => SpecExportParams -> SpecExportResult,
     "spec.import" => SpecImportParams -> SpecImportResult,
+    "api.request" => ApiRequestParams -> ApiResponse,
+    "a11y.scan" => A11yScanParams -> A11yResult,
+    "perf.measure" => PerfMeasureParams -> PerfMetrics,
+    "perf.lighthouse" => PerfLighthouseParams -> LighthouseResult,
+    "responsive.capture" => ResponsiveCaptureParams -> ResponsiveCaptureResult,
 }
 
 notifications! {
@@ -83,6 +95,9 @@ notifications! {
     "page.loadState" => PageLoadStateParams,
     "page.crashed" => PageCrashedParams,
     "page.closed" => PageClosedParams,
+    "page.console" => PageConsoleParams,
+    "page.error" => PageErrorParams,
+    "network.event" => NetworkEventParams,
     "browser.disconnected" => BrowserDisconnectedParams,
     "step.highlight" => StepHighlightParams,
     "recorder.step" => RecorderStepParams,

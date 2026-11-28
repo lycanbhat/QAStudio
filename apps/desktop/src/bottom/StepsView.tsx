@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import {
+  Activity,
+  Bug,
   Camera,
   ChevronRight,
+  Code2,
+  Columns2,
+  FileArchive,
+  Film,
   Pause,
   Play,
   Redo2,
@@ -12,6 +18,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { debugCommand, retryPausedStep, stopRun } from '@/run/actions';
+import { useEvidence } from '@/evidence/store';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -54,7 +61,8 @@ function Screenshot({ path, label }: { path: string; label: string }) {
   );
 }
 
-function Failure({ r }: { r: StepRecord }) {
+function Failure({ r, testResultId }: { r: StepRecord; testResultId: string }) {
+  const runId = useWorkspace((s) => s.run?.runId ?? null);
   return (
     <div className="mt-1 rounded-md border border-red-500/30 bg-red-500/5 px-2.5 py-1.5 text-xs">
       <p className="font-medium break-words text-red-700 dark:text-red-300">
@@ -80,11 +88,69 @@ function Failure({ r }: { r: StepRecord }) {
         </dl>
       )}
       {r.url && <p className="mt-1 truncate text-[11px] text-muted-foreground">at {r.url}</p>}
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {r.domSnapshotPath && (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              const path = r.domSnapshotPath;
+              if (path)
+                useEvidence
+                  .getState()
+                  .openDom({ path, title: `Step ${r.stepIndex + 1}: ${r.label}` });
+            }}
+          >
+            <Code2 /> DOM snapshot
+          </Button>
+        )}
+        {(r.visualActualPath || r.visualDiffPath) && (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() =>
+              useEvidence.getState().openVisualDiff({
+                title: `Step ${r.stepIndex + 1}: ${r.label}`,
+                baselinePath: r.visualBaselinePath,
+                actualPath: r.visualActualPath,
+                diffPath: r.visualDiffPath,
+                diffPercent: r.visualDiffPercent,
+              })
+            }
+          >
+            <Columns2 /> Visual diff
+            {r.visualDiffPercent !== null ? ` (${r.visualDiffPercent}%)` : ''}
+          </Button>
+        )}
+        {runId && (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() =>
+              useEvidence.getState().openBugReport({
+                runId,
+                testResultId,
+                stepIndex: r.stepIndex,
+              })
+            }
+          >
+            <Bug /> Report bug
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
 
-function StepRow({ step, active }: { step: StepView; active: boolean }) {
+function StepRow({
+  step,
+  testResultId,
+  active,
+}: {
+  step: StepView;
+  testResultId: string;
+  active: boolean;
+}) {
   const r = step.record;
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -118,6 +184,25 @@ function StepRow({ step, active }: { step: StepView; active: boolean }) {
             <Wand2 className="size-3" /> healed
           </Badge>
         )}
+        {r?.visualActualPath && r.status === 'passed' && (
+          <Button
+            size="xs"
+            variant="ghost"
+            className="h-5 px-1.5 text-[10px]"
+            onClick={() =>
+              useEvidence.getState().openVisualDiff({
+                title: `Step ${r.stepIndex + 1}: ${r.label}`,
+                baselinePath: r.visualBaselinePath,
+                actualPath: r.visualActualPath,
+                diffPath: r.visualDiffPath,
+                diffPercent: r.visualDiffPercent,
+              })
+            }
+          >
+            <Columns2 className="size-3" />{' '}
+            {r.visualDiffPercent !== null ? `${r.visualDiffPercent}%` : 'visual'}
+          </Button>
+        )}
         {r?.screenshotPath && (
           <Camera className="size-3.5 text-muted-foreground" aria-label="has screenshot" />
         )}
@@ -130,7 +215,7 @@ function StepRow({ step, active }: { step: StepView; active: boolean }) {
       </div>
       {r && (r.status === 'failed' || r.screenshotPath) && (
         <div className="pl-9">
-          {r.status === 'failed' && <Failure r={r} />}
+          {r.status === 'failed' && <Failure r={r} testResultId={testResultId} />}
           {r.screenshotPath && <Screenshot path={r.screenshotPath} label={step.label} />}
         </div>
       )}
@@ -140,30 +225,69 @@ function StepRow({ step, active }: { step: StepView; active: boolean }) {
 
 function TestBlock({ test, activeStep }: { test: TestView; activeStep: number | null }) {
   const [open, setOpen] = useState(true);
+  const openEvidence = (tab: 'network' | 'console' | 'errors') => {
+    void useEvidence.getState().inspectTest(test.testResultId, test.title);
+    useWorkspace.getState().setBottomTab(tab);
+  };
   return (
     <section className="border-b last:border-0">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-accent/50"
-      >
-        <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
-        <StatusIcon status={test.status} />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{test.title}</span>
-        {test.attempt > 1 && (
-          <Badge
-            variant="outline"
-            className="text-[10px]"
-            title="This test failed before and was retried"
+      <div className="flex items-center gap-1 pr-2 hover:bg-accent/50">
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-3 text-left"
+        >
+          <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+          <StatusIcon status={test.status} />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{test.title}</span>
+          {test.attempt > 1 && (
+            <Badge
+              variant="outline"
+              className="text-[10px]"
+              title="This test failed before and was retried"
+            >
+              attempt {test.attempt}
+            </Badge>
+          )}
+          <span className="font-mono text-[10px] text-muted-foreground">{test.testId}</span>
+        </button>
+        {test.videoPath && (
+          <Button
+            size="xs"
+            variant="ghost"
+            title="Watch recorded video"
+            onClick={() => {
+              const path = test.videoPath;
+              if (path) useEvidence.getState().openVideo({ path, title: test.title });
+            }}
           >
-            attempt {test.attempt}
-          </Badge>
+            <Film /> Video
+          </Button>
         )}
-        <span className="font-mono text-[10px] text-muted-foreground">{test.testId}</span>
+        {test.tracePath && (
+          <Button
+            size="xs"
+            variant="ghost"
+            title="Open Playwright trace viewer"
+            onClick={() => useEvidence.getState().openTrace(test.tracePath)}
+          >
+            <FileArchive /> Trace
+          </Button>
+        )}
+        {test.status !== 'queued' && test.status !== 'running' && (
+          <Button
+            size="xs"
+            variant="ghost"
+            title="View captured network, console and errors for this test"
+            onClick={() => openEvidence('network')}
+          >
+            <Activity /> Logs
+          </Button>
+        )}
         <span className="w-14 text-right text-[11px] text-muted-foreground tabular-nums">
           {formatDuration(test.durationMs)}
         </span>
-      </button>
+      </div>
       {open && (
         <>
           {test.error && test.status === 'error' && (
@@ -171,7 +295,12 @@ function TestBlock({ test, activeStep }: { test: TestView; activeStep: number | 
           )}
           <ol className="px-2 pb-2">
             {test.steps.map((s) => (
-              <StepRow key={s.index} step={s} active={activeStep === s.index} />
+              <StepRow
+                key={s.index}
+                step={s}
+                testResultId={test.testResultId}
+                active={activeStep === s.index}
+              />
             ))}
           </ol>
         </>

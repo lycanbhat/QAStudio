@@ -57,8 +57,8 @@ impl SessionProvider for Counting {
             Ok(id)
         })
     }
-    fn release_session<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, ()> {
-        self.inner.release_session(session_id)
+    fn release_session<'a>(&'a self, session_id: &'a str, close: bool) -> BoxFuture<'a, Option<String>> {
+        self.inner.release_session(session_id, close)
     }
     fn finish(&self) -> BoxFuture<'_, ()> {
         self.inner.finish()
@@ -121,7 +121,13 @@ fn adhoc_request(tests: Vec<RunTest>, base: &str, artifacts: &std::path::Path) -
         default_timeout_ms: 3000,
         highlight_ms: 0,
         screenshots: qa_protocol::ScreenshotMode::Never,
+        video: qa_protocol::ScreenshotMode::Never,
+        trace: qa_protocol::ScreenshotMode::Never,
+        dom_snapshot_on_failure: false,
         artifacts_root: artifacts.to_path_buf(),
+        baselines_dir: artifacts.join("baselines"),
+        auth_dir: artifacts.join("auth"),
+        mocks: vec![],
         trigger: "test".into(),
         created_by: "t".into(),
         vars: Vars::new(),
@@ -458,6 +464,251 @@ async fn debugger_breakpoints_steps_and_retry() {
             ("after", Status::Passed)
         ]
     );
+    sidecar.shutdown().await;
+    drop(demo);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn evidence_mocks_and_auth_reuse() {
+    if skip() {
+        return;
+    }
+    let Some(demo) = start_demo() else {
+        return;
+    };
+    let sidecar = start_sidecar().await;
+    let store = Store::in_memory().await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Test 1: log in / store localStorage + saveAuth "user".
+    let t1 = case(serde_json::json!({
+        "schemaVersion": 1,
+        "id": "AUTH-SAVE",
+        "title": "Save auth",
+        "saveAuth": "user",
+        "steps": [
+            {"id": "go", "action": "navigate", "value": "/"},
+            {"id": "set", "action": "evaluate", "value": "localStorage.setItem('sessionUser', 'ada')"}
+        ]
+    }));
+    // Test 2: reuse "user" auth, mock a JSON endpoint, capture console + DOM snapshot + trace + video + HAR on failure.
+    let t2 = case(serde_json::json!({
+        "schemaVersion": 1,
+        "id": "EVID-FAIL",
+        "title": "Evidence on failure",
+        "useAuth": "user",
+        "mocks": [{
+            "url": "**/mocked.json",
+            "method": "GET",
+            "status": 200,
+            "contentType": "application/json",
+            "body": "{\"ok\":true}"
+        }],
+        "steps": [
+            {"id": "go", "action": "navigate", "value": "/"},
+            {"id": "check-auth", "action": "evaluate", "value": "localStorage.getItem('sessionUser')", "options": {"variable": "u"}},
+            {"id": "log", "action": "evaluate", "value": "console.log('evidence-log', 'hi'); fetch('/mocked.json');"},
+            {"id": "var-ok", "action": "setVariable", "value": "{{u}}", "options": {"variable": "u2"}},
+            {"id": "fail", "action": "assert", "target": {"by": "css", "selector": "h1"}, "assert": {"type": "textEquals", "value": "never-matches", "timeoutMs": 150}}
+        ]
+    }));
+    let mut req = adhoc_request(
+        vec![
+            RunTest { entry: entry("AUTH-SAVE"), case: t1, iteration: None },
+            RunTest { entry: entry("EVID-FAIL"), case: t2, iteration: None },
+        ],
+        &demo.1,
+        tmp.path(),
+    );
+    req.video = qa_protocol::ScreenshotMode::OnFailure;
+    req.trace = qa_protocol::ScreenshotMode::OnFailure;
+    req.dom_snapshot_on_failure = true;
+
+    let (etx, _erx) = mpsc::unbounded_channel();
+    let h = start_run(sidecar.clone(), store.clone(), counting(&sidecar), req, etx).await.unwrap();
+    let run_id = h.run_id.clone();
+    assert_eq!(h.wait().await, Status::Failed);
+
+    assert!(tmp.path().join("auth/user.json").is_file());
+    let detail = store.run_detail(&run_id).await.unwrap();
+    assert_eq!(detail.tests[0].status, Status::Passed);
+    assert!(detail.tests[0].video_path.is_none());
+    assert!(detail.tests[0].trace_path.is_none());
+
+    let failed = &detail.tests[1];
+    assert_eq!(failed.status, Status::Failed);
+    let video = failed.video_path.as_deref().expect("video_path");
+    let trace = failed.trace_path.as_deref().expect("trace_path");
+    let har = failed.har_path.as_deref().expect("har_path");
+    assert!(std::path::Path::new(video).is_file());
+    assert!(std::path::Path::new(trace).is_file());
+    assert!(std::path::Path::new(har).is_file());
+
+    let fail_step = failed.steps.last().unwrap();
+    let dom = fail_step.dom_snapshot_path.as_deref().expect("dom_snapshot_path");
+    assert!(std::fs::read_to_string(dom).unwrap().contains("<html"));
+
+    let ev = store.test_evidence(&failed.id).await.unwrap();
+    assert!(ev.console.iter().any(|c| c.text.contains("evidence-log")));
+    assert!(ev.network.iter().any(|n| n.url.contains("/mocked.json") && n.mocked));
+
+    let parsed_trace = qa_core::trace::parse_trace_zip(std::path::Path::new(trace)).unwrap();
+    assert!(!parsed_trace.actions.is_empty());
+
+    sidecar.shutdown().await;
+    drop(demo);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn api_chaining_and_visual_regression_e2e() {
+    if skip() {
+        return;
+    }
+    let Some(demo) = start_demo() else {
+        return;
+    };
+    let sidecar = start_sidecar().await;
+    let store = Store::in_memory().await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+
+    let (etx, _erx) = mpsc::unbounded_channel();
+
+    // Real local HTTP API server for callApi chaining test.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_port = listener.local_addr().unwrap().port();
+    let api_task = tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = vec![0_u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let first = req.lines().next().unwrap_or("");
+            let auth_hdr = req
+                .lines()
+                .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
+                .and_then(|l| l.split_once(':'))
+                .map(|(_, v)| v.trim().to_string())
+                .unwrap_or_default();
+            let body = if first.contains("/api/token") {
+                r#"{"auth":{"token":"tok-42"}}"#.to_string()
+            } else {
+                format!(r#"{{"user":"ada","auth":"{auth_hdr}"}}"#)
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+    let api_base = format!("http://127.0.0.1:{api_port}");
+
+    // Test 1: API extraction chaining + initial missing baseline screenshot.
+    let api_and_missing = case(serde_json::json!({
+        "schemaVersion": 1,
+        "id": "SPEC-API-VIS",
+        "title": "API + visual",
+        "steps": [
+            {
+                "id": "login-api",
+                "action": "callApi",
+                "value": format!("{api_base}/api/token"),
+                "options": {
+                    "api": { "method": "POST", "extract": { "token": "$.auth.token" } }
+                },
+                "assert": { "type": "apiStatus", "value": "200" }
+            },
+            {
+                "id": "profile-api",
+                "action": "callApi",
+                "value": format!("{api_base}/api/profile"),
+                "options": {
+                    "api": { "method": "GET", "auth": { "type": "bearer", "token": "{{token}}" } }
+                },
+                "assert": { "type": "apiJsonPath", "attribute": "$.auth", "value": "Bearer tok-42" }
+            },
+            {
+                "id": "go",
+                "action": "navigate",
+                "value": "/"
+            },
+            {
+                "id": "set-var",
+                "action": "setVariable",
+                "value": "{{token}}",
+                "options": { "variable": "copied" }
+            },
+            {
+                "id": "vis",
+                "action": "assert",
+                "assert": { "type": "screenshotMatch", "baseline": "home", "threshold": 0.1 }
+            }
+        ]
+    }));
+
+    let req1 = adhoc_request(
+        vec![RunTest { entry: entry("SPEC-API-VIS"), case: api_and_missing.clone(), iteration: None }],
+        &demo.1,
+        tmp.path(),
+    );
+    let h1 = start_run(sidecar.clone(), store.clone(), counting(&sidecar), req1, etx.clone()).await.unwrap();
+    let r1 = h1.run_id.clone();
+    assert_eq!(h1.wait().await, Status::Failed);
+
+    let d1 = store.run_detail(&r1).await.unwrap();
+    let steps1 = &d1.tests[0].steps;
+    assert_eq!(steps1[0].status, Status::Passed);
+    assert_eq!(steps1[1].status, Status::Passed);
+    assert_eq!(steps1[3].status, Status::Passed);
+    let vis_step1 = &steps1[4];
+    assert_eq!(vis_step1.status, Status::Failed);
+    let actual_path = vis_step1.visual_actual_path.as_deref().expect("actual_path");
+    let baseline_path = vis_step1.visual_baseline_path.as_deref().expect("baseline_path");
+    assert!(std::path::Path::new(actual_path).is_file());
+
+    // Approve baseline (same copy operation the desktop UI triggers).
+    std::fs::create_dir_all(std::path::Path::new(baseline_path).parent().unwrap()).unwrap();
+    std::fs::copy(actual_path, baseline_path).unwrap();
+
+    // Run again against approved baseline -> passes with 0% diff.
+    let req2 = adhoc_request(
+        vec![RunTest { entry: entry("SPEC-API-VIS"), case: api_and_missing, iteration: None }],
+        &demo.1,
+        tmp.path(),
+    );
+    let h2 = start_run(sidecar.clone(), store.clone(), counting(&sidecar), req2, etx.clone()).await.unwrap();
+    let r2 = h2.run_id.clone();
+    assert_eq!(h2.wait().await, Status::Passed);
+    let d2 = store.run_detail(&r2).await.unwrap();
+    assert_eq!(d2.tests[0].steps[4].visual_diff_percent, Some(0.0));
+
+    // Mutate page visually -> mismatch generates diff PNG.
+    let mutated = case(serde_json::json!({
+        "schemaVersion": 1,
+        "id": "SPEC-VIS-DIFF",
+        "title": "Visual mismatch",
+        "steps": [
+            { "id": "go", "action": "navigate", "value": "/" },
+            { "id": "paint", "action": "evaluate", "value": "document.body.style.background = 'rgb(255, 0, 0)'" },
+            { "id": "vis", "action": "assert", "assert": { "type": "screenshotMatch", "baseline": "home", "threshold": 0.1 } }
+        ]
+    }));
+    let req3 = adhoc_request(
+        vec![RunTest { entry: entry("SPEC-VIS-DIFF"), case: mutated, iteration: None }],
+        &demo.1,
+        tmp.path(),
+    );
+    let h3 = start_run(sidecar.clone(), store.clone(), counting(&sidecar), req3, etx).await.unwrap();
+    let r3 = h3.run_id.clone();
+    assert_eq!(h3.wait().await, Status::Failed);
+    let d3 = store.run_detail(&r3).await.unwrap();
+    let diff_step = &d3.tests[0].steps[2];
+    let diff_path = diff_step.visual_diff_path.as_deref().expect("diff_path");
+    assert!(std::path::Path::new(diff_path).is_file());
+    assert!(diff_step.visual_diff_percent.unwrap_or(0.0) > 1.0);
+
+    api_task.abort();
     sidecar.shutdown().await;
     drop(demo);
 }

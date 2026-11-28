@@ -26,7 +26,11 @@ pub fn sidecar_restart(state: State<'_, AppState>) {
 #[tauri::command]
 #[specta::specta]
 pub async fn preview_open(state: State<'_, AppState>, req: OpenRequest) -> CmdResult<PreviewInfo> {
-    state.preview.open(req).await
+    let auth = match req.auth_profile.as_deref().filter(|s| !s.trim().is_empty()) {
+        Some(name) => state.workspace.auth_profile_path(name).await?,
+        None => None,
+    };
+    state.preview.open(req, auth).await
 }
 
 #[tauri::command]

@@ -37,6 +37,11 @@ const rec = (i: number, status: StepRecord['status']): StepRecord => ({
   actual: null,
   skipReason: null,
   screenshotPath: null,
+  domSnapshotPath: null,
+  visualBaselinePath: null,
+  visualActualPath: null,
+  visualDiffPath: null,
+  visualDiffPercent: null,
   healedWith: null,
   url: null,
   manual: false,
@@ -79,6 +84,9 @@ describe('applyRunEvent', () => {
       status: 'failed',
       durationMs: 50,
       error: 'boom',
+      videoPath: null,
+      tracePath: null,
+      harPath: null,
     });
     expect(v?.counts).toEqual({ passed: 0, failed: 1, skipped: 0 });
     v = applyRunEvent(v, {
@@ -178,6 +186,9 @@ describe('fromDetail', () => {
           durationMs: 3,
           errorMessage: null,
           artifactDir: null,
+          videoPath: null,
+          tracePath: null,
+          harPath: null,
           steps: [rec(0, 'passed')],
           attachments: [],
         },

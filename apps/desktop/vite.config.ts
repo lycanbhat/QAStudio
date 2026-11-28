@@ -23,6 +23,17 @@ export default defineConfig({
     target: 'safari16',
     minify: !process.env.TAURI_ENV_DEBUG,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    chunkSizeWarningLimit: 700,
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('monaco-editor') || id.includes('@monaco-editor')) return 'monaco';
+          if (id.includes('lucide-react')) return 'icons';
+          if (id.includes('node_modules')) return 'vendor';
+          return undefined;
+        },
+      },
+    },
   },
   test: { include: ['src/**/*.test.ts'] },
 });

@@ -3,12 +3,47 @@ import type { Step, TestCase } from '@qastudio/protocol';
 import type { TestDetail_Serialize as TestDetail } from '@/ipc/bindings';
 import { applyRecorded, clone, moveItem, newStepId, same, tidy, validate } from './draftModel';
 
+const recoveryKey = (id: string) => `qas-recovery:${id}`;
+
+function readRecovery(id: string): TestCase | null {
+  try {
+    const raw = localStorage.getItem(recoveryKey(id));
+    if (!raw) return null;
+    return JSON.parse(raw) as TestCase;
+  } catch {
+    return null;
+  }
+}
+
+export function clearRecovery(id: string | null): void {
+  if (!id) return;
+  try {
+    localStorage.removeItem(recoveryKey(id));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function writeRecovery(id: string | null, draft: TestCase, dirty: boolean): void {
+  if (!id) return;
+  if (!dirty) {
+    clearRecovery(id);
+    return;
+  }
+  try {
+    localStorage.setItem(recoveryKey(id), JSON.stringify(draft));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
 interface EditorStore {
   testId: string | null;
   path: string | null;
   revision: string | null;
   original: TestCase | null;
   draft: TestCase | null;
+  recovery: TestCase | null;
   dirty: boolean;
   errors: string[];
   selected: number | null;
@@ -19,6 +54,8 @@ interface EditorStore {
 
   load(d: TestDetail): void;
   clear(): void;
+  restoreRecovery(): void;
+  dismissRecovery(): void;
   /** Edit a copy of the draft: mutate it, or return a replacement. */
   // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- mutating callbacks return nothing
   edit(fn: (t: TestCase) => TestCase | void): void;
@@ -45,6 +82,7 @@ export const useEditor = create<EditorStore>((set, get) => ({
   revision: null,
   original: null,
   draft: null,
+  recovery: null,
   dirty: false,
   errors: [],
   selected: null,
@@ -54,6 +92,9 @@ export const useEditor = create<EditorStore>((set, get) => ({
 
   load: (d) => {
     const doc = JSON.parse(d.documentJson) as TestCase;
+    const savedRecovery = readRecovery(d.entry.id);
+    const recovery = savedRecovery && !same(tidy(savedRecovery), tidy(doc)) ? savedRecovery : null;
+    if (!recovery) clearRecovery(d.entry.id);
     const keepSelection = get().testId === d.entry.id ? get().selected : null;
     set({
       testId: d.entry.id,
@@ -61,6 +102,7 @@ export const useEditor = create<EditorStore>((set, get) => ({
       revision: d.revision,
       original: doc,
       draft: clone(doc),
+      recovery,
       dirty: false,
       errors: validate(doc),
       selected: keepSelection !== null && keepSelection < doc.steps.length ? keepSelection : null,
@@ -74,19 +116,38 @@ export const useEditor = create<EditorStore>((set, get) => ({
       revision: null,
       original: null,
       draft: null,
+      recovery: null,
       dirty: false,
       errors: [],
       selected: null,
       recordedIds: [],
     }),
+  restoreRecovery: () => {
+    const { recovery, original, testId } = get();
+    if (!recovery) return;
+    const next = derive(original, recovery);
+    writeRecovery(testId, recovery, next.dirty);
+    set({ draft: clone(recovery), recovery: null, ...next });
+  },
+  dismissRecovery: () => {
+    clearRecovery(get().testId);
+    set({ recovery: null });
+  },
   edit: (fn) => {
-    const { draft, original } = get();
+    const { draft, original, testId } = get();
     if (!draft) return;
     const copy = clone(draft);
     const next = fn(copy) ?? copy;
-    set({ draft: next, ...derive(original, next) });
+    const d = derive(original, next);
+    writeRecovery(testId, next, d.dirty);
+    set({ draft: next, ...d });
   },
-  replaceDraft: (t) => set((s) => ({ draft: t, ...derive(s.original, t) })),
+  replaceDraft: (t) =>
+    set((s) => {
+      const d = derive(s.original, t);
+      writeRecovery(s.testId, t, d.dirty);
+      return { draft: t, ...d };
+    }),
   select: (selected) => set({ selected }),
   updateStep: (i, fn) =>
     get().edit((t) => {

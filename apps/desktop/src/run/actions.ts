@@ -6,6 +6,7 @@ import { fromDetail } from './runModel';
 import { useEditor } from '@/editor/store';
 import { useManual } from '@/manual/store';
 import { useDebug } from '@/debug/store';
+import { useEvidence } from '@/evidence/store';
 import type { DebugCommand } from '@/ipc/bindings';
 import { loadTest, saveDraft, stopRecording } from '@/editor/actions';
 
@@ -19,6 +20,7 @@ export async function openProject(path: string | 'demo'): Promise<void> {
     log('info', `Opened project ${p.name} (${p.tests.length} tests)`);
     void refreshRuns();
     void refreshVars();
+    void useEvidence.getState().refreshMeta();
   } catch (e) {
     log('error', `Could not open project: ${errorMessage(e)}`);
     throw e;
@@ -31,6 +33,7 @@ export async function restoreProject(): Promise<void> {
     useWorkspace.getState().setProject(p);
     void refreshRuns();
     void refreshVars();
+    void useEvidence.getState().refreshMeta();
   }
 }
 
@@ -100,6 +103,10 @@ export async function startRun(mode: RunMode = {}): Promise<void> {
       retries: debug ? 0 : runOptions.retries,
       background: debug ? false : runOptions.background,
       debug,
+      video: runOptions.video,
+      trace: runOptions.trace,
+      domSnapshotOnFailure: runOptions.domSnapshotOnFailure,
+      mocks: useEvidence.getState().sessionMocks,
     });
   } catch (e) {
     const msg = errorMessage(e);
@@ -147,6 +154,7 @@ export async function refreshRuns(): Promise<void> {
 
 export async function openRun(runId: string): Promise<void> {
   try {
+    useEvidence.getState().backToLive();
     useWorkspace.getState().showRun(fromDetail(await commands.runDetail(runId)));
   } catch (e) {
     log('error', errorMessage(e));

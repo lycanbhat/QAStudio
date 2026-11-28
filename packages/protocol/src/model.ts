@@ -67,6 +67,9 @@ export const StepAction = StringEnum(
     'playwright',
     'setVariable',
     'runTest',
+    'callApi',
+    'a11yScan',
+    'perfCheck',
   ],
   {
     $id: 'StepAction',
@@ -96,8 +99,22 @@ export const AssertionType = StringEnum(
     'urlMatches',
     'titleEquals',
     'titleContains',
+    'screenshotMatch',
+    'apiStatus',
+    'apiBodyContains',
+    'apiJsonPath',
   ],
   { $id: 'AssertionType' },
+);
+
+export const Region = Obj(
+  {
+    x: Type.Number({ minimum: 0 }),
+    y: Type.Number({ minimum: 0 }),
+    width: Type.Number({ minimum: 1 }),
+    height: Type.Number({ minimum: 1 }),
+  },
+  { $id: 'Region', description: 'Rectangle in image pixels to ignore during visual diff' },
 );
 
 export const Assertion = Obj(
@@ -112,6 +129,12 @@ export const Assertion = Obj(
     not: Type.Optional(Type.Boolean({ description: 'Negate the assertion' })),
     ignoreCase: Type.Optional(Type.Boolean()),
     timeoutMs: Type.Optional(Type.Integer({ minimum: 0 })),
+    baseline: Type.Optional(Type.String({ description: 'Visual baseline file name' })),
+    threshold: Type.Optional(
+      Type.Number({ minimum: 0, maximum: 100, description: 'Allowed visual diff %' }),
+    ),
+    ignoreRegions: Type.Optional(Type.Array(Region)),
+    fullPage: Type.Optional(Type.Boolean()),
   },
   {
     $id: 'Assertion',
@@ -128,6 +151,45 @@ export const ElementState = StringEnum(['attached', 'detached', 'visible', 'hidd
 export const PageLoadState = StringEnum(['load', 'domcontentloaded', 'networkidle'], {
   $id: 'PageLoadState',
 });
+export const HttpMethod = StringEnum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'], {
+  $id: 'HttpMethod',
+});
+export const ApiAuth = Obj(
+  {
+    type: StringEnum(['none', 'bearer', 'basic', 'apiKey']),
+    token: Type.Optional(Type.String()),
+    username: Type.Optional(Type.String()),
+    password: Type.Optional(Type.String()),
+    headerName: Type.Optional(Type.String()),
+  },
+  { $id: 'ApiAuth' },
+);
+export const ApiRequest = Obj(
+  {
+    method: HttpMethod,
+    headers: Type.Optional(Type.Record(Type.String(), Type.String())),
+    body: Type.Optional(Type.String()),
+    auth: Type.Optional(ApiAuth),
+    extract: Type.Optional(
+      Type.Record(Type.String(), Type.String(), {
+        description: 'Map of variableName -> JSON path to extract from response JSON',
+      }),
+    ),
+  },
+  { $id: 'ApiRequest' },
+);
+export const A11yImpact = StringEnum(['minor', 'moderate', 'serious', 'critical'], {
+  $id: 'A11yImpact',
+});
+export const PerfBudget = Obj(
+  {
+    lcpMs: Type.Optional(Type.Number({ minimum: 0 })),
+    cls: Type.Optional(Type.Number({ minimum: 0 })),
+    ttfbMs: Type.Optional(Type.Number({ minimum: 0 })),
+    loadMs: Type.Optional(Type.Number({ minimum: 0 })),
+  },
+  { $id: 'PerfBudget' },
+);
 
 export const StepOptions = Obj(
   {
@@ -141,8 +203,13 @@ export const StepOptions = Obj(
     state: Type.Optional(ElementState),
     loadState: Type.Optional(PageLoadState),
     variable: Type.Optional(
-      Type.String({ description: 'setVariable / evaluate: store the result in this variable' }),
+      Type.String({
+        description: 'setVariable / evaluate / callApi: store the result in this variable',
+      }),
     ),
+    api: Type.Optional(ApiRequest),
+    a11yImpact: Type.Optional(A11yImpact),
+    perfBudget: Type.Optional(PerfBudget),
   },
   { $id: 'StepOptions', description: 'Action-specific options.' },
 );
@@ -196,6 +263,22 @@ export const CustomValue = Type.Union([Type.String(), Type.Number(), Type.Boolea
   $id: 'CustomValue',
 });
 
+export const MockRule = Obj(
+  {
+    id: Type.Optional(Type.String()),
+    enabled: Type.Optional(Type.Boolean({ description: 'Default true' })),
+    url: Type.String({ description: 'Glob (e.g. **/api/*), /regex/flags, or substring' }),
+    method: Type.Optional(Type.String({ description: 'Optional HTTP method filter' })),
+    status: Type.Optional(Type.Integer({ minimum: 0, maximum: 999 })),
+    headers: Type.Optional(Type.Record(Type.String(), Type.String())),
+    contentType: Type.Optional(Type.String()),
+    body: Type.Optional(Type.String()),
+    delayMs: Type.Optional(Type.Integer({ minimum: 0 })),
+    abort: Type.Optional(Type.Boolean({ description: 'Abort the request instead of fulfilling' })),
+  },
+  { $id: 'MockRule', description: 'Network route stub / mock rule.' },
+);
+
 export const Priority = StringEnum(['low', 'medium', 'high', 'critical'], { $id: 'Priority' });
 export const TestKind = StringEnum(['manual', 'automated', 'hybrid'], { $id: 'TestKind' });
 
@@ -226,6 +309,19 @@ export const TestCase = Obj(
       }),
     ),
     data: Type.Optional(DataSource),
+    useAuth: Type.Optional(
+      Type.String({
+        description: 'Auth profile name (.qastudio/auth/<name>.json) to load before running',
+      }),
+    ),
+    saveAuth: Type.Optional(
+      Type.String({
+        description: 'Save signed-in storageState under this name when the test passes',
+      }),
+    ),
+    mocks: Type.Optional(
+      Type.Array(MockRule, { description: 'Network route mocks applied for this test' }),
+    ),
     custom: Type.Optional(
       Type.Record(Type.String(), CustomValue, {
         description: 'Values for custom fields declared in qastudio.yaml',
@@ -278,6 +374,60 @@ export const RequirementDef = Obj(
   },
 );
 
+export const NotifyConfig = Obj(
+  {
+    desktop: Type.Optional(Type.Boolean()),
+    slackWebhook: Type.Optional(Type.String()),
+    teamsWebhook: Type.Optional(Type.String()),
+    onFailureOnly: Type.Optional(Type.Boolean()),
+  },
+  { $id: 'NotifyConfig' },
+);
+
+export const TrackerKind = StringEnum(['jira', 'github', 'azureDevOps', 'linear'], {
+  $id: 'TrackerKind',
+});
+
+export const IssueTrackerConfig = Obj(
+  {
+    kind: TrackerKind,
+    url: Type.String({
+      description: 'Base URL (e.g. https://org.atlassian.net or https://api.github.com)',
+    }),
+    projectKey: Type.String({
+      description: 'Jira project key, owner/repo for GitHub, team/project id',
+    }),
+    username: Type.Optional(
+      Type.String({ description: 'Account email / username (Jira Basic auth)' }),
+    ),
+    issueType: Type.Optional(Type.String({ description: 'Issue type (e.g. Bug)' })),
+    secretName: Type.Optional(
+      Type.String({ description: 'Keychain secret name holding API token' }),
+    ),
+  },
+  { $id: 'IssueTrackerConfig' },
+);
+
+export const TestPlan = Obj(
+  {
+    id: Type.String(),
+    name: Type.String(),
+    testIds: Type.Optional(Type.Array(Type.String())),
+    folders: Type.Optional(Type.Array(Type.String())),
+    tags: Type.Optional(Type.Array(Type.String())),
+    env: Type.Optional(Type.String()),
+    browser: Type.Optional(StringEnum(['chromium', 'chrome', 'msedge', 'firefox', 'webkit'])),
+    workers: Type.Optional(Type.Integer({ minimum: 1, maximum: 8 })),
+    retries: Type.Optional(Type.Integer({ minimum: 0, maximum: 5 })),
+    scheduleCron: Type.Optional(
+      Type.String({ description: '5-field cron expression (min hour dom month dow)' }),
+    ),
+    scheduleEnabled: Type.Optional(Type.Boolean()),
+    notify: Type.Optional(NotifyConfig),
+  },
+  { $id: 'TestPlan' },
+);
+
 /** `_folder.yaml` in a tests/ folder: ordering and an optional description. */
 export const FolderMeta = Obj(
   {
@@ -310,6 +460,12 @@ export const ProjectManifest = Obj(
       Type.Record(Type.String(), Type.String(), { description: 'Project-scope variables' }),
     ),
     environments: Type.Optional(Type.Array(Environment)),
+    mocks: Type.Optional(Type.Array(MockRule, { description: 'Project-wide network route mocks' })),
+    plans: Type.Optional(
+      Type.Array(TestPlan, { description: 'Saved test execution plans and schedules' }),
+    ),
+    notifications: Type.Optional(NotifyConfig),
+    tracker: Type.Optional(IssueTrackerConfig),
   },
   { $id: 'ProjectManifest' },
 );
@@ -358,6 +514,13 @@ export const StepResult = Obj(
       Type.Integer({ minimum: 0, description: 'Index of the fallback locator used' }),
     ),
     screenshotPath: Type.Optional(Type.String()),
+    domSnapshotPath: Type.Optional(
+      Type.String({ description: 'HTML DOM snapshot saved when the step failed' }),
+    ),
+    visualActualPath: Type.Optional(Type.String()),
+    visualBaselinePath: Type.Optional(Type.String()),
+    visualDiffPath: Type.Optional(Type.String()),
+    visualDiffPercent: Type.Optional(Type.Number()),
     output: Type.Optional(Type.String({ description: 'evaluate: JSON of the returned value' })),
     skipReason: Type.Optional(Type.String()),
   },
@@ -370,7 +533,9 @@ export const StepContext = Obj(
     defaultTimeoutMs: Type.Integer({ minimum: 0 }),
     highlightMs: Type.Integer({ minimum: 0, description: 'Pause after highlighting the target' }),
     screenshot: ScreenshotMode,
+    domSnapshotOnFailure: Type.Optional(Type.Boolean()),
     artifactDir: Type.Optional(Type.String({ description: 'Absolute dir for screenshots' })),
+    baselineDir: Type.Optional(Type.String({ description: 'Absolute dir for visual baselines' })),
   },
   { $id: 'StepContext' },
 );
@@ -429,5 +594,16 @@ export type CustomFieldDef = Static<typeof CustomFieldDef>;
 export type Environment = Static<typeof Environment>;
 export type DataSource = Static<typeof DataSource>;
 export type FolderMeta = Static<typeof FolderMeta>;
+export type MockRule = Static<typeof MockRule>;
+export type Region = Static<typeof Region>;
+export type HttpMethod = Static<typeof HttpMethod>;
+export type ApiAuth = Static<typeof ApiAuth>;
+export type ApiRequest = Static<typeof ApiRequest>;
+export type A11yImpact = Static<typeof A11yImpact>;
+export type PerfBudget = Static<typeof PerfBudget>;
+export type NotifyConfig = Static<typeof NotifyConfig>;
+export type TrackerKind = Static<typeof TrackerKind>;
+export type IssueTrackerConfig = Static<typeof IssueTrackerConfig>;
+export type TestPlan = Static<typeof TestPlan>;
 
 export const MODEL_ROOTS: TSchema[] = [TestCase, ProjectManifest, StepResult, FolderMeta];

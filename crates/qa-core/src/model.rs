@@ -76,6 +76,14 @@ pub fn describe_assertion(a: &Assertion, step_target: Option<&Locator>) -> Strin
         AssertionType::UrlMatches => return format!("URL {neg}matches {}", a.value.as_deref().unwrap_or("")),
         AssertionType::TitleEquals => return format!("title {neg}equals {value}"),
         AssertionType::TitleContains => return format!("title {neg}contains {value}"),
+        AssertionType::ScreenshotMatch => {
+            return format!("matches baseline {}", a.baseline.as_deref().unwrap_or("screenshot"));
+        }
+        AssertionType::ApiStatus => return format!("API status {neg}is {value}"),
+        AssertionType::ApiBodyContains => return format!("API body {neg}contains {value}"),
+        AssertionType::ApiJsonPath => {
+            return format!("API {} {neg}equals {value}", a.attribute.as_deref().unwrap_or("JSON"));
+        }
     };
     match target {
         Some(t) => format!("{t} {phrase}"),
@@ -140,6 +148,26 @@ pub fn step_label(step: &Step) -> String {
             }
         }
         StepAction::RunTest => format!("Run test {v}"),
+        StepAction::CallApi => {
+            let m = step.options.as_ref().and_then(|o| o.api.as_ref()).map_or("GET", |a| match a.method {
+                qa_protocol::HttpMethod::Get => "GET",
+                qa_protocol::HttpMethod::Post => "POST",
+                qa_protocol::HttpMethod::Put => "PUT",
+                qa_protocol::HttpMethod::Patch => "PATCH",
+                qa_protocol::HttpMethod::Delete => "DELETE",
+                qa_protocol::HttpMethod::Head => "HEAD",
+                qa_protocol::HttpMethod::Options => "OPTIONS",
+            });
+            format!("API {m} {v}")
+        }
+        StepAction::A11yScan => {
+            if v.is_empty() {
+                "Accessibility scan".into()
+            } else {
+                format!("Accessibility scan ({v})")
+            }
+        }
+        StepAction::PerfCheck => "Performance check".into(),
         StepAction::Manual => {
             format!("Manual: {}", step.expected.clone().unwrap_or_else(|| "check by hand".into()))
         }

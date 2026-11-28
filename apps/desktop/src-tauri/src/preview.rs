@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use qa_core::{FrameFlow, Sidecar, Sink, pump};
 use qa_protocol::{
     BrowserCloseParams, BrowserLaunchParams, InputInsertTextParams, InputKeyParams, InputMouseParams,
-    KeyEventType, MouseButton, MouseEventType, PageGoBackParams, PageGoForwardParams, PageNavigateParams,
-    PageReloadParams, PageSetViewportParams, ScreencastStartParams, SessionCloseParams, SessionCreateParams,
-    Viewport,
+    KeyEventType, MockRule, MouseButton, MouseEventType, PageGoBackParams, PageGoForwardParams,
+    PageNavigateParams, PageReloadParams, PageSetViewportParams, ScreencastStartParams, SessionCloseParams,
+    SessionCreateParams, SessionSetMocksParams, SessionStorageStateParams, Viewport,
 };
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -36,6 +36,17 @@ struct State {
     session: Option<String>,
     stream: Option<String>,
     stream_size: Option<(u32, u32)>,
+    mocks: Vec<MockRule>,
+}
+
+pub struct RunSessionOpts {
+    pub browser: PreviewBrowser,
+    pub size: ViewportSize,
+    pub emulation: Option<qa_protocol::Emulation>,
+    pub reuse: bool,
+    pub record_video_dir: Option<String>,
+    pub storage_state_path: Option<String>,
+    pub mocks: Vec<MockRule>,
 }
 
 pub struct Preview {
@@ -87,7 +98,7 @@ impl Preview {
     }
 
     /// Open (or reuse) the preview and navigate to `req.url`.
-    pub async fn open(&self, req: OpenRequest) -> CmdResult<PreviewInfo> {
+    pub async fn open(&self, req: OpenRequest, storage_state_path: Option<String>) -> CmdResult<PreviewInfo> {
         let mut st = self.state.lock().await;
 
         let reuse = st.browser.as_ref().is_some_and(|b| b.kind == req.browser && b.headed == req.headed);
@@ -114,6 +125,9 @@ impl Preview {
                     viewport: viewport(req.viewport)?,
                     device_scale_factor: None,
                     emulation: req.emulation.as_ref().and_then(crate::dto::EmulationInput::to_protocol),
+                    record_video_dir: None,
+                    storage_state_path,
+                    mocks: st.mocks.clone(),
                 })
                 .await?;
             st.session = Some(created.session_id.clone());
@@ -199,29 +213,23 @@ impl Preview {
 
     /// A fresh session (new browser context) for a test run, shown in the preview.
     /// Reuses the browser when it is the same kind; closes the previous session.
-    pub async fn open_run_session(
-        &self,
-        browser: PreviewBrowser,
-        size: ViewportSize,
-        emulation: Option<qa_protocol::Emulation>,
-        reuse: bool,
-    ) -> CmdResult<(String, String)> {
+    pub async fn open_run_session(&self, opts: RunSessionOpts) -> CmdResult<(String, String)> {
         let mut st = self.state.lock().await;
         // "Run from here": keep the page that is on screen.
-        if reuse
+        if opts.reuse
             && let (Some(b), Some(session)) = (st.browser.as_ref(), st.session.clone())
-            && b.kind == browser
+            && b.kind == opts.browser
         {
             return Ok((session, b.version.clone()));
         }
-        if st.browser.as_ref().is_none_or(|b| b.kind != browser) {
+        if st.browser.as_ref().is_none_or(|b| b.kind != opts.browser) {
             self.teardown(&mut st).await;
             let launched = self
                 .sidecar
-                .call(&BrowserLaunchParams { browser: browser.into(), headless: Some(true) })
+                .call(&BrowserLaunchParams { browser: opts.browser.into(), headless: Some(true) })
                 .await?;
             st.browser = Some(BrowserSlot {
-                kind: browser,
+                kind: opts.browser,
                 headed: false,
                 id: launched.browser_id,
                 version: launched.version,
@@ -237,9 +245,12 @@ impl Preview {
             .sidecar
             .call(&SessionCreateParams {
                 browser_id: browser.id.clone(),
-                viewport: viewport(size)?,
+                viewport: viewport(opts.size)?,
                 device_scale_factor: None,
-                emulation,
+                emulation: opts.emulation,
+                record_video_dir: opts.record_video_dir,
+                storage_state_path: opts.storage_state_path,
+                mocks: opts.mocks,
             })
             .await?;
         st.session = Some(created.session_id.clone());
@@ -247,6 +258,42 @@ impl Preview {
         self.flow.reset();
         self.start_stream(&mut st).await?;
         Ok((created.session_id, browser.version))
+    }
+
+    pub async fn close_run_session(&self, session_id: &str) -> Option<String> {
+        let mut st = self.state.lock().await;
+        if st.session.as_deref() != Some(session_id) {
+            return None;
+        }
+        st.session = None;
+        st.stream = None;
+        self.set_current(None);
+        self.sidecar
+            .call(&SessionCloseParams { session_id: session_id.into() })
+            .await
+            .ok()
+            .and_then(|r| r.video_path)
+    }
+
+    pub async fn set_mocks(&self, mocks: Vec<MockRule>) -> CmdResult<()> {
+        let mut st = self.state.lock().await;
+        st.mocks = mocks.clone();
+        if let Some(session_id) = st.session.clone() {
+            self.sidecar.call(&SessionSetMocksParams { session_id, mocks }).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn active_mocks(&self) -> Vec<MockRule> {
+        self.state.lock().await.mocks.clone()
+    }
+
+    pub async fn save_storage_state(&self, path: &std::path::Path) -> CmdResult<()> {
+        let session_id = self.require_session()?;
+        self.sidecar
+            .call(&SessionStorageStateParams { session_id, path: path.to_string_lossy().into() })
+            .await?;
+        Ok(())
     }
 
     /// Close session and browser, ignoring errors (they may already be gone).

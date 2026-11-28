@@ -9,3 +9,4 @@ apps/desktop/src-tauri/gen/
 coverage/
 .vite/
 .tmp-*
+apps/desktop/src-tauri/resources/

@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/runtime": "runtime",
+      "resources/sidecar": "sidecar",
+      "resources/examples": "examples"
+    }
+  }
+}

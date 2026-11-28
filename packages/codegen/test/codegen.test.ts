@@ -168,4 +168,76 @@ describe('variables', () => {
     );
     expect(code).toContain('function fake(kind: string): string {');
   });
+
+  it('emits page.route calls for mocks', () => {
+    const code = toSpec([
+      {
+        schemaVersion: 1,
+        id: 'M1',
+        title: 'Mocked API',
+        useAuth: 'admin',
+        mocks: [
+          {
+            url: '**/api/items',
+            method: 'GET',
+            status: 200,
+            contentType: 'application/json',
+            body: '[]',
+          },
+          { url: '**/ads/*', abort: true },
+        ],
+        steps: [{ id: 's1', action: 'navigate', value: '/' }],
+      } as TestCase,
+    ]);
+    expect(code).toContain('// Auth state: admin');
+    expect(code).toContain(
+      `await page.route('**/api/items', async (route) => { if (route.request().method() !== 'GET') return route.fallback(); await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); });`,
+    );
+    expect(code).toContain(
+      `await page.route('**/ads/*', async (route) => { await route.abort(); });`,
+    );
+  });
+
+  it('generates Playwright code for API, visual, a11y and perf steps', () => {
+    const code = toSpec([
+      {
+        schemaVersion: 1,
+        id: 'SPEC-7',
+        title: 'Specialized steps',
+        steps: [
+          {
+            id: 'api',
+            action: 'callApi',
+            value: '/api/session',
+            options: {
+              api: {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: '{"ok":true}',
+                extract: { token: '$.token' },
+              },
+            },
+            assert: { type: 'apiJsonPath', attribute: 'user.role', value: 'admin' },
+          },
+          {
+            id: 'vis',
+            action: 'assert',
+            assert: {
+              type: 'screenshotMatch',
+              baseline: 'dashboard',
+              threshold: 0.5,
+              fullPage: true,
+            },
+          },
+          { id: 'a11y', action: 'a11yScan', value: '#app' },
+          { id: 'perf', action: 'perfCheck' },
+        ],
+      } as TestCase,
+    ]);
+    expect(code).toContain(`page.request.fetch('/api/session'`);
+    expect(code).toContain(`vars.token = String('token'.split('.').filter(Boolean)`);
+    expect(code).toContain(`toHaveScreenshot('dashboard.png'`);
+    expect(code).toContain(`Accessibility scan (#app)`);
+    expect(code).toContain(`Performance check`);
+  });
 });
