@@ -69,7 +69,14 @@ before staging, with `com.apple.security.cs.allow-jit`,
 Without signing, users open it with right-click → Open, or run
 `xattr -cr "/Applications/QA Studio.app"`.
 
+### Windows: Microsoft Store (free)
+
+The Store signs MSIX packages itself. Build the package with `.github/workflows/msix.yml` and follow
+[MICROSOFT_STORE.md](MICROSOFT_STORE.md).
+
 ### Windows: SignPath Foundation (free for open source)
+
+Not approved yet: SignPath asks for more public adoption first. Reapply once the project has it.
 
 QA Studio is MIT-licensed, so its Windows builds can be signed for free by
 [SignPath Foundation](https://signpath.org/). The certificate is issued to SignPath Foundation, so
