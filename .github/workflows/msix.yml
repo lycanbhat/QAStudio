@@ -1,0 +1,75 @@
+name: Microsoft Store package (MSIX)
+
+# Builds the MSIX to upload in Partner Center. The Store signs it on submission.
+#
+# Repository variables (Settings → Secrets and variables → Actions → Variables), from
+# Partner Center → QA Studio → Product identity:
+#   MSIX_IDENTITY_NAME            Package/Identity/Name, e.g. 12345AkshayBhat.QAStudio
+#   MSIX_PUBLISHER                Package/Identity/Publisher, e.g. CN=1A2B3C4D-...
+#   MSIX_PUBLISHER_DISPLAY_NAME   Package/Properties/PublisherDisplayName
+# Without them it builds a test package with placeholder identity, for trying the app locally.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME || 'QAStudio.Test' }}
+      PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=QAStudioTest' }}
+      PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Akshay Bhat' }}
+      STORE_IDENTITY: ${{ vars.MSIX_IDENTITY_NAME != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Stage bundled resources (Node runtime, sidecar, sample project)
+        run: node scripts/package-sidecar.ts
+
+      - name: Build the app
+        working-directory: apps/desktop
+        run: pnpm tauri build --no-bundle --config src-tauri/tauri.bundle.json
+
+      - name: Package for the Store
+        if: env.STORE_IDENTITY == 'true'
+        shell: pwsh
+        run: >
+          ./scripts/build-msix.ps1 -IdentityName $env:IDENTITY_NAME -Publisher $env:PUBLISHER
+          -PublisherDisplayName $env:PUBLISHER_DISPLAY_NAME -OutDir out/store
+
+      - name: Package a test-signed copy (for installing locally)
+        shell: pwsh
+        run: >
+          ./scripts/build-msix.ps1 -IdentityName $env:IDENTITY_NAME -Publisher $env:PUBLISHER
+          -PublisherDisplayName $env:PUBLISHER_DISPLAY_NAME -OutDir out/test -TestSign
+
+      - name: Upload Store package
+        if: env.STORE_IDENTITY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: QA-Studio-msix-for-store
+          path: out/store/*.msix
+          if-no-files-found: error
+
+      - name: Upload test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: QA-Studio-msix-test
+          path: out/test/*
+          if-no-files-found: error
