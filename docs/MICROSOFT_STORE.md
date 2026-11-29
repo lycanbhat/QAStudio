@@ -114,18 +114,14 @@ Certification usually takes one to three business days.
 
 **Additional license terms:** MIT License — https://github.com/lycanbhat/QAStudio/blob/main/LICENSE
 
-## Screenshots
+## Screenshots and Store logos
 
-At least one is required; 4–6 is better. Use **1920×1080** (or at least 1366×768) PNGs taken on
-Windows from the test-installed app (step 3). Suggested set:
+Ready-made images are in [`packaging/store-listing/`](../packaging/store-listing/):
 
-1. A test running in the preview with the **Steps** tab ticking off steps (open the sample project,
-   select **Sign in with valid credentials**, click **Run**).
-2. The visual step editor with a test open.
-3. A failed step with its screenshot and expected vs actual (run **Known failure**).
-4. The **Dashboard** tab after a few runs.
-5. The **Network** or **A11y** tab.
-6. A manual run with Pass/Fail per step.
+- `screenshots/` — five 2816×1584 (16:9) PNGs, captured from the app with the sample project:
+  a live run, run results, the visual editor, the YAML/Playwright code view and the dashboard.
+- `logos/` — 9:16 poster art (1440×2160), 1:1 box art (2160×2160) and the 300, 150 and 71 px
+  tile icons.
 
-Press **Win + Shift + S** → **Window mode**, click the QA Studio window, then paste into Paint and
-save as PNG.
+To retake screenshots on Windows, install the test package (step 3), press **Win + Shift + S** →
+**Window mode**, click the QA Studio window, then paste into Paint and save as PNG.
