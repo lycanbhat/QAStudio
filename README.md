@@ -2,7 +2,7 @@
 
 All-in-one visual test automation desktop app: test management, a no-code recorder, a live browser preview and Playwright-powered runs.
 
-**Website: <https://lycanbhat.github.io/QAStudio/>** · **Download: [latest release](https://github.com/lycanbhat/QAStudio/releases/latest)** (macOS universal, Windows x64, Linux x64)
+**Website: <https://lycanbhat.github.io/QAStudio/>** · **Windows: [Microsoft Store](https://apps.microsoft.com/detail/9NDQKZ0K5Q7R)** · **All platforms: [latest release](https://github.com/lycanbhat/QAStudio/releases/latest)** (macOS universal, Windows x64, Linux x64)
 
 ## Build from source
 

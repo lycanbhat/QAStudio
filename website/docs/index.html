@@ -781,12 +781,33 @@
           </div>
           <pre><code>xattr -cr "/Applications/QA Studio.app"</code></pre>
 
-          <h3>Windows 10 and 11</h3>
+          <h3>Windows 10 and 11: Microsoft Store (recommended)</h3>
+          <ol class="steps">
+            <li>
+              Open
+              <a
+                href="https://apps.microsoft.com/detail/9NDQKZ0K5Q7R"
+                target="_blank"
+                rel="noopener"
+                ><b>QA Studio on the Microsoft Store</b></a
+              >, or search for "QA Studio" in the Store app.
+            </li>
+            <li>Click <span class="ui">Get</span> (or <span class="ui">Install</span>).</li>
+            <li>Start QA Studio from the Start menu. Updates arrive through the Store.</li>
+          </ol>
+          <div class="callout">
+            <b>Why the Store</b>
+            The Store version is signed by Microsoft, so SmartScreen and Windows 11 Smart App
+            Control don't block it, and it updates itself.
+          </div>
+
+          <h3>Windows: direct download (.exe)</h3>
           <ol class="steps">
             <li>Download <code>QA-Studio-Windows-x64-setup.exe</code>.</li>
             <li>
-              Run it. If SmartScreen shows "Windows protected your PC", click
-              <span class="ui">More info</span> → <span class="ui">Run anyway</span>.
+              Run it. It isn't code-signed yet, so if SmartScreen shows "Windows protected your PC",
+              click <span class="ui">More info</span> → <span class="ui">Run anyway</span>. If Smart
+              App Control blocks it, install from the Store instead.
             </li>
             <li>Follow the installer, then start QA Studio from the Start menu.</li>
           </ol>
@@ -1867,8 +1888,14 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
             Run <code>xattr -cr "/Applications/QA Studio.app"</code> in Terminal once, then open the
             app.
           </p>
-          <h3>Windows: "Windows protected your PC"</h3>
-          <p>Click <span class="ui">More info</span> → <span class="ui">Run anyway</span>.</p>
+          <h3>Windows: "Windows protected your PC", or the installer is blocked</h3>
+          <p>
+            Install QA Studio from the
+            <a href="https://apps.microsoft.com/detail/9NDQKZ0K5Q7R" target="_blank" rel="noopener"
+              ><b>Microsoft Store</b></a
+            >, which isn't blocked. With the direct .exe, click <span class="ui">More info</span> →
+            <span class="ui">Run anyway</span>; Smart App Control has no such option.
+          </p>
           <h3>"No browser installed" or a browser won't start</h3>
           <p>
             Open <span class="ui">Settings</span> → <span class="ui">Browsers</span> and click

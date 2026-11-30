@@ -1,5 +1,10 @@
 # Publishing QA Studio on the Microsoft Store
 
+**Live listing:** <https://apps.microsoft.com/detail/9NDQKZ0K5Q7R> (Store ID `9NDQKZ0K5Q7R`).
+
+For a new version: bump the version, push a `v*` tag, download the **QA-Studio-msix-for-store**
+artifact from the **Microsoft Store package (MSIX)** workflow, and upload it in a new submission.
+
 The Store signs the app for us, so Store installs are not blocked by SmartScreen or Smart App
 Control. Registration is free for individual developers.
 

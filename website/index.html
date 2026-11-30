@@ -1112,6 +1112,25 @@
       .dl-foot a {
         border-bottom: 1px solid var(--line-2);
       }
+      .store-badge {
+        display: inline-flex;
+        transition: transform 0.2s;
+      }
+      .store-badge:hover {
+        transform: translateY(-1px);
+      }
+      .store-badge img {
+        display: block;
+        width: 200px;
+        height: auto;
+      }
+      .kicker-link {
+        color: var(--accent);
+        border-bottom: 1px solid rgba(111, 227, 246, 0.35);
+      }
+      .kicker-link:hover {
+        border-bottom-color: var(--accent);
+      }
       .dl-foot a:hover {
         color: var(--text);
       }
@@ -1383,7 +1402,16 @@
     </nav>
 
     <header class="hero wrap" id="top">
-      <div class="kicker"><span class="dot"></span>Version 1.0 · macOS, Windows &amp; Linux</div>
+      <div class="kicker">
+        <span class="dot"></span>Version 1.0 · macOS, Windows &amp; Linux ·
+        <a
+          class="kicker-link"
+          href="https://apps.microsoft.com/detail/9NDQKZ0K5Q7R"
+          target="_blank"
+          rel="noopener"
+          >Now on the Microsoft Store →</a
+        >
+      </div>
       <h1>Test like a pro.<br /><em>No code required.</em></h1>
       <div class="hero-row">
         <p class="lead">
@@ -2042,18 +2070,34 @@
             <div class="files">
               <div class="file">
                 <a
+                  href="https://apps.microsoft.com/detail/9NDQKZ0K5Q7R"
+                  target="_blank"
+                  rel="noopener"
+                  >Microsoft Store</a
+                ><span class="sz">recommended · signed by Microsoft · updates automatically</span>
+              </div>
+              <div class="file">
+                <a
                   href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Windows-x64-setup.exe"
                   >QA-Studio-Windows-x64-setup.exe</a
-                ><span class="sz">38 MB · Windows 10 &amp; 11 · x64</span>
+                ><span class="sz">38 MB · Windows 10 &amp; 11 · x64 · unsigned</span>
               </div>
             </div>
-            <div class="req">If SmartScreen appears: More info → Run anyway.</div>
+            <div class="req">
+              The direct .exe isn't signed yet: if SmartScreen appears, choose More info → Run
+              anyway. Windows 11 Smart App Control blocks it, so use the Store there.
+            </div>
           </div>
           <a
-            class="btn"
-            href="https://github.com/lycanbhat/QAStudio/releases/latest/download/QA-Studio-Windows-x64-setup.exe"
-            ><svg><use href="#dl-i" /></svg>Download .exe</a
-          >
+            class="store-badge"
+            href="https://apps.microsoft.com/detail/9NDQKZ0K5Q7R?mode=direct"
+            target="_blank"
+            rel="noopener"
+            ><img
+              src="https://get.microsoft.com/images/en-us%20dark.svg"
+              alt="Get it from Microsoft Store"
+              width="200"
+          /></a>
         </div>
         <div class="dl-row" data-os="linux">
           <div class="os">Linux</div>
@@ -2130,6 +2174,9 @@
           <a href="#compare">Compare</a>
           <a href="docs/">Documentation</a>
           <a href="#download">Download</a>
+          <a href="https://apps.microsoft.com/detail/9NDQKZ0K5Q7R" target="_blank" rel="noopener"
+            >Microsoft Store</a
+          >
         </div>
         <div class="foot-col">
           <span class="fh">Project</span>
@@ -2171,8 +2218,17 @@
         var names = { mac: 'macOS', win: 'Windows', linux: 'Linux' };
         var row = document.querySelector('[data-os="' + os + '"]');
         if (row) row.classList.add('me');
-        var label = document.querySelector('#hero-dl span');
-        if (label) label.textContent = 'Download for ' + names[os];
+        var hero = document.getElementById('hero-dl');
+        var label = hero && hero.querySelector('span');
+        if (os === 'win' && hero && label) {
+          // Windows users get the Store build: signed by Microsoft and updated automatically.
+          hero.href = 'https://apps.microsoft.com/detail/9NDQKZ0K5Q7R?mode=direct';
+          hero.target = '_blank';
+          hero.rel = 'noopener';
+          label.textContent = 'Get it from Microsoft Store';
+        } else if (label) {
+          label.textContent = 'Download for ' + names[os];
+        }
       })();
 
       // Reveal on scroll.
