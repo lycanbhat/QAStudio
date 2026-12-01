@@ -18,7 +18,11 @@ Questions and ideas: [Discussions](https://github.com/lycanbhat/QAStudio/discuss
 
 ### First launch
 
-- **Windows:** install from the [Microsoft Store](https://apps.microsoft.com/detail/9NDQKZ0K5Q7R) for a smooth install. The `.exe` isn't code-signed yet, so SmartScreen may warn: **More info → Run anyway**.
+- **Windows:** get QA Studio from the [Microsoft Store](https://apps.microsoft.com/detail/9NDQKZ0K5Q7R). It installs and updates like any other Store app, with no warnings.
+
+  <a href="https://apps.microsoft.com/detail/9NDQKZ0K5Q7R?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft" /></a>
+
+  (Prefer a standalone installer? `QA-Studio-Windows-x64-setup.exe` is on the [releases page](https://github.com/lycanbhat/QAStudio/releases/latest). It isn't code-signed, so SmartScreen may ask you to click **More info → Run anyway**.)
 - **macOS:** the app isn't notarised yet. Open it once, then go to **System Settings → Privacy & Security → Open Anyway**, or run `xattr -cr "/Applications/QA Studio.app"`.
 - **Linux:** `chmod +x QA-Studio-Linux-x64.AppImage` and run it, or install the `.deb` / `.rpm`.
 
