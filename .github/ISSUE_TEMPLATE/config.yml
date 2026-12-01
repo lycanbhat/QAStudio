@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question
+    url: https://github.com/lycanbhat/QAStudio/discussions/categories/q-a
+    about: How do I…? Questions and help using QA Studio.
+  - name: Documentation
+    url: https://lycanbhat.github.io/QAStudio/docs/
+    about: Step-by-step guide to every feature.
