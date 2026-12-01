@@ -4,6 +4,24 @@ All-in-one visual test automation desktop app: test management, a no-code record
 
 **Website: <https://lycanbhat.github.io/QAStudio/>** · **Windows: [Microsoft Store](https://apps.microsoft.com/detail/9NDQKZ0K5Q7R)** · **All platforms: [latest release](https://github.com/lycanbhat/QAStudio/releases/latest)** (macOS universal, Windows x64, Linux x64)
 
+![Recording a test in QA Studio: each click and keystroke becomes a step](docs/media/record-a-test.gif)
+
+- **Record without code:** use your app in a live browser and every action becomes a readable step.
+- **Watch it run:** Chromium, Chrome, Edge, Firefox and WebKit, with phone, tablet and network emulation.
+- **See why it failed:** expected vs. received, screenshots, video, traces, network and console.
+- **Manual and automated together:** Pass/Fail/Blocked results, notes and annotated screenshots.
+- **Beyond clicks:** API, accessibility, performance and visual regression checks.
+- **Your tests stay yours:** plain YAML in your Git repo, export to Playwright, run in CI with the `qastudio` CLI.
+- **Private:** runs entirely on your computer. No account, no cloud, no telemetry.
+
+Questions and ideas: [Discussions](https://github.com/lycanbhat/QAStudio/discussions) · Step-by-step guide: [docs](https://lycanbhat.github.io/QAStudio/docs/)
+
+### First launch
+
+- **Windows:** install from the [Microsoft Store](https://apps.microsoft.com/detail/9NDQKZ0K5Q7R) for a smooth install. The `.exe` isn't code-signed yet, so SmartScreen may warn: **More info → Run anyway**.
+- **macOS:** the app isn't notarised yet. Open it once, then go to **System Settings → Privacy & Security → Open Anyway**, or run `xattr -cr "/Applications/QA Studio.app"`.
+- **Linux:** `chmod +x QA-Studio-Linux-x64.AppImage` and run it, or install the `.deb` / `.rpm`.
+
 ## Build from source
 
 Requirements: Node ≥ 24, pnpm, and Rust (stable). On macOS you also need the Xcode command-line tools.
