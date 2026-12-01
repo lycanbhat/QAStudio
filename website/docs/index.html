@@ -4,6 +4,25 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>QA Studio docs: step-by-step guide</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="QA Studio" />
+    <meta property="og:url" content="https://lycanbhat.github.io/QAStudio/docs/" />
+    <meta property="og:title" content="QA Studio docs: step-by-step guide" />
+    <meta
+      property="og:description"
+      content="How to install QA Studio and record, run, debug and report on web tests, step by step."
+    />
+    <meta property="og:image" content="https://lycanbhat.github.io/QAStudio/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="QA Studio: visual test automation for every tester" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="QA Studio docs: step-by-step guide" />
+    <meta
+      name="twitter:description"
+      content="How to install QA Studio and record, run, debug and report on web tests, step by step."
+    />
+    <meta name="twitter:image" content="https://lycanbhat.github.io/QAStudio/og.png" />
     <meta
       name="description"
       content="Step-by-step guide to QA Studio: install, create a project, record and edit tests, run and debug them, read results and run in CI."
@@ -769,15 +788,19 @@
             </li>
             <li>Open the <code>.dmg</code> and drag <b>QA Studio</b> into <b>Applications</b>.</li>
             <li>
-              The first time, right-click the app in Applications and choose
-              <span class="ui">Open</span>, then <span class="ui">Open</span> again. You only need
-              to do this once.
+              Open QA Studio. macOS stops it the first time, because the 1.0 build isn't notarised
+              by Apple yet. Click <span class="ui">Done</span>.
+            </li>
+            <li>
+              Open <span class="ui">System Settings</span> →
+              <span class="ui">Privacy &amp; Security</span>, scroll down to the message about QA
+              Studio and click <span class="ui">Open Anyway</span>. Confirm with your password, then
+              click <span class="ui">Open Anyway</span> once more. You only need to do this once.
             </li>
           </ol>
           <div class="callout warn">
-            <b>If macOS says the app "is damaged" or "can't be opened"</b>
-            The 1.0 build isn't notarised by Apple yet. Run this once in Terminal, then open the app
-            normally:
+            <b>If macOS says the app "is damaged", or there's no Open Anyway button</b>
+            Run this once in Terminal, then open the app normally:
           </div>
           <pre><code>xattr -cr "/Applications/QA Studio.app"</code></pre>
 
@@ -1885,8 +1908,11 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
           </h2>
           <h3>macOS: "QA Studio is damaged" or "can't be opened"</h3>
           <p>
-            Run <code>xattr -cr "/Applications/QA Studio.app"</code> in Terminal once, then open the
-            app.
+            Open <span class="ui">System Settings</span> →
+            <span class="ui">Privacy &amp; Security</span> and click
+            <span class="ui">Open Anyway</span> next to the message about QA Studio. Or run
+            <code>xattr -cr "/Applications/QA Studio.app"</code> in Terminal once, then open the
+            app. Right-click → Open no longer works for this on macOS 15 and later.
           </p>
           <h3>Windows: "Windows protected your PC", or the installer is blocked</h3>
           <p>

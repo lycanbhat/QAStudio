@@ -66,7 +66,8 @@ before staging, with `com.apple.security.cs.allow-jit`,
 `com.apple.security.cs.allow-unsigned-executable-memory` and
 `com.apple.security.cs.disable-library-validation` set to true.
 
-Without signing, users open it with right-click → Open, or run
+Without signing, users open the app once, then click **Open Anyway** in System Settings → Privacy &
+Security (right-click → Open no longer works on macOS 15 and later), or run
 `xattr -cr "/Applications/QA Studio.app"`.
 
 ### Windows: Microsoft Store (free)
