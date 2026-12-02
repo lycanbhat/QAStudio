@@ -316,15 +316,45 @@
         border-radius: 50%;
         background: #2a2a2d;
       }
-      .wb-brand {
-        display: flex;
+      .tb-icons {
+        display: inline-flex;
+        gap: 9px;
         align-items: center;
-        gap: 6px;
-        font-weight: 500;
-        margin-right: 8px;
+        color: var(--muted);
       }
-      .wb-brand img {
-        width: 14px;
+      .tb-icons.dim {
+        color: var(--faint);
+      }
+      .tb-icons svg {
+        width: 13px;
+        height: 13px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .tb-chip {
+        white-space: nowrap;
+        font: 500 11px var(--mono);
+        color: var(--text-2);
+        padding: 0 2px;
+      }
+      .wb-app,
+      .wb-ready {
+        font-size: 11px;
+        color: var(--text-2);
+        white-space: nowrap;
+      }
+      .wb-app::before {
+        content: '● ';
+        color: var(--faint);
+        font-size: 8px;
+      }
+      .wb-ready::before {
+        content: '● ';
+        color: var(--pass);
+        font-size: 8px;
       }
       .sel {
         color: var(--muted);
@@ -352,12 +382,18 @@
         background: var(--fail);
       }
       .wb-run {
-        background: var(--text);
-        color: #0b0b0c;
+        background: rgba(236, 235, 231, 0.14);
+        color: var(--text);
         border-radius: 6px;
         padding: 3px 10px;
         font-weight: 500;
         font-size: 11px;
+        white-space: nowrap;
+      }
+      .wb-rec {
+        border: 1px solid var(--line-2);
+        border-radius: 6px;
+        padding: 2px 9px;
       }
       .win-body {
         display: grid;
@@ -366,10 +402,100 @@
       }
       .tree {
         border-right: 1px solid var(--line);
-        padding: 14px 10px;
+        padding: 12px 10px 0;
         color: var(--muted);
         overflow: hidden;
         background: #0c0c0e;
+        display: flex;
+        flex-direction: column;
+      }
+      .tree .th {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin: 0 4px 10px;
+        font: 500 10px var(--mono);
+        letter-spacing: 0.06em;
+        color: var(--text-2);
+      }
+      .tree .q {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .tree .q svg {
+        width: 11px;
+        height: 11px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+      }
+      .tree .q .fl {
+        margin-left: auto;
+        display: flex;
+      }
+      .tree .f {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .tree .f b {
+        font-weight: 400;
+        color: var(--faint);
+        transform: rotate(90deg);
+        display: inline-block;
+      }
+      .tree .f span {
+        margin-left: auto;
+        font: 400 10px var(--mono);
+        color: var(--faint);
+      }
+      .tree .t em {
+        margin-left: auto;
+        padding-left: 6px;
+        font: 400 9px var(--mono);
+        font-style: normal;
+        color: var(--faint);
+      }
+      .tree .t em.k {
+        letter-spacing: 0.04em;
+      }
+      .tree .tf {
+        margin: auto -10px 0;
+        padding: 8px 12px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 9px;
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      .tf-brand {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--text-2);
+        font: 600 10px var(--sans);
+      }
+      .tf-brand img {
+        width: 12px;
+      }
+      .pv-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .pv-bar .url {
+        flex: 1;
+      }
+      .st u {
+        text-decoration: none;
+        color: var(--faint);
+        margin-left: 6px;
+      }
+      .st.ok u {
+        color: var(--muted);
       }
       .tree .q {
         border: 1px solid var(--line);
@@ -1358,6 +1484,9 @@
         }
         .tree,
         .win-bar .sel,
+        .win-bar .tb-icons,
+        .tb-chip,
+        .wb-app,
         .wb-rec {
           display: none;
         }
@@ -1469,34 +1598,96 @@
         <div class="win" role="img" aria-label="Illustration of QA Studio running a login test">
           <div class="win-bar">
             <div class="lights"><i></i><i></i><i></i></div>
-            <div class="wb-brand"><img src="logo.svg" alt="" />QA Studio</div>
             <span class="sel">Staging</span>
+            <span class="tb-chip" title="Variables">{ }</span>
             <span class="sel">Chromium</span>
-            <span class="sel">Desktop 1280</span>
+            <span class="sel">Desktop 1280×720</span>
+            <span class="tb-icons"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 0c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9m0-18C9.5 5.5 8.5 8.5 8.5 12s1 6.5 3.5 9M3.5 9h17M3.5 15h17"
+                /></svg
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm-3 3v11m0-4h3m-3-3h2" /></svg
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 6h10v12H4zM16 9h4v9h-4z" /></svg
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 6h16v14H4zM4 10h16M8 3v5m8-5v5" /></svg
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M8 9a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM4 12h4m8 0h4M5 7l3 2m11-2-3 2M5 18l3-2m11 2-3-2"
+                /></svg
+            ></span>
             <span class="wb-spacer"></span>
+            <span class="wb-run">▶ Run 1</span>
+            <span class="tb-icons dim"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14" /></svg
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l9 7-9 7zM18 5v14" /></svg
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg
+            ></span>
             <span class="wb-rec">Record</span>
-            <span class="wb-run">Run</span>
+            <span class="wb-spacer"></span>
+            <span class="wb-app">▷ App</span>
+            <span class="wb-ready">Engine Ready</span>
+            <span class="tb-icons"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm8 3-2-1 1-2-2-2-2 1-1-2h-4l-1 2-2-1-2 2 1 2-2 1v4l2 1-1 2 2 2 2-1 1 2h4l1-2 2 1 2-2-1-2 2-1z"
+                /></svg
+            ></span>
           </div>
           <div class="win-body">
             <aside class="tree">
-              <div class="q">Search tests, tags, REQ-…</div>
-              <div class="f">auth</div>
-              <div class="t on"><i class="s run" id="tree-dot"></i>Log in with email</div>
-              <div class="t"><i class="s pass"></i>Wrong password</div>
-              <div class="t"><i class="s pass"></i>Reset password</div>
-              <div class="f">checkout</div>
-              <div class="t"><i class="s pass"></i>Add to cart</div>
-              <div class="t"><i class="s fail"></i>Apply coupon</div>
-              <div class="t"><i class="s pass"></i>Pay with card</div>
-              <div class="f">manual</div>
-              <div class="t"><i class="s"></i>Welcome email looks right</div>
-              <div class="t"><i class="s"></i>Data-driven login</div>
+              <div class="th">
+                MY APP<span class="tb-icons"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 3h7l4 4v14H7zM14 3v4h4" /></svg
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></svg
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z" /></svg
+                ></span>
+              </div>
+              <div class="q">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4-4" /></svg
+                >Search title, id, tag…<span class="fl"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 5h16l-6 8v6l-4-2v-4z" /></svg
+                ></span>
+              </div>
+              <div class="f"><b>›</b>auth<span>3</span></div>
+              <div class="t on">
+                <i class="s run" id="tree-dot"></i>Log in with email<em>TC-0001</em>
+              </div>
+              <div class="t"><i class="s pass"></i>Wrong password<em>TC-0002</em></div>
+              <div class="t"><i class="s pass"></i>Reset password<em>TC-0003</em></div>
+              <div class="f"><b>›</b>checkout<span>3</span></div>
+              <div class="t"><i class="s pass"></i>Add to cart<em>TC-0004</em></div>
+              <div class="t"><i class="s fail"></i>Apply coupon<em>TC-0005</em></div>
+              <div class="t"><i class="s pass"></i>Pay with card<em>TC-0006</em></div>
+              <div class="f"><b>›</b>frames<span>1</span></div>
+              <div class="t"><i class="s pass"></i>Card form in an iframe<em>TC-0011</em></div>
+              <div class="f"><b>›</b>manual<span>2</span></div>
+              <div class="t"><i class="s"></i>Welcome email<em class="k">MANUAL</em></div>
+              <div class="t"><i class="s"></i>Brand colours<em class="k">HYBRID</em></div>
+              <div class="tf">
+                <span class="tf-brand"><img src="logo.svg" alt="" />QA Studio</span
+                ><span>Developed by Akshay Bhat</span>
+              </div>
             </aside>
             <div class="main">
               <div class="pv">
-                <div class="url">
-                  staging.your-app.com<span id="url-path">/login</span
-                  ><span class="live">● live</span>
+                <div class="pv-bar">
+                  <span class="tb-icons"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg
+                    ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></svg
+                  ></span>
+                  <div class="url">
+                    staging.your-app.com<span id="url-path">/login</span
+                    ><span class="live">● live</span>
+                  </div>
                 </div>
                 <div class="page" id="page">
                   <div class="form">
@@ -1523,32 +1714,34 @@
               </div>
               <div class="dock">
                 <div class="dock-tabs">
-                  <span class="on">Steps</span><span>Code</span><span>Runs</span><span>Network</span
-                  ><span>Console</span><span>A11y</span
+                  <span class="on">Steps</span><span>Code</span><span>Runs</span
+                  ><span>Dashboard</span><span>Network</span><span>Console</span><span>A11y</span
                   ><span class="sum" id="sum">ready · 5 steps</span>
                 </div>
                 <div class="steps" id="steps">
                   <div class="st">
-                    <span>01</span><span class="ic"></span><span><b>navigate</b> /login</span
+                    <span>01</span><span class="ic"></span
+                    ><span><b>Navigate</b> to /login <u>→ The /login page opens</u></span
                     ><span class="ms"></span>
                   </div>
                   <div class="st">
                     <span>02</span><span class="ic"></span
-                    ><span><b>fill</b> Email ← <i>{{user.email}}</i></span
+                    ><span><b>Fill</b> field "Email" with <i>{{user.email}}</i></span
                     ><span class="ms"></span>
                   </div>
                   <div class="st">
                     <span>03</span><span class="ic"></span
-                    ><span><b>fill</b> Password ← <i>{{secret.password}}</i></span
+                    ><span><b>Fill</b> field "Password" with <i>{{secret.password}}</i></span
                     ><span class="ms"></span>
                   </div>
                   <div class="st">
-                    <span>04</span><span class="ic"></span><span><b>click</b> button "Sign in"</span
+                    <span>04</span><span class="ic"></span
+                    ><span><b>Click</b> button "Sign in" <u>→ The /dashboard page opens</u></span
                     ><span class="ms"></span>
                   </div>
                   <div class="st">
                     <span>05</span><span class="ic"></span
-                    ><span><b>assert</b> heading "Dashboard" is visible</span
+                    ><span><b>Assert</b> heading "Dashboard" is visible</span
                     ><span class="ms"></span>
                   </div>
                 </div>
