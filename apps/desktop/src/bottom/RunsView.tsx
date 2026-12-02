@@ -8,6 +8,8 @@ import { formatDuration } from '@/run/runModel';
 import { StatusIcon } from '@/run/StatusIcon';
 import { useWorkspace } from '@/stores/workspace';
 import { cn } from '@/lib/utils';
+import { openTestDoc } from '@/manage/testDocStore';
+import { sendRunToTestRail } from '@/manage/testrail';
 
 export function RunsView() {
   const runs = useWorkspace((s) => s.runs);
@@ -74,8 +76,19 @@ export function RunsView() {
                   </span>{' '}
                   <span className="text-muted-foreground">{r.skipped} skipped</span>
                 </td>
-                <td className="px-2 text-muted-foreground">
-                  {r.browser} {r.viewportWidth}×{r.viewportHeight}
+                <td
+                  className="px-2 text-muted-foreground"
+                  title={[
+                    `${r.browser}${r.browserVersion ? ` ${r.browserVersion}` : ''}`,
+                    r.os,
+                    r.timeZone,
+                  ]
+                    .filter(Boolean)
+                    .join('\n')}
+                >
+                  {r.browser}
+                  {r.browserVersion ? ` ${r.browserVersion.split('.')[0]}` : ''} {r.viewportWidth}×
+                  {r.viewportHeight}
                 </td>
                 <td className="px-2 whitespace-nowrap text-muted-foreground">
                   {r.startedAt ? new Date(r.startedAt).toLocaleString() : ''}
@@ -87,6 +100,24 @@ export function RunsView() {
                   className="px-2 pr-10 text-right whitespace-nowrap"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="h-6 px-1.5 text-[10px]"
+                    title="Test case document (Word, PDF, Excel) with every step's result"
+                    onClick={() => openTestDoc({ ids: [], runId: r.id, runName: r.name })}
+                  >
+                    DOC
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="h-6 px-1.5 text-[10px]"
+                    title="Send this run's results to TestRail"
+                    onClick={() => void sendRunToTestRail(r.id)}
+                  >
+                    TR
+                  </Button>
                   {(['html', 'pdf', 'junit'] as const).map((fmt) => (
                     <Button
                       key={fmt}

@@ -3,6 +3,8 @@
 mod commands;
 mod dto;
 mod manage_cmds;
+#[cfg(target_os = "macos")]
+mod menu;
 mod preview;
 mod webserver;
 mod workspace;
@@ -195,6 +197,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::locator_suggest,
             commands::locator_inspect,
             commands::locator_count,
+            commands::locator_selectors,
             commands::recorder_start,
             commands::recorder_stop,
             manage_cmds::folder_create,
@@ -238,6 +241,13 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             manage_cmds::visual_approve,
             manage_cmds::analytics_get,
             manage_cmds::report_export,
+            manage_cmds::testdoc_export,
+            manage_cmds::doc_template_get,
+            manage_cmds::testrail_get,
+            manage_cmds::testrail_save,
+            manage_cmds::testrail_send_cases,
+            manage_cmds::testrail_send_run,
+            manage_cmds::doc_template_save,
             manage_cmds::integrations_get,
             manage_cmds::plans_save,
             manage_cmds::notifications_save,
@@ -493,6 +503,8 @@ pub fn run() -> ExitCode {
         })
         .setup(move |app| {
             builder.mount_events(app);
+            #[cfg(target_os = "macos")]
+            menu::install(app.handle())?;
             let (tx, rx) = mpsc::unbounded_channel();
             let runtime = tauri::async_runtime::handle();
             let sidecar = Sidecar::start(sidecar_config(Some(app.handle())), tx, runtime.inner());

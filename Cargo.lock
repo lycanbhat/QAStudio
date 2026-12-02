@@ -3760,9 +3760,11 @@ version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "calamine",
+ "chrono",
  "csv",
  "futures-util",
  "humantime",
+ "iana-time-zone",
  "keyring",
  "png",
  "qa-protocol",

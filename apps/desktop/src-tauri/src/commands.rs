@@ -210,8 +210,13 @@ pub async fn test_create(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn spec_export(state: State<'_, AppState>, test_ids: Vec<String>, path: String) -> CmdResult<()> {
-    state.workspace.export_spec(&test_ids, std::path::Path::new(&path)).await
+pub async fn spec_export(
+    state: State<'_, AppState>,
+    test_ids: Vec<String>,
+    path: String,
+    format: Option<String>,
+) -> CmdResult<()> {
+    state.workspace.export_spec(&test_ids, std::path::Path::new(&path), format.as_deref()).await
 }
 
 #[tauri::command]
@@ -247,18 +252,54 @@ pub async fn locator_inspect(state: State<'_, AppState>, x: f64, y: f64) -> CmdR
 /// Live count + boxes for a locator given as JSON (returns `{ count, boxes }` as JSON).
 #[tauri::command]
 #[specta::specta]
-pub async fn locator_count(state: State<'_, AppState>, locator_json: String) -> CmdResult<String> {
+pub async fn locator_count(
+    state: State<'_, AppState>,
+    locator_json: String,
+    frame: Option<Vec<String>>,
+) -> CmdResult<String> {
     let session_id = state.workspace.preview_session()?;
     let locator: qa_protocol::Locator = serde_json::from_str(&locator_json)
         .map_err(|e| CommandError::msg(format!("Invalid locator: {e}")))?;
-    json(&state.workspace.sidecar().call(&qa_protocol::LocatorCountParams { session_id, locator }).await?)
+    let frame = frame.unwrap_or_default();
+    json(
+        &state
+            .workspace
+            .sidecar()
+            .call(&qa_protocol::LocatorCountParams { session_id, locator, frame })
+            .await?,
+    )
+}
+
+/// Unique CSS and XPath of the element a locator matches in the preview (JSON).
+#[tauri::command]
+#[specta::specta]
+pub async fn locator_selectors(
+    state: State<'_, AppState>,
+    locator_json: String,
+    frame: Option<Vec<String>>,
+) -> CmdResult<String> {
+    let session_id = state.workspace.preview_session()?;
+    let locator: qa_protocol::Locator = serde_json::from_str(&locator_json)
+        .map_err(|e| CommandError::msg(format!("Invalid locator: {e}")))?;
+    let frame = frame.unwrap_or_default();
+    json(
+        &state
+            .workspace
+            .sidecar()
+            .call(&qa_protocol::LocatorSelectorsParams { session_id, locator, frame })
+            .await?,
+    )
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn recorder_start(state: State<'_, AppState>) -> CmdResult<()> {
+pub async fn recorder_start(state: State<'_, AppState>, expected_results: bool) -> CmdResult<()> {
     let session_id = state.workspace.preview_session()?;
-    state.workspace.sidecar().call(&qa_protocol::RecorderStartParams { session_id }).await?;
+    state
+        .workspace
+        .sidecar()
+        .call(&qa_protocol::RecorderStartParams { session_id, expected_results: Some(expected_results) })
+        .await?;
     Ok(())
 }
 

@@ -16,6 +16,7 @@ import type {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LocatorField } from './LocatorField';
+import { SelectorsInfo } from './SelectorsInfo';
 import { usePicker } from './picker';
 import { useEditor } from './store';
 import { useWorkspace } from '@/stores/workspace';
@@ -247,9 +248,12 @@ export function StepForm({ index, step }: { index: number; step: Step }) {
         <Field label={`Target${TARGET_REQUIRED.has(step.action) ? '' : ' (optional)'}`} wide>
           <LocatorField
             value={step.target}
+            frame={step.frame}
             onChange={(target) => patch({ target })}
             onPick={() => pick('target')}
           />
+          <FrameField frame={step.frame} onChange={(frame) => patch({ frame })} />
+          {step.target && <SelectorsInfo locator={step.target} frame={step.frame} />}
         </Field>
       )}
 
@@ -264,6 +268,7 @@ export function StepForm({ index, step }: { index: number; step: Step }) {
                 <div className="min-w-0 flex-1">
                   <LocatorField
                     compact
+                    frame={step.frame}
                     value={f}
                     onChange={(l) =>
                       patch({
@@ -666,6 +671,7 @@ export function StepForm({ index, step }: { index: number; step: Step }) {
             >
               <LocatorField
                 compact
+                frame={step.frame}
                 value={assertion?.target}
                 onChange={(target) => setAssert({ target })}
                 onPick={() => pick('assert')}
@@ -813,6 +819,64 @@ export function StepForm({ index, step }: { index: number; step: Step }) {
           </Field>
         </div>
       </details>
+    </div>
+  );
+}
+
+/**
+ * The iframes a step's target is inside, outermost first. Recording fills this in;
+ * here it can be added or adjusted by hand.
+ */
+function FrameField({
+  frame,
+  onChange,
+}: {
+  frame: string[] | undefined;
+  onChange: (frame: string[] | undefined) => void;
+}) {
+  const list = frame ?? [];
+  const set = (next: string[]) => onChange(next.length ? next : undefined);
+  if (!list.length) {
+    return (
+      <Button
+        size="xs"
+        variant="ghost"
+        className="mt-1 text-muted-foreground"
+        onClick={() => set(['iframe'])}
+      >
+        <Plus /> Target is inside an iframe
+      </Button>
+    );
+  }
+  return (
+    <div className="mt-1.5 space-y-1 text-xs" data-testid="frame-field">
+      <div className="text-muted-foreground">
+        Inside iframe{list.length > 1 ? 's (outermost first)' : ''}: CSS selector of the
+        &lt;iframe&gt; element
+      </div>
+      {list.map((sel, i) => (
+        <div key={i} className="flex items-center gap-1">
+          {i > 0 && <span className="text-muted-foreground">›</span>}
+          <Input
+            className="h-7 min-w-0 flex-1 font-mono text-xs"
+            value={sel}
+            placeholder="#payment, iframe[name=card]"
+            aria-label={`Iframe ${i + 1} selector`}
+            onChange={(e) => set(list.map((x, j) => (j === i ? e.target.value : x)))}
+          />
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Remove iframe"
+            onClick={() => set(list.filter((_, j) => j !== i))}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ))}
+      <Button size="xs" variant="ghost" onClick={() => set([...list, 'iframe'])}>
+        <Plus /> Nested iframe
+      </Button>
     </div>
   );
 }

@@ -27,7 +27,7 @@ import {
   TestCase,
 } from './model.ts';
 
-export const PROTOCOL_VERSION = '1.6';
+export const PROTOCOL_VERSION = '1.7';
 
 const Empty = () => Obj({});
 
@@ -308,6 +308,15 @@ export const Requests = {
     }),
     result: Obj({ sessionId: Type.String() }),
   },
+  /** Browser details for reports (name, version, user agent). */
+  'session.info': {
+    params: Obj({ sessionId: SessionId }),
+    result: Obj({
+      browser: Type.String(),
+      browserVersion: Type.String(),
+      userAgent: Type.String(),
+    }),
+  },
   'session.close': {
     params: Obj({ sessionId: SessionId }),
     result: Obj({ videoPath: Type.Optional(Type.String()) }),
@@ -425,17 +434,64 @@ export const Requests = {
   },
   /** Live match count and boxes for a locator (locator editor, overlay). */
   'locator.count': {
-    params: Obj({ sessionId: SessionId, locator: Locator }),
+    params: Obj({
+      sessionId: SessionId,
+      locator: Locator,
+      frame: Type.Optional(
+        Type.Array(Type.String(), { description: 'iframe selectors, top page first' }),
+      ),
+    }),
     result: Obj({
       count: Type.Integer({ minimum: 0 }),
       boxes: Type.Array(Box, { description: 'Up to 20' }),
     }),
   },
-  'recorder.start': { params: Obj({ sessionId: SessionId }), result: Empty() },
+  /** Unique CSS and XPath selectors of the first element a locator matches. */
+  'locator.selectors': {
+    params: Obj({
+      sessionId: SessionId,
+      locator: Locator,
+      frame: Type.Optional(Type.Array(Type.String())),
+    }),
+    result: Obj({
+      count: Type.Integer({ minimum: 0 }),
+      css: Type.Optional(Type.String()),
+      xpath: Type.Optional(Type.String()),
+    }),
+  },
+  'recorder.start': {
+    params: Obj({
+      sessionId: SessionId,
+      expectedResults: Type.Optional(
+        Type.Boolean({
+          description: 'Fill in an expected result for recorded steps (default true)',
+        }),
+      ),
+    }),
+    result: Empty(),
+  },
   'recorder.stop': { params: Obj({ sessionId: SessionId }), result: Empty() },
+  /** Print an HTML document to PDF with headless Chromium (test case documents). */
+  'doc.pdf': {
+    params: Obj({
+      html: Type.String({ description: 'Complete HTML document; images inline as data: URIs' }),
+      path: Type.String({ description: 'Where to write the PDF' }),
+      landscape: Type.Optional(Type.Boolean()),
+    }),
+    result: Empty(),
+  },
   /** Generate a Playwright `.spec.ts` file. */
   'spec.export': {
-    params: Obj({ tests: Type.Array(TestCase), baseUrl: Type.Optional(Type.String()) }),
+    params: Obj({
+      tests: Type.Array(TestCase),
+      baseUrl: Type.Optional(Type.String()),
+      format: Type.Optional(
+        StringEnum(['playwright', 'gherkin', 'cypress', 'selenium-python', 'selenium-java'], {
+          description: 'Default playwright',
+        }),
+      ),
+      name: Type.Optional(Type.String({ description: 'Feature / class name' })),
+    }),
     result: Obj({ code: Type.String() }),
   },
   /** Best-effort conversion of a `.spec.ts` file into tests. */

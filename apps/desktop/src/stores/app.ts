@@ -60,6 +60,8 @@ interface AppStore {
     background: boolean;
     video: EvidenceModeKind;
     trace: EvidenceModeKind;
+    /** Step screenshots; 'project' uses the project default. */
+    screenshots: EvidenceModeKind | 'project';
     domSnapshotOnFailure: boolean;
   };
   stats: PreviewStats;
@@ -107,6 +109,7 @@ export const useApp = create<AppStore>((set) => ({
     background: false,
     video: 'onFailure',
     trace: 'onFailure',
+    screenshots: 'project',
     domSnapshotOnFailure: true,
   },
   stats: { fps: 0, latencyMs: 0, frameWidth: 0, frameHeight: 0 },

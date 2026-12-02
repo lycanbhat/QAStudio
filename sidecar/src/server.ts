@@ -10,9 +10,12 @@ import { BrowserManager, SUPPORTED_BROWSERS } from './manager.ts';
 import { PeerRef, type Peer } from './peer.ts';
 import { Logger, errMessage } from './logger.ts';
 import { executeStep } from './executor/execute.ts';
-import { countLocator, inspectAt, suggestAt } from './authoring.ts';
+import { countLocator, inspectAt, selectorsOf, suggestAt } from './authoring.ts';
+import { printPdf } from './pdf.ts';
 import { importSpec } from './spec/import.ts';
-import { toSpec } from '@qastudio/codegen';
+import { toCypress, toGherkin, toSeleniumJava, toSeleniumPython, toSpec } from '@qastudio/codegen';
+import type { ParamsOf } from '@qastudio/protocol';
+import { importGherkin } from './spec/gherkin.ts';
 import { sendApiRequest } from './api.ts';
 import { scanA11y } from './a11y.ts';
 import { measurePerf, runLighthouse } from './perf.ts';
@@ -133,6 +136,15 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
         'browser.launch': (p) => manager.launch(p),
         'browser.close': async (p) => (await manager.closeBrowser(p.browserId), {}),
         'session.create': (p) => manager.createSession(p),
+        'session.info': async (p) => {
+          const s = manager.session(p.sessionId);
+          const browser = s.context.browser();
+          return {
+            browser: browser?.browserType().name() ?? 'unknown',
+            browserVersion: browser?.version() ?? '',
+            userAgent: await s.page.evaluate(() => navigator.userAgent).catch(() => ''),
+          };
+        },
         'session.close': async (p) => {
           const videoPath = await manager.closeSession(p.sessionId);
           return videoPath ? { videoPath } : {};
@@ -182,11 +194,22 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
         'screencast.stop': async (p) => (await manager.stopScreencast(p.streamId), {}),
         'locator.suggest': (p) => suggestAt(manager.session(p.sessionId).page, p.x, p.y),
         'locator.inspect': (p) => inspectAt(manager.session(p.sessionId).page, p.x, p.y),
-        'locator.count': (p) => countLocator(manager.session(p.sessionId).page, p.locator),
-        'recorder.start': (p) => (manager.session(p.sessionId).recorder.start(), {}),
+        'locator.count': (p) => countLocator(manager.session(p.sessionId).page, p.locator, p.frame),
+        'locator.selectors': (p) =>
+          selectorsOf(manager.session(p.sessionId).page, p.locator, p.frame),
+        'recorder.start': (p) => (
+          manager.session(p.sessionId).recorder.start({
+            expectedResults: p.expectedResults ?? true,
+          }),
+          {}
+        ),
         'recorder.stop': (p) => (manager.session(p.sessionId).recorder.stop(), {}),
-        'spec.export': (p) => ({ code: toSpec(p.tests, { baseUrl: p.baseUrl }) }),
-        'spec.import': (p) => importSpec(p.source, p.fileName),
+        'doc.pdf': async (p) => (await printPdf(p.html, p.path, p.landscape ?? false), {}),
+        'spec.export': (p) => ({ code: exportCode(p) }),
+        'spec.import': (p) =>
+          p.fileName?.toLowerCase().endsWith('.feature')
+            ? importGherkin(p.source)
+            : importSpec(p.source, p.fileName),
         'api.request': (p) =>
           sendApiRequest({
             ...(p.sessionId
@@ -253,4 +276,28 @@ export async function startServer(opts: ServerOptions): Promise<SidecarServer> {
       await new Promise<void>((resolve) => wss.close(() => resolve()));
     },
   };
+}
+
+/** Code for `spec.export` in the requested format. */
+function exportCode(p: ParamsOf<'spec.export'>): string {
+  const name = p.name ?? 'QA Studio tests';
+  switch (p.format ?? 'playwright') {
+    case 'gherkin':
+      return toGherkin(p.tests, name);
+    case 'cypress':
+      return toCypress(p.tests, { baseUrl: p.baseUrl }, name);
+    case 'selenium-python':
+      return toSeleniumPython(p.tests, { baseUrl: p.baseUrl });
+    case 'selenium-java': {
+      const cls = name.replace(/[^A-Za-z0-9]+(.)?/g, (_, c: string | undefined) =>
+        (c ?? '').toUpperCase(),
+      );
+      return toSeleniumJava(p.tests, {
+        baseUrl: p.baseUrl,
+        className: /^[A-Za-z]/.test(cls) ? cls.charAt(0).toUpperCase() + cls.slice(1) : `Qa${cls}`,
+      });
+    }
+    default:
+      return toSpec(p.tests, { baseUrl: p.baseUrl });
+  }
 }

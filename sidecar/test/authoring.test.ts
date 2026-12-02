@@ -6,10 +6,11 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { Locator, Step, StepContext, TestCase } from '@qastudio/protocol';
-import { toSpec } from '@qastudio/codegen';
+import { toCss, toSpec, toXPath } from '@qastudio/codegen';
 import { startDemoServer } from '@qastudio/demo-app';
 import { startServer, type SidecarServer } from '../src/server.ts';
 import { importSpec } from '../src/spec/import.ts';
+import { toPlaywright } from '../src/executor/locator.ts';
 import { TestClient } from './client.ts';
 
 let sidecar: SidecarServer;
@@ -36,8 +37,12 @@ afterAll(async () => {
 });
 
 const page = () => sidecar.manager.session(sessionId).page;
-async function centerOf(l: Locator) {
-  const { boxes } = await c.call('locator.count', { sessionId, locator: l });
+async function centerOf(l: Locator, frame?: string[]) {
+  const { boxes } = await c.call('locator.count', {
+    sessionId,
+    locator: l,
+    ...(frame ? { frame } : {}),
+  });
   const b = boxes[0];
   if (!b) throw new Error(`no box for ${JSON.stringify(l)}`);
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -112,6 +117,46 @@ describe('element picker', () => {
   });
 });
 
+describe('CSS / XPath equivalents', () => {
+  const cases: [string, Locator][] = [
+    ['/login.html', { by: 'role', role: 'textbox', name: 'Email' }],
+    ['/login.html', { by: 'label', text: 'Password' }],
+    ['/login.html', { by: 'role', role: 'button', name: 'Sign in' }],
+    ['/login.html', { by: 'css', selector: '#submit' }],
+    ['/form.html', { by: 'label', text: 'Full name' }],
+    ['/form.html', { by: 'role', role: 'combobox', name: 'Country' }],
+    ['/form.html', { by: 'label', text: 'I accept the terms' }],
+    ['/form.html', { by: 'role', role: 'button', name: 'Send' }],
+    ['/table.html', { by: 'role', role: 'columnheader', name: 'Age' }],
+    ['/table.html', { by: 'placeholder', text: 'Filter by name or role' }],
+    ['/modal.html', { by: 'role', role: 'button', name: 'Delete', nth: 1 }],
+    ['/', { by: 'testId', testId: 'right-target' }],
+    ['/', { by: 'text', text: 'Right-click me', exact: true }],
+  ];
+
+  it.each(cases)('%s %j', async (path, l) => {
+    await go(path);
+    const p = page();
+    const want = await toPlaywright(p, l).elementHandle({ timeout: 2000 });
+    const same = async (selector: string) => {
+      const loc = p.locator(selector);
+      expect(await loc.count(), selector).toBe(1);
+      const got = await loc.elementHandle();
+      expect(await got?.evaluate((a, b) => a === b, want), selector).toBe(true);
+    };
+    const xp = toXPath(l);
+    expect(xp).not.toBeNull();
+    await same(`xpath=${xp}`);
+    const css = toCss(l);
+    if (css) await same(`css=${css}`);
+    // From the live page: always unique.
+    const live = await c.call('locator.selectors', { sessionId, locator: l });
+    expect(live.count).toBeGreaterThan(0);
+    await same(`css=${live.css}`);
+    await same(`xpath=${live.xpath}`);
+  });
+});
+
 describe('recorder', () => {
   const recorded = () =>
     c.notes
@@ -126,8 +171,8 @@ describe('recorder', () => {
     }
     return out;
   };
-  const click = async (l: Locator, clickCount = 1) => {
-    const p = await centerOf(l);
+  const click = async (l: Locator, clickCount = 1, frame?: string[]) => {
+    const p = await centerOf(l, frame);
     for (let i = 1; i <= clickCount; i++) {
       for (const type of ['down', 'up'] as const) {
         c.notify('input.mouse', {
@@ -180,6 +225,13 @@ describe('recorder', () => {
     expect(s[1]?.fallbacks?.[0]?.by).toBe('label');
     expect(s[2]).toMatchObject({ target: { by: 'label', text: 'Password' }, value: 'lovelace' });
     expect(s[3]).toMatchObject({ value: 'Enter', target: { by: 'label', text: 'Password' } });
+    // Expected results filled in by rules; the key press led to a new page.
+    expect(s.map((x) => x.expected)).toEqual([
+      'The /login.html page opens',
+      '"Email" contains "ada@example.com"',
+      '"Password" is filled in (hidden)',
+      'The /dashboard.html page opens',
+    ]);
     expect(recorded().filter((r) => r.replaceCount === 1).length).toBeGreaterThan(10); // typing coalesced
 
     // Recording stopped: further actions are ignored.
@@ -257,6 +309,70 @@ describe('recorder', () => {
     expect(s[4]?.target).toEqual({ by: 'role', role: 'columnheader', name: 'Age' });
     expect(s[6]?.target).toEqual({ by: 'testId', testId: 'right-target' }); // test ids rank first
     expect(s[6]?.fallbacks?.[0]).toEqual({ by: 'role', role: 'button', name: 'Right-click me' });
+  });
+
+  it('records inside iframes and shadow DOM, and replays them', async () => {
+    await go('/frames.html');
+    await page().frameLocator('#payment').getByLabel('Card number').waitFor();
+    c.notes.length = 0;
+    await c.call('recorder.start', { sessionId, expectedResults: false });
+    await click({ by: 'label', text: 'Card number' }, 1, ['#payment']);
+    await type('4111 1111 1111 1111');
+    await click({ by: 'role', role: 'button', name: 'Pay now' }, 1, ['#payment']);
+    await click({ by: 'role', role: 'button', name: '4 stars' });
+    await settle();
+    await c.call('recorder.stop', { sessionId });
+
+    const s = steps();
+    expect(s.map((x) => x.action)).toEqual(['fill', 'click', 'click']);
+    expect(s[0]).toMatchObject({
+      frame: ['#payment'],
+      target: { by: 'role', role: 'textbox', name: 'Card number' },
+      value: '4111 1111 1111 1111',
+    });
+    expect(s[1]).toMatchObject({
+      frame: ['#payment'],
+      target: { by: 'role', role: 'button', name: 'Pay now' },
+    });
+    // The shadow DOM button, not its host element.
+    expect(s[2]?.frame).toBeUndefined();
+    expect(s[2]?.target).toEqual({ by: 'role', role: 'button', name: '4 stars' });
+    expect(s[2]?.fallbacks?.some((f) => f.by === 'xpath')).toBe(false);
+    expect(s.every((x) => x.expected === undefined)).toBe(true); // turned off
+
+    // Replay in a fresh session, then check results inside the frame and the shadow root.
+    const fresh = await c.call('session.create', {
+      browserId,
+      viewport: { width: 1000, height: 800 },
+    });
+    const ctx: StepContext = { defaultTimeoutMs: 3000, highlightMs: 0, screenshot: 'never' };
+    const replay: Step[] = [
+      { id: 'open', action: 'navigate', value: `${demo.url}/frames.html` },
+      ...s,
+      {
+        id: 'paid',
+        action: 'assert',
+        frame: ['#payment'],
+        target: { by: 'role', role: 'status' },
+        assert: { type: 'textEquals', value: 'Payment accepted' },
+      },
+      {
+        id: 'rated',
+        action: 'assert',
+        target: { by: 'testId', testId: 'rating-result' },
+        assert: { type: 'textEquals', value: 'You rated 4 out of 5' },
+      },
+    ];
+    for (const [i, step] of replay.entries()) {
+      const r = await c.call('step.execute', {
+        sessionId: fresh.sessionId,
+        stepIndex: i,
+        step,
+        context: ctx,
+      });
+      expect(r.error?.message ?? 'ok', step.id).toBe('ok');
+    }
+    await c.call('session.close', { sessionId: fresh.sessionId });
   });
 });
 

@@ -58,7 +58,7 @@ Put the folder in Git if you want to share tests with your team. The app keeps r
 With a project open, click the **Import** icon (arrow up) in the left panel:
 
 - **From CSV / Excel…** imports test cases from a spreadsheet. Common column names from other tools are recognised (Title/Name/Summary, Section/Suite, Steps, Expected Result, Priority, Tags…). New rows become manual tests; rows whose ID already exists update that test.
-- **From Playwright .spec.ts…** converts Playwright tests into QA Studio steps. Anything it can't map becomes a raw step with a warning.
+- **From Playwright .spec.ts or Gherkin .feature…** converts Playwright tests into QA Studio steps (anything it can't map becomes a raw step with a warning). Each Gherkin scenario becomes a manual test: Given/When lines are steps, a Then line is the expected result of the step before it, and Scenario Outline examples become data rows.
 
 ## 3. Write test cases
 
@@ -71,6 +71,14 @@ Every test case is one `*.test.yaml` file under `tests/`. The first folder level
 3. Use the website in the preview panel: type in the address bar, click, fill forms, choose options.
 4. Click **Stop recording**. Each action becomes a step, with a locator plus backup locators in case the page changes.
 5. Click **Save** (⌘/Ctrl+S).
+
+While recording:
+
+- **Expected results are filled in for you**, from simple rules: a filled field ("Email" contains "ada@example.com"), a chosen option, a checked box, and the page that opens after a click or key press. Edit them like any other field, or turn this off in **Settings → General → Recording**.
+- **iframes and shadow DOM work.** Actions inside an iframe (payment forms, embedded editors) record the iframe too: the step shows an **iframe** badge, and the editor shows the iframe's selector under **Target**. Elements inside web components (open shadow DOM) are found directly.
+- To copy a test's steps into another tool, use **Copy steps** in the editor: as a numbered list, a table that pastes into Excel, Google Sheets or Jira, Markdown, or Gherkin.
+- **Undo / Redo** in the editor (⌘/Ctrl+Z, ⇧⌘Z or Ctrl+Y) steps through your edits. Typing in a field undoes as one step.
+- Under a step's target, **CSS / XPath** shows the element's selectors on the current page, and a general equivalent for Selenium, each with a copy button.
 
 ### Option B: The visual editor
 
@@ -193,18 +201,45 @@ The target can be `all`, a plan id or name, or a test id. `--project` defaults t
 
 When a step fails, you can open its screenshot, DOM snapshot, trace or video, approve a new visual baseline, or click **Report bug** to file it in Jira, GitHub, Azure DevOps or Linear. Set up the tracker under **Bug reporting integrations** in the top bar.
 
+Run reports show where the run happened: browser and version, OS, screen size, start time and time zone, and each step's page URL and time.
+
+### Export as code
+
+The **Export** icon in the left panel (selected tests, or all) and **Export** in the editor write tests as Playwright (`.spec.ts`), Gherkin (`.feature`), Cypress (`.cy.js`, using Testing Library commands), Selenium Python (pytest) or Selenium Java (JUnit 5). Selenium code uses CSS or XPath equivalents of each locator and waits like Playwright does. XPath can't reach inside shadow DOM, so Selenium steps on web components may need a hand edit.
+
+### TestRail
+
+1. Open **Integrations** (the bug icon) and fill in **TestRail**: address, login email, API key (TestRail → My Settings → API Keys), project id, and the section for new test cases. The key is stored in your keychain.
+2. Right-click tests or a folder → **Send to TestRail**. New cases get the steps and expected results, and the test keeps the case id (**TestRail case** in the editor). Sending again updates the case.
+3. In **Runs**, click **TR** next to a run: QA Studio creates a TestRail run and posts each linked test's result, with the failed step, the environment and the failure screenshot.
+
+### Test case documents (Word, PDF, Excel)
+
+A document lists test cases step by step, with the test data and expected result of each step and, from a run, the actual result, status and a screenshot of every step. Use it to hand in test evidence, or for review and sign-off.
+
+1. Open it from the editor (**Document**), the right-click menu of a test or folder, the **Export** icon in the left panel (selected tests, or all), or **DOC** next to a run in the **Runs** tab (every test in that run).
+2. Choose where results come from: **each test's latest run**, or **steps only** (for review, or to fill in by hand).
+3. Choose **Word**, **PDF**, **Excel** (a summary sheet, then a sheet per test) or **HTML**, and optionally a ZIP of the screenshots.
+4. Adjust the **template**: document title, which columns appear and in what order, their headings, extra empty columns to fill in by hand (e.g. "Tester sign-off"), and whether to show test details and the run environment. The template is saved in `qastudio.yaml` under `document`, so the whole team shares it.
+
+Screenshots come from the run. For one on every step, set **Run options → Step screenshots → Every step** before running (or `defaults.screenshots: always` in `qastudio.yaml`). PDF export uses the Chromium browser that QA Studio installs.
+
 ## 6. Quick reference
 
-| I want to…                           | Do this                                          |
-| ------------------------------------ | ------------------------------------------------ |
-| Open a project                       | Left panel → **Open project…** → pick the folder |
-| Start a new project                  | Left panel → **New project…**                    |
-| Import from a spreadsheet            | **Import** icon → **From CSV / Excel…**          |
-| Create a test                        | **New** icon → **New test**, or click **Record** |
-| Add a step from the page             | Editor → **Add from page**                       |
-| Save a test                          | **Save** or ⌘/Ctrl+S                             |
-| Run selected tests                   | **Run** in the top bar                           |
-| Debug one test                       | Editor → **Debug**                               |
-| Run in CI                            | `qastudio run <plan / test id / all>`            |
-| Pick up files edited outside the app | **Reload tests** in the left panel               |
-| Settings, theme, browsers            | Gear icon, or ⌘/Ctrl+,                           |
+| I want to…                           | Do this                                            |
+| ------------------------------------ | -------------------------------------------------- |
+| Open a project                       | Left panel → **Open project…** → pick the folder   |
+| Start a new project                  | Left panel → **New project…**                      |
+| Import from a spreadsheet            | **Import** icon → **From CSV / Excel…**            |
+| Create a test                        | **New** icon → **New test**, or click **Record**   |
+| Add a step from the page             | Editor → **Add from page**                         |
+| Save a test                          | **Save** or ⌘/Ctrl+S                               |
+| Run selected tests                   | **Run** in the top bar                             |
+| Debug one test                       | Editor → **Debug**                                 |
+| Run in CI                            | `qastudio run <plan / test id / all>`              |
+| Test case document (Word, PDF)       | Editor → **Document**, or **DOC** next to a run    |
+| Copy steps into Excel or Jira        | Editor → **Copy steps**                            |
+| Export as Gherkin, Cypress, Selenium | Editor → **Export**, or the **Export** icon        |
+| Send cases / results to TestRail     | Right-click → **Send to TestRail**; **TR** in Runs |
+| Pick up files edited outside the app | **Reload tests** in the left panel                 |
+| Settings, theme, browsers            | Gear icon, or ⌘/Ctrl+,                             |

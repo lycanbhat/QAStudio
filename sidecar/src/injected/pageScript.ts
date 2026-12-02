@@ -164,7 +164,40 @@ export function qasPageScript(): void {
       : e.offsetParent === null && e.tagName !== 'BODY';
   }
 
-  const all = (): Element[] => Array.from(document.querySelectorAll('body *')).slice(0, 20000);
+  const MAX_ELEMENTS = 20000;
+
+  /** Open shadow roots in `root`, nested ones included. */
+  function shadowRoots(root: Document | ShadowRoot): ShadowRoot[] {
+    const out: ShadowRoot[] = [];
+    const walk = (r: Document | ShadowRoot) => {
+      for (const e of Array.from(r.querySelectorAll('*'))) {
+        if (e.shadowRoot && out.length < 500) {
+          out.push(e.shadowRoot);
+          walk(e.shadowRoot);
+        }
+      }
+    };
+    walk(root);
+    return out;
+  }
+
+  /** Every element on the page, including those in open shadow roots (like Playwright). */
+  const all = (): Element[] => {
+    const out = Array.from(document.querySelectorAll('body *'));
+    for (const r of shadowRoots(document)) {
+      if (out.length >= MAX_ELEMENTS) break;
+      out.push(...Array.from(r.querySelectorAll('*')));
+    }
+    return out.slice(0, MAX_ELEMENTS);
+  };
+
+  /** querySelectorAll that also looks inside open shadow roots. */
+  const queryAll = (selector: string): Element[] => [
+    ...Array.from(document.querySelectorAll(selector)),
+    ...shadowRoots(document).flatMap((r) => Array.from(r.querySelectorAll(selector))),
+  ];
+
+  const inShadow = (el: Element) => el.getRootNode() instanceof ShadowRoot;
 
   function match(name: string, want: string, exact: boolean): boolean {
     return exact ? name === want : name.toLowerCase().includes(want.toLowerCase());
@@ -211,9 +244,7 @@ export function qasPageScript(): void {
             match(norm(e.getAttribute('title')), l.text as string, exact),
         );
       case 'testId':
-        return Array.from(
-          document.querySelectorAll(`[data-testid="${CSS.escape(l.testId as string)}"]`),
-        );
+        return queryAll(`[data-testid="${CSS.escape(l.testId as string)}"]`);
       case 'text': {
         const hits = els.filter(
           (e) => !hidden(e) && match(norm((e as HTMLElement).innerText), l.text as string, exact),
@@ -224,7 +255,7 @@ export function qasPageScript(): void {
       }
       case 'css':
         try {
-          return Array.from(document.querySelectorAll(l.selector as string));
+          return queryAll(l.selector as string);
         } catch {
           return [];
         }
@@ -344,7 +375,8 @@ export function qasPageScript(): void {
     if (classes.length)
       add({ by: 'css', selector: `${tag}.${classes.map((c) => CSS.escape(c)).join('.')}` }, 40);
     add({ by: 'css', selector: cssPath(el) }, 30);
-    add({ by: 'xpath', selector: xpathOf(el) }, 20);
+    // XPath can't reach into shadow roots.
+    if (!inShadow(el)) add({ by: 'xpath', selector: xpathOf(el) }, 20);
 
     const out: Cand[] = [];
     const seen = new Set<string>();
@@ -389,8 +421,29 @@ export function qasPageScript(): void {
   }
 
   function at(x: number, y: number): Element | null {
-    return target(document.elementFromPoint(x, y));
+    let el = document.elementFromPoint(x, y);
+    // Descend into open shadow roots: the document only reports the host.
+    while (el?.shadowRoot) {
+      const inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    return target(el);
   }
+
+  /** The element an event really started on (events from shadow DOM report the host). */
+  const origin = (e: Event): Element | null => {
+    const first = e.composedPath()[0];
+    if (first instanceof Element) return first;
+    return e.target instanceof Element ? e.target : null;
+  };
+
+  /** The focused element, looking inside shadow roots. */
+  const deepActive = (): Element | null => {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  };
 
   function describe(el: Element) {
     const r = el.getBoundingClientRect();
@@ -416,7 +469,17 @@ export function qasPageScript(): void {
     return info;
   }
 
-  w.__qas = { candidates, at, describe, roleOf, nameOf, resolve };
+  /** The best unique CSS selector and an XPath for an element (CSS/XPath view in the editor). */
+  function selectorsFor(el: Element): { css: string; xpath: string } {
+    const cands = candidates(el);
+    const css =
+      cands.find((c) => c.locator.by === 'css' && c.locator.nth === undefined)?.locator ??
+      ({ by: 'css', selector: cssPath(el) } as Loc);
+    const byId = el.id && stableId(el.id) ? `//*[@id="${el.id}"]` : null;
+    return { css: css.selector as string, xpath: byId ?? xpathOf(el) };
+  }
+
+  w.__qas = { candidates, at, describe, roleOf, nameOf, resolve, selectorsFor };
 
   // ---------------------------------------------------------------- recorder
 
@@ -451,7 +514,7 @@ export function qasPageScript(): void {
     (e) => {
       // detail === 0: not a real mouse click (implicit form submission, keyboard activation).
       if (!e.isTrusted || e.button !== 0 || e.detail === 0) return;
-      const el = target(e.target as Element);
+      const el = target(origin(e));
       if (!el) return;
       // Checkboxes/radios/selects are recorded from their change events.
       if (el.tagName === 'INPUT' && ['checkbox', 'radio'].includes((el as HTMLInputElement).type))
@@ -470,7 +533,7 @@ export function qasPageScript(): void {
     'dblclick',
     (e) => {
       if (!e.isTrusted) return;
-      const el = target(e.target as Element);
+      const el = target(origin(e));
       if (el) send({ kind: 'dblclick', ...best(el) });
     },
     true,
@@ -479,7 +542,7 @@ export function qasPageScript(): void {
     'contextmenu',
     (e) => {
       if (!e.isTrusted) return;
-      const el = target(e.target as Element);
+      const el = target(origin(e));
       if (el) send({ kind: 'rightClick', ...best(el) });
     },
     true,
@@ -488,8 +551,8 @@ export function qasPageScript(): void {
     'input',
     (e) => {
       if (!e.isTrusted) return;
-      const el = e.target as Element;
-      if (!isTextField(el)) return;
+      const el = origin(e);
+      if (!el || !isTextField(el)) return;
       const value = (el as HTMLElement).isContentEditable
         ? (el as HTMLElement).innerText
         : (el as HTMLInputElement).value;
@@ -500,7 +563,8 @@ export function qasPageScript(): void {
   document.addEventListener(
     'change',
     (e) => {
-      const el = e.target as Element;
+      const el = origin(e);
+      if (!el) return;
       // Selects may change through scripted pickers; other controls need a trusted event.
       if (!e.isTrusted && el.tagName !== 'SELECT') return;
       if (el.tagName === 'SELECT') {
@@ -534,10 +598,8 @@ export function qasPageScript(): void {
     'keydown',
     (e) => {
       if (!e.isTrusted || e.isComposing) return;
-      const el =
-        document.activeElement && document.activeElement !== document.body
-          ? document.activeElement
-          : null;
+      const active = deepActive();
+      const el = active && active !== document.body ? active : null;
       const mods = [
         e.ctrlKey && 'Control',
         e.altKey && 'Alt',

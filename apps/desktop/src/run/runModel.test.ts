@@ -172,6 +172,9 @@ describe('fromDetail', () => {
         finishedAt: 9,
         durationMs: 4,
         createdBy: 'a',
+        os: null,
+        timeZone: null,
+        browserVersion: null,
       },
       tests: [
         {

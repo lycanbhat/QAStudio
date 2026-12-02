@@ -1,42 +1,53 @@
-import type { Locator as PwLocator, Page } from 'playwright-core';
+import type { FrameLocator, Locator as PwLocator, Page } from 'playwright-core';
 import type { Locator } from '@qastudio/protocol';
 
 type Exactable = { exact?: boolean | undefined };
 const exactOpt = (l: Exactable) => (l.exact ? { exact: true } : {});
 
-/** Build a Playwright locator from the model. */
-export function toPlaywright(page: Page, l: Locator): PwLocator {
+/** Where locators are searched: the page, or an iframe inside it. */
+type Root = Page | FrameLocator;
+
+/** The page, or the iframe reached through `frame` (selectors from the top page down). */
+export function frameRoot(page: Page, frame?: readonly string[]): Root {
+  let root: Root = page;
+  for (const sel of frame ?? []) root = root.frameLocator(sel);
+  return root;
+}
+
+/** Build a Playwright locator from the model, inside `frame` when given. */
+export function toPlaywright(page: Page, l: Locator, frame?: readonly string[]): PwLocator {
+  const root = frameRoot(page, frame);
   let loc: PwLocator;
   switch (l.by) {
     case 'role':
-      loc = page.getByRole(l.role as Parameters<Page['getByRole']>[0], {
+      loc = root.getByRole(l.role as Parameters<Page['getByRole']>[0], {
         ...(l.name !== undefined ? { name: l.name } : {}),
         ...exactOpt(l),
       });
       break;
     case 'text':
-      loc = page.getByText(l.text, exactOpt(l));
+      loc = root.getByText(l.text, exactOpt(l));
       break;
     case 'label':
-      loc = page.getByLabel(l.text, exactOpt(l));
+      loc = root.getByLabel(l.text, exactOpt(l));
       break;
     case 'placeholder':
-      loc = page.getByPlaceholder(l.text, exactOpt(l));
+      loc = root.getByPlaceholder(l.text, exactOpt(l));
       break;
     case 'altText':
-      loc = page.getByAltText(l.text, exactOpt(l));
+      loc = root.getByAltText(l.text, exactOpt(l));
       break;
     case 'title':
-      loc = page.getByTitle(l.text, exactOpt(l));
+      loc = root.getByTitle(l.text, exactOpt(l));
       break;
     case 'testId':
-      loc = page.getByTestId(l.testId);
+      loc = root.getByTestId(l.testId);
       break;
     case 'css':
-      loc = page.locator(l.selector);
+      loc = root.locator(l.selector);
       break;
     case 'xpath':
-      loc = page.locator(`xpath=${l.selector}`);
+      loc = root.locator(`xpath=${l.selector}`);
       break;
   }
   return l.nth !== undefined ? loc.nth(l.nth) : loc;
@@ -62,4 +73,10 @@ export function describeLocator(l: Locator): string {
       s = `${l.by} ${q(l.text)}`;
   }
   return l.nth !== undefined ? `${s} (#${l.nth})` : s;
+}
+
+/** `describeLocator`, plus the iframe it is in. */
+export function describeIn(l: Locator, frame?: readonly string[]): string {
+  const s = describeLocator(l);
+  return frame?.length ? `${s} in frame ${frame.join(' > ')}` : s;
 }

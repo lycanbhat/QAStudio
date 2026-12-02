@@ -152,7 +152,7 @@ async fn runs_the_demo_project() {
     let root = tmp.path().join("demo-project");
     copy_dir(&repo().join("examples/demo-project"), &root);
     let project = Project::open(&root).unwrap();
-    assert_eq!(project.tests.len(), 9, "{:?}", project.tests);
+    assert_eq!(project.tests.len(), 10, "{:?}", project.tests);
     assert!(project.tests.iter().all(|t| t.error.is_none()), "{:?}", project.tests);
 
     let sidecar = start_sidecar().await;
@@ -175,15 +175,15 @@ async fn runs_the_demo_project() {
     while let Ok(e) = erx.try_recv() {
         events.push(e);
     }
-    assert!(matches!(events.first(), Some(RunEvent::RunStarted { tests, .. }) if tests.len() == 10));
+    assert!(matches!(events.first(), Some(RunEvent::RunStarted { tests, .. }) if tests.len() == 11));
     assert!(matches!(
         events.last(),
-        Some(RunEvent::RunFinished { status: Status::Failed, passed: 8, failed: 1, skipped: 1, .. })
+        Some(RunEvent::RunFinished { status: Status::Failed, passed: 9, failed: 1, skipped: 1, .. })
     ));
 
     // Persisted results.
     let d = store.run_detail(&run_id).await.unwrap();
-    assert_eq!((d.run.passed, d.run.failed, d.run.skipped), (8, 1, 1));
+    assert_eq!((d.run.passed, d.run.failed, d.run.skipped), (9, 1, 1));
     let by_id = |id: &str| d.tests.iter().find(|t| t.test_id == id).unwrap();
     // Hybrid: automated steps ran, manual steps were skipped.
     let hybrid = by_id("TC-0009");
@@ -203,6 +203,9 @@ async fn runs_the_demo_project() {
     assert_eq!(login.status, Status::Passed);
     assert_eq!(login.steps.len(), 7);
     assert!(login.steps.iter().any(|s| s.label == "Fill field \"Password\" with \"••••••\""));
+    // iframe + shadow DOM
+    let frames = by_id("TC-0011");
+    assert_eq!(frames.status, Status::Passed, "{frames:?}");
     let form = by_id("TC-0003");
     assert!(form.steps.iter().find(|s| s.step_id == "send").unwrap().screenshot_path.is_some());
     assert_eq!(by_id("TC-0007").status, Status::Skipped);
@@ -211,7 +214,7 @@ async fn runs_the_demo_project() {
     assert_eq!(rows.len(), 2);
     assert!(rows.iter().all(|t| t.status == Status::Passed), "{rows:?}");
     assert!(rows[0].title.ends_with("[#1 email=ada@example.com]"), "{}", rows[0].title);
-    assert_eq!(provider.opened.lock().unwrap().len(), 9, "manual test opens no session");
+    assert_eq!(provider.opened.lock().unwrap().len(), 10, "manual test opens no session");
 
     sidecar.shutdown().await;
 }
@@ -711,4 +714,82 @@ async fn api_chaining_and_visual_regression_e2e() {
     api_task.abort();
     sidecar.shutdown().await;
     drop(demo);
+}
+
+/// A real run with a screenshot of every step, then test case documents in every format.
+/// Set QASTUDIO_DOC_OUT=<dir> to keep the files for a look.
+#[tokio::test(flavor = "multi_thread")]
+async fn documents_from_a_real_run() {
+    if std::env::var_os("QASTUDIO_SKIP_E2E").is_some() {
+        return;
+    }
+    let Some(demo) = start_demo() else { return };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("p");
+    copy_dir(&repo().join("examples/demo-project"), &root);
+    let project = Project::open(&root).unwrap();
+    let sidecar = start_sidecar().await;
+    let store = Store::in_memory().await.unwrap();
+    let ids = ["TC-0001", "TC-0006", "TC-0011"];
+    let tests: Vec<RunTest> = ids
+        .iter()
+        .map(|id| {
+            let (entry, case) = project.load_test(id).unwrap();
+            RunTest { entry, case, iteration: None }
+        })
+        .collect();
+    let mut req = RunRequest::for_project(&project, "Docs".into(), tests);
+    req.base_url = Some(demo.1.clone());
+    req.screenshots = qa_protocol::ScreenshotMode::Always;
+    req.artifacts_root = tmp.path().join("artifacts");
+    let (etx, _erx) = mpsc::unbounded_channel();
+    let handle = start_run(sidecar.clone(), store.clone(), counting(&sidecar), req, etx).await.unwrap();
+    let run_id = handle.run_id.clone();
+    tokio::time::timeout(Duration::from_secs(60), handle.wait()).await.unwrap();
+
+    // Environment recorded on the run.
+    let d = store.run_detail(&run_id).await.unwrap();
+    assert!(d.run.os.as_deref().is_some_and(|o| !o.is_empty()), "{:?}", d.run.os);
+    assert!(d.run.time_zone.as_deref().is_some_and(|z| z.contains("UTC")), "{:?}", d.run.time_zone);
+    assert!(d.run.browser_version.as_deref().is_some_and(|v| v.contains('.')), "{:?}", d.run.browser_version);
+
+    use qa_core::testdoc::{self, DocSource};
+    let ids: Vec<String> = ids.iter().map(|s| (*s).to_string()).collect();
+    let (docs, missing) =
+        testdoc::collect(&store, &DocSource::LatestRun, &ids, |id| project.load_test(id).ok()).await.unwrap();
+    assert!(missing.is_empty());
+    assert_eq!(docs.len(), 3);
+    assert!(docs.iter().all(|t| t.result.is_some()));
+    let shots: usize = docs
+        .iter()
+        .flat_map(|t| &t.result.as_ref().unwrap().steps)
+        .filter(|s| s.screenshot_path.is_some())
+        .count();
+    assert!(shots >= 15, "a screenshot per executed step, got {shots}");
+
+    let out = std::env::var_os("QASTUDIO_DOC_OUT").map_or_else(|| tmp.path().join("docs"), PathBuf::from);
+    std::fs::create_dir_all(&out).unwrap();
+    let tpl = project.manifest.document.as_ref();
+    let docx = testdoc::to_docx(&docs, tpl, "Demo project").unwrap();
+    std::fs::write(out.join("demo.docx"), &docx).unwrap();
+    testdoc::to_xlsx(&out.join("demo.xlsx"), &docs, tpl, "Demo project").unwrap();
+    let html = testdoc::to_html(&docs, tpl, "Demo project");
+    std::fs::write(out.join("demo.html"), &html).unwrap();
+    assert!(html.contains("Payment accepted") || html.contains("Pay now"), "iframe test in the doc");
+    assert!(html.contains(">Failed</span>"));
+    let pdf = out.join("demo.pdf");
+    sidecar
+        .call(&qa_protocol::DocPdfParams { html, path: pdf.to_string_lossy().into(), landscape: Some(true) })
+        .await
+        .unwrap();
+    let bytes = std::fs::read(&pdf).unwrap();
+    assert!(bytes.starts_with(b"%PDF") && bytes.len() > 50_000, "{} bytes", bytes.len());
+    let zip = testdoc::screenshots_zip(&docs).unwrap().unwrap();
+    std::fs::write(out.join("demo-screenshots.zip"), zip).unwrap();
+
+    // Steps-only documents need no run.
+    let (plain, _) =
+        testdoc::collect(&store, &DocSource::StepsOnly, &ids, |id| project.load_test(id).ok()).await.unwrap();
+    assert!(plain.iter().all(|t| t.result.is_none()));
+    sidecar.shutdown().await;
 }

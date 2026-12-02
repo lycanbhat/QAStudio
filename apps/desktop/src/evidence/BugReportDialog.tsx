@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { commands, errorMessage } from '@/ipc';
 import type { BugDraftDto, IssueTrackerDto, LinkedBugRecord } from '@/ipc/bindings';
 import { useEvidence } from './store';
+import { TestRailSettings } from './TestRailSettings';
 
 export function BugReportDialog() {
   const target = useEvidence((s) => s.bugReportTarget);
@@ -140,7 +141,7 @@ export function BugReportDialog() {
               variant={tab === 'settings' ? 'secondary' : 'ghost'}
               onClick={() => setTab('settings')}
             >
-              Integrations & Linked bugs ({bugs.length})
+              Integrations: trackers, TestRail ({bugs.length} bugs)
             </Button>
           </div>
         </div>
@@ -338,6 +339,8 @@ export function BugReportDialog() {
                 </Button>
               </div>
             </div>
+
+            <TestRailSettings />
 
             <div className="rounded-md border p-3">
               <div className="mb-2 font-medium">Linked bugs ({bugs.length})</div>

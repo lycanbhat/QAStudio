@@ -63,15 +63,20 @@ function actionOpts(step: Step, extra: Record<string, unknown> = {}): Record<str
   };
 }
 
-function assertionCode(a: Assertion, stepTarget: Step['target']): string {
+/** `page`, or the iframe chain a step's target lives in. */
+export function frameRootCode(frame: readonly string[] | undefined): string {
+  return (frame ?? []).reduce((root, sel) => `${root}.frameLocator(${str(sel)})`, 'page');
+}
+
+function assertionCode(a: Assertion, stepTarget: Step['target'], root = 'page'): string {
   const target = a.target ?? stepTarget;
   const subject = (() => {
     if (a.type.startsWith('url') || a.type.startsWith('title') || a.type.startsWith('api')) {
       return 'page';
     }
-    if (a.type === 'screenshotMatch') return target ? locatorCode(target) : 'page';
+    if (a.type === 'screenshotMatch') return target ? locatorCode(target, root) : 'page';
     if (!target) throw new Error(`assertion "${a.type}" needs a target`);
-    return locatorCode(target);
+    return locatorCode(target, root);
   })();
   const e = `expect(${subject})${a.not ? '.not' : ''}`;
   const timeout = a.timeoutMs !== undefined ? { timeout: a.timeoutMs } : {};
@@ -152,7 +157,8 @@ const varRef = (name: string) =>
 /** Code lines for one step (without indentation). */
 export function stepCode(step: Step): string[] {
   const v = step.value ?? '';
-  const loc = step.target ? locatorCode(step.target) : null;
+  const root = frameRootCode(step.frame);
+  const loc = step.target ? locatorCode(step.target, root) : null;
   const needLoc = () => {
     if (!loc) throw new Error(`"${step.action}" needs a target`);
     return loc;
@@ -305,9 +311,9 @@ export function stepCode(step: Step): string[] {
       );
       break;
   }
-  if (step.assert) lines.push(assertionCode(step.assert, step.target));
+  if (step.assert) lines.push(assertionCode(step.assert, step.target, root));
   if (step.fallbacks?.length) {
-    lines.unshift(`// fallbacks: ${step.fallbacks.map((f) => locatorCode(f)).join(' | ')}`);
+    lines.unshift(`// fallbacks: ${step.fallbacks.map((f) => locatorCode(f, root)).join(' | ')}`);
   }
   return lines;
 }

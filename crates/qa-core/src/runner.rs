@@ -462,6 +462,7 @@ pub async fn start_run(
         cancel: cancel_rx,
         debug,
         req: Arc::new(req),
+        browser_version_saved: std::sync::atomic::AtomicBool::new(false),
     });
     let task = tokio::spawn(async move { ctx.run(result_ids).await });
     Ok(RunHandle { run_id, cancel, debug: debug_tx, task })
@@ -484,6 +485,8 @@ struct RunCtx {
     cancel: watch::Receiver<bool>,
     debug: Option<DebugState>,
     req: Arc<RunRequest>,
+    /// Set once the browser version has been stored for the run.
+    browser_version_saved: std::sync::atomic::AtomicBool,
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -931,12 +934,15 @@ impl RunCtx {
             }
         };
         self.emit(started_event(Some(session.clone())));
+        if !self.browser_version_saved.swap(true, std::sync::atomic::Ordering::Relaxed)
+            && let Ok(info) =
+                self.sidecar.call(&qa_protocol::SessionInfoParams { session_id: session.clone() }).await
+        {
+            Self::log_store(self.store.set_browser_version(&self.run_id, &info.browser_version).await);
+        }
 
         if reuse && !mocks.is_empty() {
-            let _ = self
-                .sidecar
-                .call(&SessionSetMocksParams { session_id: session.clone(), mocks })
-                .await;
+            let _ = self.sidecar.call(&SessionSetMocksParams { session_id: session.clone(), mocks }).await;
         }
         if want_trace {
             let _ = self
@@ -978,9 +984,8 @@ impl RunCtx {
             StepLoopEnd::Aborted(msg) => (Status::Error, Some(msg)),
         };
 
-        let (har_path, trace_path, video_path) = self
-            .collect_artifacts(&session, result_id, test, test_status, &artifact_dir, &vars)
-            .await;
+        let (har_path, trace_path, video_path) =
+            self.collect_artifacts(&session, result_id, test, test_status, &artifact_dir, &vars).await;
 
         finish(test_status, test_error, video_path, trace_path, har_path).await
     }
@@ -1359,16 +1364,8 @@ impl RunCtx {
                     resource_type: n.resource_type,
                     status: n.status.and_then(|s| i32::try_from(s).ok()),
                     status_text: n.status_text,
-                    request_headers: n
-                        .request_headers
-                        .into_iter()
-                        .map(|(k, v)| (k, mask(&v)))
-                        .collect(),
-                    response_headers: n
-                        .response_headers
-                        .into_iter()
-                        .map(|(k, v)| (k, mask(&v)))
-                        .collect(),
+                    request_headers: n.request_headers.into_iter().map(|(k, v)| (k, mask(&v))).collect(),
+                    response_headers: n.response_headers.into_iter().map(|(k, v)| (k, mask(&v))).collect(),
                     post_data: n.post_data.map(|p| mask(&p)),
                     response_body: n.response_body.map(|b| mask(&b)),
                     response_body_truncated: n.response_body_truncated.unwrap_or(false),
@@ -1388,8 +1385,7 @@ impl RunCtx {
             Self::log_store(self.store.record_test_evidence(result_id, &console, &errors, &network).await);
             if !network.is_empty() {
                 let har_file = artifact_dir.join("network.har");
-                let har_json =
-                    crate::har::to_har_json(&network, &wire_name(&req.browser), Some(vars));
+                let har_json = crate::har::to_har_json(&network, &wire_name(&req.browser), Some(vars));
                 if std::fs::create_dir_all(artifact_dir).is_ok()
                     && std::fs::write(&har_file, har_json).is_ok()
                 {
@@ -1432,8 +1428,8 @@ impl RunCtx {
             }
         }
 
-        let keep_video = req.video == ScreenshotMode::Always
-            || (req.video == ScreenshotMode::OnFailure && failed);
+        let keep_video =
+            req.video == ScreenshotMode::Always || (req.video == ScreenshotMode::OnFailure && failed);
         let closed_video = self.provider.release_session(session, keep_video).await;
         let video_path = if keep_video {
             closed_video

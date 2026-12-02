@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// Protocol version spoken by this build. Must match `PROTOCOL_VERSION` in schema.ts.
-pub const PROTOCOL_VERSION: &str = "1.6";
+pub const PROTOCOL_VERSION: &str = "1.7";
 
 /// A request (host -> sidecar) with a typed result.
 pub trait Request: Serialize {
@@ -56,6 +56,7 @@ requests! {
     "browser.launch" => BrowserLaunchParams -> BrowserLaunchResult,
     "browser.close" => BrowserCloseParams -> BrowserCloseResult,
     "session.create" => SessionCreateParams -> SessionCreateResult,
+    "session.info" => SessionInfoParams -> SessionInfoResult,
     "session.close" => SessionCloseParams -> SessionCloseResult,
     "session.traceStart" => SessionTraceStartParams -> SessionTraceStartResult,
     "session.traceStop" => SessionTraceStopParams -> SessionTraceStopResult,
@@ -76,8 +77,10 @@ requests! {
     "locator.suggest" => LocatorSuggestParams -> LocatorSuggestResult,
     "locator.inspect" => LocatorInspectParams -> LocatorInspectResult,
     "locator.count" => LocatorCountParams -> LocatorCountResult,
+    "locator.selectors" => LocatorSelectorsParams -> LocatorSelectorsResult,
     "recorder.start" => RecorderStartParams -> RecorderStartResult,
     "recorder.stop" => RecorderStopParams -> RecorderStopResult,
+    "doc.pdf" => DocPdfParams -> DocPdfResult,
     "spec.export" => SpecExportParams -> SpecExportResult,
     "spec.import" => SpecImportParams -> SpecImportResult,
     "api.request" => ApiRequestParams -> ApiResponse,

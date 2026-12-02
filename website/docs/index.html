@@ -756,14 +756,15 @@
           <a href="#ci"><span>20</span>Run in CI</a>
           <div class="grp">Results</div>
           <a href="#results"><span>21</span>Read results</a>
-          <a href="#failures"><span>22</span>Investigate a failure</a>
-          <a href="#bugs"><span>23</span>Report a bug</a>
+          <a href="#documents"><span>22</span>Test case documents</a>
+          <a href="#failures"><span>23</span>Investigate a failure</a>
+          <a href="#bugs"><span>24</span>Report a bug</a>
           <div class="grp">Reference</div>
-          <a href="#ref-actions"><span>24</span>Actions</a>
-          <a href="#ref-locators"><span>25</span>Locators</a>
-          <a href="#ref-assertions"><span>26</span>Assertions</a>
-          <a href="#shortcuts"><span>27</span>Keyboard shortcuts</a>
-          <a href="#troubleshooting"><span>28</span>Troubleshooting</a>
+          <a href="#ref-actions"><span>25</span>Actions</a>
+          <a href="#ref-locators"><span>26</span>Locators</a>
+          <a href="#ref-assertions"><span>27</span>Assertions</a>
+          <a href="#shortcuts"><span>28</span>Keyboard shortcuts</a>
+          <a href="#troubleshooting"><span>29</span>Troubleshooting</a>
         </div>
       </details>
 
@@ -1091,12 +1092,22 @@
               New rows become manual tests. Rows whose ID already exists update that test instead.
             </li>
           </ol>
-          <h3>From Playwright</h3>
+          <h3>From Playwright or Gherkin</h3>
           <ol class="steps">
-            <li>Choose <span class="ui">From Playwright .spec.ts…</span> and pick the spec.</li>
             <li>
-              Each <code>test()</code> becomes a QA Studio test tagged <code>imported</code>.
-              Anything that can't be mapped becomes a raw step, with a warning in the log.
+              Choose <span class="ui">From Playwright .spec.ts or Gherkin .feature…</span> and pick
+              the file.
+            </li>
+            <li>
+              Each Playwright <code>test()</code> becomes a QA Studio test tagged
+              <code>imported</code>. Anything that can't be mapped becomes a raw step, with a
+              warning in the log.
+            </li>
+            <li>
+              Each Gherkin <b>Scenario</b> becomes a manual test: Given/When lines are steps, and a
+              <b>Then</b> line is the expected result of the step before it. Background steps are
+              added to every scenario, and a Scenario Outline's Examples become data rows. Automate
+              the steps afterwards by recording.
             </li>
           </ol>
         </article>
@@ -1128,6 +1139,26 @@
             </li>
             <li>Save with <span class="ui">Save</span> or <kbd>⌘/Ctrl</kbd> + <kbd>S</kbd>.</li>
           </ol>
+          <p>While you record:</p>
+          <ul>
+            <li>
+              <b>Expected results are filled in for you</b> from simple rules: a filled field
+              ("Email" contains "ada@example.com"), a chosen option, a checked box, and the page
+              that opens after a click. Edit them like any other field, or turn this off in
+              <span class="ui">Settings</span> → <span class="ui">General</span> →
+              <span class="ui">Recording</span>.
+            </li>
+            <li>
+              <b>iframes and shadow DOM work.</b> Actions inside an iframe, such as a payment form,
+              record the iframe too: the step shows an <b>iframe</b> badge, and the editor shows the
+              iframe's selector under <b>Target</b>. Elements inside web components are found
+              directly.
+            </li>
+            <li>
+              <span class="ui">Copy steps</span> in the editor copies the steps as a numbered list,
+              a table that pastes into Excel, Google Sheets or Jira, or Markdown.
+            </li>
+          </ul>
           <div class="callout">
             <b>Why recorded tests don't break easily</b>
             Each step gets the most stable locator available (role, label, test id…) plus backup
@@ -1182,6 +1213,14 @@
             The <span class="ui">Code</span> tab shows the same test as YAML (editable, kept in sync
             with the form) and as generated Playwright code (read-only).
           </p>
+          <div class="callout">
+            <b>Undo, and CSS / XPath for every step</b>
+            <span class="ui">Undo</span> and <span class="ui">Redo</span> in the editor (or
+            <kbd>⌘/Ctrl</kbd> + <kbd>Z</kbd>, <kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>Z</kbd>) step
+            through your edits. Under a step's target, <b>CSS / XPath</b> shows the element's
+            selectors on the current page and a general equivalent you can use in Selenium, each
+            with a copy button.
+          </div>
         </article>
 
         <article id="yaml">
@@ -1413,8 +1452,10 @@
               any two versions.
             </li>
             <li>
-              <b>Export:</b> to Excel, CSV or Playwright <code>.spec.ts</code>, for one test or a
-              selection.
+              <b>Export:</b> to Excel or CSV, or as code: Playwright, Gherkin
+              (<code>.feature</code>), Cypress, Selenium Python (pytest) or Selenium Java (JUnit 5),
+              for one test or a selection. In the editor, <span class="ui">Export</span> does the
+              same for the open test, and <span class="ui">Copy steps</span> also copies Gherkin.
             </li>
           </ul>
         </article>
@@ -1608,9 +1649,45 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
           </div>
         </article>
 
+        <article id="documents">
+          <h2>
+            <span class="no">22</span>Test case documents<a class="anchor" href="#documents">#</a>
+          </h2>
+          <p class="lede">
+            Word, PDF or Excel documents of your test cases, with every step's result and
+            screenshot. For test evidence, reviews and sign-off.
+          </p>
+          <ol class="steps">
+            <li>
+              Open it from the editor (<span class="ui">Document</span>), the right-click menu of a
+              test or folder, the <span class="ui">Export</span> icon in the left panel, or
+              <span class="ui">DOC</span> next to a run in the <b>Runs</b> tab.
+            </li>
+            <li>
+              Choose where results come from: <b>each test's latest run</b> (actual results, status
+              and screenshots), or <b>steps only</b> to review or fill in by hand.
+            </li>
+            <li>
+              Choose <b>Word</b>, <b>PDF</b>, <b>Excel</b> (a sheet per test) or <b>HTML</b>, and
+              optionally a ZIP of the screenshots.
+            </li>
+            <li>
+              Adjust the <b>template</b>: title, which columns appear and in what order, their
+              headings, extra columns to fill in by hand (e.g. "Tester sign-off"), and whether test
+              details and the run environment (browser, OS, time zone) are shown.
+            </li>
+          </ol>
+          <div class="callout">
+            <b>A screenshot of every step</b>
+            Set <span class="ui">Run options</span> → <span class="ui">Step screenshots</span> →
+            <b>Every step</b> before running. The template is saved in
+            <code>qastudio.yaml</code> under <code>document</code>, so your team shares it.
+          </div>
+        </article>
+
         <article id="failures">
           <h2>
-            <span class="no">22</span>Investigate a failure<a class="anchor" href="#failures">#</a>
+            <span class="no">23</span>Investigate a failure<a class="anchor" href="#failures">#</a>
           </h2>
           <ol class="steps">
             <li>
@@ -1636,7 +1713,7 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
         </article>
 
         <article id="bugs">
-          <h2><span class="no">23</span>Report a bug<a class="anchor" href="#bugs">#</a></h2>
+          <h2><span class="no">24</span>Report a bug<a class="anchor" href="#bugs">#</a></h2>
           <ol class="steps">
             <li>
               Once: click <span class="ui">Bug reporting integrations</span> in the top bar and
@@ -1649,13 +1726,31 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
             </li>
             <li>Submit. The bug is linked to the test so you can track it later.</li>
           </ol>
+          <h3>TestRail</h3>
+          <ol class="steps">
+            <li>
+              In <span class="ui">Integrations</span> (the bug icon), fill in <b>TestRail</b>: the
+              address, your login email, an API key (<b>My Settings → API Keys</b> in TestRail), the
+              project id, and the section where new test cases go.
+            </li>
+            <li>
+              Right-click tests or a folder → <span class="ui">Send to TestRail</span>. New cases
+              are created with their steps and expected results, and the test remembers its case id
+              (shown as <b>TestRail case</b> in the editor). Sending again updates the case.
+            </li>
+            <li>
+              In <b>Runs</b>, click <span class="ui">TR</span> next to a run: QA Studio creates a
+              TestRail run, posts each linked test's result with the failed step and environment,
+              and attaches failure screenshots.
+            </li>
+          </ol>
         </article>
 
         <!-- ============ REFERENCE ============ -->
         <div class="part"><b>Part 6</b> · Reference</div>
 
         <article id="ref-actions">
-          <h2><span class="no">24</span>Actions<a class="anchor" href="#ref-actions">#</a></h2>
+          <h2><span class="no">25</span>Actions<a class="anchor" href="#ref-actions">#</a></h2>
           <div class="tbl">
             <table>
               <thead>
@@ -1775,7 +1870,7 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
         </article>
 
         <article id="ref-locators">
-          <h2><span class="no">25</span>Locators<a class="anchor" href="#ref-locators">#</a></h2>
+          <h2><span class="no">26</span>Locators<a class="anchor" href="#ref-locators">#</a></h2>
           <p class="lede">
             A locator says how to find an element. Prefer <code>role</code>, <code>label</code> and
             <code>testId</code>; they survive design changes better than CSS.
@@ -1827,7 +1922,7 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
 
         <article id="ref-assertions">
           <h2>
-            <span class="no">26</span>Assertions<a class="anchor" href="#ref-assertions">#</a>
+            <span class="no">27</span>Assertions<a class="anchor" href="#ref-assertions">#</a>
           </h2>
           <p class="lede">Assertions retry until they pass or time out (5 seconds by default).</p>
           <ul>
@@ -1872,7 +1967,7 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
 
         <article id="shortcuts">
           <h2>
-            <span class="no">27</span>Keyboard shortcuts<a class="anchor" href="#shortcuts">#</a>
+            <span class="no">28</span>Keyboard shortcuts<a class="anchor" href="#shortcuts">#</a>
           </h2>
           <div class="tbl">
             <table>
@@ -1904,7 +1999,7 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
 
         <article id="troubleshooting">
           <h2>
-            <span class="no">28</span>Troubleshooting<a class="anchor" href="#troubleshooting">#</a>
+            <span class="no">29</span>Troubleshooting<a class="anchor" href="#troubleshooting">#</a>
           </h2>
           <h3>macOS: "QA Studio is damaged" or "can't be opened"</h3>
           <p>

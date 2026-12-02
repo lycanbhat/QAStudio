@@ -87,8 +87,8 @@ export const commands = {
     __TAURI_INVOKE<TestDetail_Serialize>('test_save', { id, documentJson, revision }, options),
   testCreate: (folders: string[], title: string, options?: InvokeOptions) =>
     __TAURI_INVOKE<TestEntry_Serialize>('test_create', { folders, title }, options),
-  specExport: (testIds: string[], path: string, options?: InvokeOptions) =>
-    __TAURI_INVOKE<null>('spec_export', { testIds, path }, options),
+  specExport: (testIds: string[], path: string, format: string | null, options?: InvokeOptions) =>
+    __TAURI_INVOKE<null>('spec_export', { testIds, path, format }, options),
   specImport: (path: string, folders: string[], options?: InvokeOptions) =>
     __TAURI_INVOKE<ImportSummary_Serialize>('spec_import', { path, folders }, options),
   /**  Ranked locator suggestions for the element at a page point (JSON: `{ element?, suggestions }`). */
@@ -98,10 +98,13 @@ export const commands = {
   locatorInspect: (x: number | null, y: number | null, options?: InvokeOptions) =>
     __TAURI_INVOKE<string>('locator_inspect', { x, y }, options),
   /**  Live count + boxes for a locator given as JSON (returns `{ count, boxes }` as JSON). */
-  locatorCount: (locatorJson: string, options?: InvokeOptions) =>
-    __TAURI_INVOKE<string>('locator_count', { locatorJson }, options),
-  recorderStart: (options?: InvokeOptions) =>
-    __TAURI_INVOKE<null>('recorder_start', undefined, options),
+  locatorCount: (locatorJson: string, frame: string[] | null, options?: InvokeOptions) =>
+    __TAURI_INVOKE<string>('locator_count', { locatorJson, frame }, options),
+  /**  Unique CSS and XPath of the element a locator matches in the preview (JSON). */
+  locatorSelectors: (locatorJson: string, frame: string[] | null, options?: InvokeOptions) =>
+    __TAURI_INVOKE<string>('locator_selectors', { locatorJson, frame }, options),
+  recorderStart: (expectedResults: boolean, options?: InvokeOptions) =>
+    __TAURI_INVOKE<null>('recorder_start', { expectedResults }, options),
   recorderStop: (options?: InvokeOptions) =>
     __TAURI_INVOKE<null>('recorder_stop', undefined, options),
   folderCreate: (parent: string[], name: string, options?: InvokeOptions) =>
@@ -221,6 +224,37 @@ export const commands = {
     __TAURI_INVOKE<AnalyticsReport_Serialize>('analytics_get', { limitRuns }, options),
   reportExport: (runId: string, format: string, path: string, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>('report_export', { runId, format, path }, options),
+  /**
+   *  Export a test case document. `source`: "none", "latest" or "run:<id>";
+   *  `format`: "docx", "pdf", "xlsx" or "html".
+   */
+  testdocExport: (
+    ids: string[],
+    source: string,
+    format: string,
+    path: string,
+    zipScreenshots: boolean,
+    options?: InvokeOptions,
+  ) =>
+    __TAURI_INVOKE<TestDocSummary_Serialize>(
+      'testdoc_export',
+      { ids, source, format, path, zipScreenshots },
+      options,
+    ),
+  docTemplateGet: (options?: InvokeOptions) =>
+    __TAURI_INVOKE<string>('doc_template_get', undefined, options),
+  testrailGet: (options?: InvokeOptions) =>
+    __TAURI_INVOKE<TestRailDto_Serialize | null>('testrail_get', undefined, options),
+  testrailSave: (input: TestRailDto_Deserialize, options?: InvokeOptions) =>
+    __TAURI_INVOKE<TestRailDto_Serialize | null>('testrail_save', { input }, options),
+  /**  Create or update TestRail test cases for these tests. */
+  testrailSendCases: (ids: string[], options?: InvokeOptions) =>
+    __TAURI_INVOKE<TestRailCasesSent>('testrail_send_cases', { ids }, options),
+  /**  Send a run's results to a new TestRail run. */
+  testrailSendRun: (runId: string, options?: InvokeOptions) =>
+    __TAURI_INVOKE<SentRun>('testrail_send_run', { runId }, options),
+  docTemplateSave: (json: string, options?: InvokeOptions) =>
+    __TAURI_INVOKE<null>('doc_template_save', { json }, options),
   integrationsGet: (options?: InvokeOptions) =>
     __TAURI_INVOKE<ProjectIntegrationsDto_Serialize>('integrations_get', undefined, options),
   plansSave: (plans: TestPlanDto_Deserialize[], options?: InvokeOptions) =>
@@ -1377,6 +1411,8 @@ export type RunStartRequest_Deserialize = {
   debug?: DebugInput_Deserialize | null;
   video?: EvidenceModeKind | null;
   trace?: EvidenceModeKind | null;
+  /**  Step screenshots; the project's `defaults.screenshots` when not set. */
+  screenshots?: EvidenceModeKind | null;
   domSnapshotOnFailure?: boolean | null;
   mocks?: MockRuleDto_Deserialize[];
 };
@@ -1397,6 +1433,8 @@ export type RunStartRequest_Serialize = {
   debug: DebugInput_Serialize | null;
   video: EvidenceModeKind | null;
   trace: EvidenceModeKind | null;
+  /**  Step screenshots; the project's `defaults.screenshots` when not set. */
+  screenshots: EvidenceModeKind | null;
   domSnapshotOnFailure: boolean | null;
   mocks: MockRuleDto_Serialize[];
 };
@@ -1429,6 +1467,12 @@ export type RunSummary_Deserialize = {
   finishedAt?: number | null;
   durationMs?: number | null;
   createdBy: string;
+  /**  Machine the run happened on, e.g. "macOS 15.2 (arm64)". */
+  os?: string | null;
+  /**  e.g. "Asia/Kolkata (UTC+05:30)". */
+  timeZone?: string | null;
+  /**  e.g. "131.0.6778.33". */
+  browserVersion?: string | null;
 };
 
 export type RunSummary_Serialize = {
@@ -1449,6 +1493,12 @@ export type RunSummary_Serialize = {
   finishedAt: number | null;
   durationMs: number | null;
   createdBy: string;
+  /**  Machine the run happened on, e.g. "macOS 15.2 (arm64)". */
+  os: string | null;
+  /**  e.g. "Asia/Kolkata (UTC+05:30)". */
+  timeZone: string | null;
+  /**  e.g. "131.0.6778.33". */
+  browserVersion: string | null;
 };
 
 export type RunTestInfo = {
@@ -1491,6 +1541,16 @@ export type SecretInfo = {
   name: string;
   /**  Whether a value is stored in the OS keychain (values are never sent to the UI). */
   isSet: boolean;
+};
+
+/**  A run sent to TestRail. */
+export type SentRun = {
+  runId: number;
+  url: string;
+  /**  Results sent. */
+  sent: number;
+  /**  Tests without a TestRail case id, left out. */
+  unlinked: string[];
 };
 
 export type SheetImportReport = {
@@ -1673,6 +1733,37 @@ export type TestDetail_Serialize = {
   revision: string;
 };
 
+/**  What a test case document export produced. */
+export type TestDocSummary = TestDocSummary_Serialize | TestDocSummary_Deserialize;
+
+/**  What a test case document export produced. */
+export type TestDocSummary_Deserialize = {
+  /**  Test cases in the document (data-driven rows count separately). */
+  tests: number;
+  /**  How many of them have results from a run. */
+  withResults: number;
+  /**  Step screenshots included. */
+  screenshots: number;
+  /**  Ids that are no longer in the project, left out. */
+  missing: string[];
+  /**  The screenshots ZIP, when asked for and there were screenshots. */
+  zipPath?: string | null;
+};
+
+/**  What a test case document export produced. */
+export type TestDocSummary_Serialize = {
+  /**  Test cases in the document (data-driven rows count separately). */
+  tests: number;
+  /**  How many of them have results from a run. */
+  withResults: number;
+  /**  Step screenshots included. */
+  screenshots: number;
+  /**  Ids that are no longer in the project, left out. */
+  missing: string[];
+  /**  The screenshots ZIP, when asked for and there were screenshots. */
+  zipPath: string | null;
+};
+
 /**  A test as listed in the project tree (cheap to send to the UI). */
 export type TestEntry = TestEntry_Serialize | TestEntry_Deserialize;
 
@@ -1768,6 +1859,43 @@ export type TestPlanDto_Serialize = {
   scheduleCron: string | null;
   scheduleEnabled: boolean;
   notify: NotifyConfigDto_Serialize | null;
+};
+
+/**  Test cases sent to TestRail. */
+export type TestRailCasesSent = {
+  created: number;
+  updated: number;
+  /**  "TC-0001: reason" for cases that failed. */
+  failed: string[];
+};
+
+/**  TestRail connection (the API key itself stays in the keychain). */
+export type TestRailDto = TestRailDto_Serialize | TestRailDto_Deserialize;
+
+/**  TestRail connection (the API key itself stays in the keychain). */
+export type TestRailDto_Deserialize = {
+  url: string;
+  username: string;
+  projectId: number;
+  suiteId?: number | null;
+  sectionId?: number | null;
+  /**  Read only: whether an API key is saved. */
+  hasKey?: boolean;
+  /**  Write only: a new API key (empty keeps the saved one). */
+  apiKey?: string | null;
+};
+
+/**  TestRail connection (the API key itself stays in the keychain). */
+export type TestRailDto_Serialize = {
+  url: string;
+  username: string;
+  projectId: number;
+  suiteId: number | null;
+  sectionId: number | null;
+  /**  Read only: whether an API key is saved. */
+  hasKey: boolean;
+  /**  Write only: a new API key (empty keeps the saved one). */
+  apiKey: string | null;
 };
 
 export type TestResultDetail = TestResultDetail_Serialize | TestResultDetail_Deserialize;

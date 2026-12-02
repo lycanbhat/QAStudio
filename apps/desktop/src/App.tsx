@@ -14,6 +14,7 @@ import { VisualDiffDialog } from '@/evidence/VisualDiffDialog';
 import { ResponsiveDialog } from '@/evidence/ResponsiveDialog';
 import { BugReportDialog } from '@/evidence/BugReportDialog';
 import { PlansDialog } from '@/manage/PlansDialog';
+import { TestDocDialog } from '@/manage/TestDocDialog';
 import { autoRun, focusTest, startRun } from '@/run/actions';
 import { useEditor } from '@/editor/store';
 import { useApp } from '@/stores/app';
@@ -22,6 +23,8 @@ import { useSettings } from '@/stores/settings';
 import { startManualRun } from '@/manual/actions';
 import { usePicker } from '@/editor/picker';
 import { saveDraft } from '@/editor/actions';
+import { listen } from '@tauri-apps/api/event';
+import { runMenuAction } from '@/lib/menu';
 
 const Annotator = lazy(() =>
   import('@/annotate/Annotator').then((m) => ({ default: m.Annotator })),
@@ -36,6 +39,23 @@ const SettingsDialog = lazy(() =>
   import('@/manage/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
 );
 
+/** Items chosen in the macOS menu bar. */
+function useMenuEvents() {
+  useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void listen<string>('menu', (e) => runMenuAction(e.payload)).then((u) => {
+      if (cancelled) u();
+      else unlisten = u;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+}
+
 /** ⌘/Ctrl+Enter runs the selection, ⌘/Ctrl+S saves the test, Esc cancels picking. */
 function useRunShortcut() {
   useEffect(() => {
@@ -49,6 +69,24 @@ function useRunShortcut() {
         e.preventDefault();
         void saveDraft();
         return;
+      }
+      if (e.key.toLowerCase() === 'z' || (e.key.toLowerCase() === 'y' && e.ctrlKey)) {
+        // Text fields and the code editor keep their own undo.
+        const t = e.target as HTMLElement | null;
+        const typing =
+          !!t &&
+          (t.tagName === 'INPUT' ||
+            t.tagName === 'TEXTAREA' ||
+            t.tagName === 'SELECT' ||
+            t.isContentEditable ||
+            !!t.closest('.monaco-editor'));
+        if (!typing && (e.metaKey || e.ctrlKey) && useEditor.getState().draft) {
+          e.preventDefault();
+          const redo = e.key.toLowerCase() === 'y' || e.shiftKey;
+          if (redo) useEditor.getState().redo();
+          else useEditor.getState().undo();
+          return;
+        }
       }
       if (e.key === ',' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
@@ -117,6 +155,7 @@ function useAutosave() {
 
 export function App() {
   useBackendEvents();
+  useMenuEvents();
   useRunShortcut();
   useAutosave();
   useAutoRun();
@@ -151,6 +190,7 @@ export function App() {
       <ResponsiveDialog />
       <BugReportDialog />
       <PlansDialog />
+      <TestDocDialog />
       <Suspense fallback={null}>
         <Annotator />
         <TraceViewer />

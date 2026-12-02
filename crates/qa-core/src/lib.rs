@@ -5,6 +5,7 @@
 
 pub mod bugs;
 pub mod data;
+pub mod env;
 pub mod error;
 pub mod flows;
 pub mod frames;
@@ -24,6 +25,8 @@ pub mod secrets;
 pub mod sheets;
 pub mod sidecar;
 pub mod store;
+pub mod testdoc;
+pub mod testrail;
 pub mod trace;
 pub mod vars;
 pub mod visual;

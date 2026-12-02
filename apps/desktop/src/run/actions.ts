@@ -108,6 +108,7 @@ export async function startRun(mode: RunMode = {}): Promise<void> {
       debug,
       video: runOptions.video,
       trace: runOptions.trace,
+      screenshots: runOptions.screenshots === 'project' ? null : runOptions.screenshots,
       domSnapshotOnFailure: runOptions.domSnapshotOnFailure,
       mocks: useEvidence.getState().sessionMocks,
     });

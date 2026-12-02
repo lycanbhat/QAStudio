@@ -222,6 +222,12 @@ export const Step = Obj(
       Type.String({ description: 'Human-readable label for logs and reports' }),
     ),
     target: Type.Optional(Locator),
+    frame: Type.Optional(
+      Type.Array(Type.String(), {
+        description:
+          'Selectors of the iframes holding the target, from the top page down (e.g. ["#checkout", "iframe[name=card]"])',
+      }),
+    ),
     fallbacks: Type.Optional(
       Type.Array(Locator, { description: 'Tried in order if target matches nothing' }),
     ),
@@ -296,6 +302,9 @@ export const TestCase = Obj(
       Type.Array(Type.String(), { description: 'Linked requirement / story ids' }),
     ),
     owner: Type.Optional(Type.String()),
+    testrailCase: Type.Optional(
+      Type.Integer({ minimum: 1, description: 'Linked TestRail case id (C123 -> 123)' }),
+    ),
     createdBy: Type.Optional(Type.String()),
     createdAt: Type.Optional(Type.String()),
     updatedBy: Type.Optional(Type.String()),
@@ -459,6 +468,67 @@ export const WebServer = Obj(
   { $id: 'WebServer' },
 );
 
+/** TestRail connection. The API key is kept in the OS keychain, not here. */
+export const TestRailConfig = Obj(
+  {
+    url: Type.String({ description: 'e.g. https://yourcompany.testrail.io' }),
+    username: Type.String({ description: 'TestRail login email' }),
+    projectId: Type.Integer({ minimum: 1 }),
+    suiteId: Type.Optional(
+      Type.Integer({ minimum: 1, description: 'Needed for projects with several suites' }),
+    ),
+    sectionId: Type.Optional(
+      Type.Integer({ minimum: 1, description: 'Where new test cases are created' }),
+    ),
+    secretName: Type.Optional(Type.String({ description: 'Keychain name of the API key' })),
+  },
+  { $id: 'TestRailConfig' },
+);
+
+/** One column of the step table in test case documents. */
+export const DocField = StringEnum(
+  [
+    'step',
+    'action',
+    'description',
+    'data',
+    'target',
+    'expected',
+    'actual',
+    'status',
+    'screenshot',
+    'url',
+    'time',
+    'duration',
+    'notes',
+    'custom',
+  ],
+  { $id: 'DocField' },
+);
+export const DocColumn = Obj(
+  {
+    field: DocField,
+    label: Type.Optional(
+      Type.String({ description: 'Column heading (default depends on the field)' }),
+    ),
+  },
+  { $id: 'DocColumn', description: '`custom` columns are left empty, to fill in by hand' },
+);
+/** Layout of exported test case documents (Word, PDF, Excel, HTML). */
+export const DocTemplate = Obj(
+  {
+    title: Type.Optional(Type.String({ description: 'Document title' })),
+    columns: Type.Optional(Type.Array(DocColumn, { description: 'Step table columns, in order' })),
+    details: Type.Optional(
+      Type.Boolean({ description: 'Show each test’s id, priority, tags… (default true)' }),
+    ),
+    environment: Type.Optional(
+      Type.Boolean({ description: 'Show browser, OS, time zone of the run (default true)' }),
+    ),
+  },
+  { $id: 'DocTemplate' },
+);
+
 export const ProjectManifest = Obj(
   {
     schemaVersion: Type.Integer({ minimum: 1 }),
@@ -485,6 +555,8 @@ export const ProjectManifest = Obj(
     ),
     notifications: Type.Optional(NotifyConfig),
     tracker: Type.Optional(IssueTrackerConfig),
+    document: Type.Optional(DocTemplate),
+    testrail: Type.Optional(TestRailConfig),
   },
   { $id: 'ProjectManifest' },
 );
@@ -567,6 +639,10 @@ export type AssertionType = Static<typeof AssertionType>;
 export type StepOptions = Static<typeof StepOptions>;
 export type TestCase = Static<typeof TestCase>;
 export type ProjectManifest = Static<typeof ProjectManifest>;
+export type DocField = Static<typeof DocField>;
+export type DocColumn = Static<typeof DocColumn>;
+export type DocTemplate = Static<typeof DocTemplate>;
+export type TestRailConfig = Static<typeof TestRailConfig>;
 export type Box = Static<typeof Box>;
 export type StepResult = Static<typeof StepResult>;
 export type StepError = Static<typeof StepError>;
@@ -601,7 +677,16 @@ export const LocatorSuggestion = Obj(
 );
 
 export const ImportedTest = Obj(
-  { title: Type.String(), steps: Type.Array(Step) },
+  {
+    title: Type.String(),
+    steps: Type.Array(Step),
+    tags: Type.Optional(Type.Array(Type.String())),
+    description: Type.Optional(Type.String()),
+    type: Type.Optional(TestKind),
+    rows: Type.Optional(
+      Type.Array(Type.Record(Type.String(), Type.String()), { description: 'Data rows' }),
+    ),
+  },
   { $id: 'ImportedTest' },
 );
 

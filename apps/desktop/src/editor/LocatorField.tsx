@@ -92,7 +92,7 @@ function valid(l: Locator): boolean {
 }
 
 /** Live match count for a locator against the previewed page. */
-function useMatchCount(l: Locator | undefined) {
+function useMatchCount(l: Locator | undefined, frame: string[] | undefined) {
   const previewOpen = useApp((s) => s.preview.status === 'open');
   const [state, setState] = useState<{
     key: string;
@@ -103,13 +103,16 @@ function useMatchCount(l: Locator | undefined) {
     count: null,
     boxes: [],
   });
-  const key = l && valid(l) && previewOpen ? JSON.stringify(l) : '';
+  const frameKey = frame?.filter((f) => f.trim()).join('\u0000') ?? '';
+  const key = l && valid(l) && previewOpen ? `${frameKey}\u0001${JSON.stringify(l)}` : '';
   useEffect(() => {
     if (!key) return;
     let cancelled = false;
+    const [framePart = '', json = ''] = key.split('\u0001');
+    const frames = framePart ? framePart.split('\u0000') : null;
     const t = window.setTimeout(() => {
       void commands
-        .locatorCount(key)
+        .locatorCount(json, frames)
         .then((json) => {
           const r = JSON.parse(json) as {
             count: number;
@@ -132,13 +135,16 @@ export function LocatorField({
   onChange,
   onPick,
   compact,
+  frame,
 }: {
   value: Locator | undefined;
   onChange: (l: Locator | undefined) => void;
   onPick?: () => void;
   compact?: boolean;
+  /** iframe selectors the locator is searched in (the step's `frame`). */
+  frame?: string[];
 }) {
-  const { count, boxes } = useMatchCount(value);
+  const { count, boxes } = useMatchCount(value, frame);
   const showing = usePicker((s) => s.matches !== null);
   const setMatches = usePicker((s) => s.setMatches);
   useEffect(() => () => usePicker.getState().setMatches(null), []);

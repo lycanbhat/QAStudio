@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Bug,
   CalendarClock,
@@ -14,10 +15,9 @@ import {
   SkipForward,
   Square,
   Trash2,
-  Variable,
+  Braces,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { BrandLogo } from '@/components/BrandLogo';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/menu';
@@ -495,6 +495,19 @@ function RunOptions({ disabled }: { disabled: boolean }) {
           />
         </label>
         <label className="flex items-center justify-between gap-2">
+          Step screenshots
+          <select
+            className={cn(selectCls, 'w-28')}
+            value={o.screenshots}
+            onChange={(e) => set({ screenshots: e.target.value as EvidenceModeKind | 'project' })}
+          >
+            <option value="project">Project default</option>
+            <option value="never">Never</option>
+            <option value="onFailure">On failure</option>
+            <option value="always">Every step</option>
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-2">
           Record video
           <select
             className={cn(selectCls, 'w-28')}
@@ -543,7 +556,39 @@ function RunOptions({ disabled }: { disabled: boolean }) {
   );
 }
 
+/**
+ * On macOS the window has no title bar: this bar sits beside the window buttons, so it leaves
+ * room for them (except in full screen, where they're hidden).
+ */
+function useTitleBarInset(): number {
+  const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent);
+  const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    if (!isMac || !inTauri) return;
+    const win = getCurrentWindow();
+    let cancelled = false;
+    const check = () =>
+      void win
+        .isFullscreen()
+        .then((f) => !cancelled && setFullscreen(f))
+        .catch(() => undefined);
+    check();
+    let unlisten: (() => void) | undefined;
+    void win.onResized(check).then((u) => {
+      if (cancelled) u();
+      else unlisten = u;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [isMac, inTauri]);
+  return isMac && inTauri && !fullscreen ? 84 : 0;
+}
+
 export function TopBar() {
+  const inset = useTitleBarInset();
   const browser = useApp((s) => s.browser);
   const setBrowser = useApp((s) => s.setBrowser);
   const environment = useApp((s) => s.environment);
@@ -571,12 +616,11 @@ export function TopBar() {
         : `Run ${selected} test${selected === 1 ? '' : 's'} (⌘/Ctrl+Enter)`;
 
   return (
-    <header className="flex h-11 shrink-0 items-center gap-1.5 border-b px-3">
-      <div className="flex items-center pr-1">
-        <BrandLogo size="sm" />
-      </div>
-      <Separator orientation="vertical" className="h-5" />
-
+    <header
+      className="flex h-11 shrink-0 items-center gap-1.5 border-b px-3"
+      style={inset ? { paddingLeft: inset } : undefined}
+      data-tauri-drag-region
+    >
       <select
         className={cn(selectCls, 'w-32')}
         value={environment ?? ''}
@@ -600,7 +644,7 @@ export function TopBar() {
           aria-label="Variables and environments"
           onClick={openVariables}
         >
-          <Variable />
+          <Braces />
         </Button>
       </Hint>
 

@@ -608,6 +608,68 @@ pub async fn report_export(
     state.workspace.report_export(&run_id, &format, &path).await
 }
 
+/// Export a test case document. `source`: "none", "latest" or "run:<id>";
+/// `format`: "docx", "pdf", "xlsx" or "html".
+#[tauri::command]
+#[specta::specta]
+pub async fn testdoc_export(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    source: String,
+    format: String,
+    path: String,
+    zip_screenshots: bool,
+) -> CmdResult<crate::dto::TestDocSummary> {
+    state.workspace.testdoc_export(ids, &source, &format, &path, zip_screenshots).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn testrail_get(state: State<'_, AppState>) -> CmdResult<Option<crate::dto::TestRailDto>> {
+    state.workspace.testrail_get().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn testrail_save(
+    state: State<'_, AppState>,
+    input: crate::dto::TestRailDto,
+) -> CmdResult<Option<crate::dto::TestRailDto>> {
+    state.workspace.testrail_save(input).await
+}
+
+/// Create or update TestRail test cases for these tests.
+#[tauri::command]
+#[specta::specta]
+pub async fn testrail_send_cases(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> CmdResult<crate::dto::TestRailCasesSent> {
+    state.workspace.testrail_send_cases(ids).await
+}
+
+/// Send a run's results to a new TestRail run.
+#[tauri::command]
+#[specta::specta]
+pub async fn testrail_send_run(
+    state: State<'_, AppState>,
+    run_id: String,
+) -> CmdResult<qa_core::testrail::SentRun> {
+    state.workspace.testrail_send_run(&run_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn doc_template_get(state: State<'_, AppState>) -> CmdResult<String> {
+    state.workspace.doc_template_get().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn doc_template_save(state: State<'_, AppState>, json: String) -> CmdResult<()> {
+    state.workspace.doc_template_save(&json).await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn integrations_get(state: State<'_, AppState>) -> CmdResult<crate::dto::ProjectIntegrationsDto> {

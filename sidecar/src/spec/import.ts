@@ -161,6 +161,23 @@ function parseLocator(calls: Call[]): { locator: Locator; rest: Call[] } | null 
 
 type PartialStep = Omit<Step, 'id'>;
 
+/** Leading `.frameLocator('…')` calls (iframes), then the rest of the chain. */
+function takeFrames(calls: Call[]): { frame: string[]; rest: Call[] } | null {
+  const frame: string[] = [];
+  let i = 0;
+  for (; i < calls.length; i++) {
+    const c = calls[i] as Call;
+    if (c.name !== 'frameLocator') break;
+    const sel = c.args?.length === 1 && c.args[0] ? str(lit(c.args[0])) : undefined;
+    if (sel === undefined) return null;
+    frame.push(sel);
+  }
+  return { frame, rest: calls.slice(i) };
+}
+
+const withFrame = (step: PartialStep | null, frame: string[]): PartialStep | null =>
+  step && frame.length ? { ...step, frame } : step;
+
 function actionOptions(
   o: Lit | undefined,
 ): { options: StepOptions; timeoutMs?: number; button?: string } | null {
@@ -359,8 +376,14 @@ function expectation(call: ts.CallExpression): PartialStep | null {
   ): PartialStep | null => {
     if (!o) return null;
     const assertion: Assertion = { ...a, ...(negate ? { not: true } : {}), ...o };
-    return { action: 'assert', ...(target ? { target } : {}), assert: assertion };
+    const step: PartialStep = {
+      action: 'assert',
+      ...(target ? { target } : {}),
+      assert: assertion,
+    };
+    return target && inFrame.length ? { ...step, frame: inFrame } : step;
   };
+  let inFrame: string[] = [];
 
   if (isIdent(sf.root, 'page') && sf.calls.length === 0) {
     const o = opts(m.args.length > 1 ? optArg : undefined);
@@ -385,9 +408,12 @@ function expectation(call: ts.CallExpression): PartialStep | null {
     return null;
   }
   if (!isIdent(sf.root, 'page')) return null;
-  const parsed = parseLocator(sf.calls);
+  const framed = takeFrames(sf.calls);
+  if (!framed) return null;
+  const parsed = parseLocator(framed.rest);
   if (!parsed || parsed.rest.length) return null;
   const target = parsed.locator;
+  inFrame = framed.frame;
   const noArgOpts = opts(a0);
   const states: Record<string, Assertion['type']> = {
     toBeVisible: 'visible',
@@ -455,12 +481,14 @@ function statementToStep(stmt: ts.Statement): PartialStep | null {
   if (exp) return exp;
   const { root, calls } = flatten(e);
   if (!isIdent(root, 'page')) return null;
-  const loc = parseLocator(calls);
+  const framed = takeFrames(calls);
+  if (!framed) return null;
+  const loc = parseLocator(framed.rest);
   if (loc) {
     if (loc.rest.length !== 1) return null;
-    return locatorAction(loc.locator, loc.rest[0] as Call);
+    return withFrame(locatorAction(loc.locator, loc.rest[0] as Call), framed.frame);
   }
-  return pageAction(calls);
+  return framed.frame.length ? null : pageAction(calls);
 }
 
 const TEST_FNS = new Set(['test', 'it']);

@@ -1,1 +1,1 @@
-order: [auth, forms, tables, modals, manual, demo]
+order: [auth, forms, tables, modals, frames, manual, demo]

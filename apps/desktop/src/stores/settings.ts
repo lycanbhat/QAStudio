@@ -10,6 +10,8 @@ const STORAGE_KEY = 'qas-settings-v1';
 interface SavedPrefs {
   theme: ThemeMode;
   autosave: boolean;
+  /** Fill in an expected result for recorded steps. */
+  recordExpected: boolean;
 }
 
 function loadPrefs(): SavedPrefs {
@@ -23,12 +25,13 @@ function loadPrefs(): SavedPrefs {
             ? parsed.theme
             : 'system',
         autosave: parsed.autosave !== false,
+        recordExpected: parsed.recordExpected !== false,
       };
     }
   } catch {
     // Ignore corrupt localStorage
   }
-  return { theme: 'system', autosave: true };
+  return { theme: 'system', autosave: true, recordExpected: true };
 }
 
 function persist(p: SavedPrefs): void {
@@ -49,29 +52,42 @@ export function applyTheme(theme: ThemeMode): void {
 interface SettingsStore {
   theme: ThemeMode;
   autosave: boolean;
+  recordExpected: boolean;
   open: boolean;
   tab: SettingsTab;
   setTheme(t: ThemeMode): void;
   setAutosave(on: boolean): void;
+  setRecordExpected(on: boolean): void;
   openSettings(tab?: SettingsTab): void;
   closeSettings(): void;
 }
 
 const initial = loadPrefs();
 
+const prefsOf = (s: SavedPrefs): SavedPrefs => ({
+  theme: s.theme,
+  autosave: s.autosave,
+  recordExpected: s.recordExpected,
+});
+
 export const useSettings = create<SettingsStore>((set, get) => ({
   theme: initial.theme,
   autosave: initial.autosave,
+  recordExpected: initial.recordExpected,
   open: false,
   tab: 'general',
   setTheme: (theme) => {
-    persist({ theme, autosave: get().autosave });
+    persist({ ...prefsOf(get()), theme });
     applyTheme(theme);
     set({ theme });
   },
   setAutosave: (autosave) => {
-    persist({ theme: get().theme, autosave });
+    persist({ ...prefsOf(get()), autosave });
     set({ autosave });
+  },
+  setRecordExpected: (recordExpected) => {
+    persist({ ...prefsOf(get()), recordExpected });
+    set({ recordExpected });
   },
   openSettings: (tab = 'general') => set({ open: true, tab }),
   closeSettings: () => set({ open: false }),

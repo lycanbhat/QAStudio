@@ -8,10 +8,14 @@ import {
   FileDown,
   GripVertical,
   Bug,
+  ClipboardCopy,
+  FileText,
   Play,
   Plus,
+  Redo2,
   RotateCcw,
   Save,
+  Undo2,
   Trash2,
 } from 'lucide-react';
 import type { StepAction, TestCase } from '@qastudio/protocol';
@@ -25,11 +29,14 @@ import { startManualRun } from '@/manual/actions';
 import { openHistory } from '@/manage/historyStore';
 import { useDebug } from '@/debug/store';
 import { useEvidence } from '@/evidence/store';
-import { debugCommand, startRun } from '@/run/actions';
+import { debugCommand, log, startRun } from '@/run/actions';
 import { useApp } from '@/stores/app';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { cn } from '@/lib/utils';
-import { exportSpec, revertDraft, saveDraft } from './actions';
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '@/components/ui/menu';
+import { openTestDoc } from '@/manage/testDocStore';
+import { copySteps, type CopyFormat } from './copySteps';
+import { CODE_FORMATS, exportSpec, revertDraft, saveDraft, type CodeFormat } from './actions';
 import { usePicker } from './picker';
 import { StepForm } from './StepForm';
 import { ACTIONS } from './actionList';
@@ -123,6 +130,18 @@ function Meta() {
             className="h-8"
             value={draft.owner ?? ''}
             onChange={(e) => edit((t) => ({ ...t, owner: e.target.value || undefined }))}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-0.5 block text-[11px] text-muted-foreground">TestRail case</span>
+          <Input
+            className="h-8 font-mono"
+            placeholder="e.g. C123 (set when sent)"
+            value={draft.testrailCase ? `C${draft.testrailCase}` : ''}
+            onChange={(e) => {
+              const n = Number(e.target.value.trim().replace(/^c/i, ''));
+              edit((t) => ({ ...t, testrailCase: Number.isInteger(n) && n > 0 ? n : undefined }));
+            }}
           />
         </label>
         <label className="flex items-end gap-1.5 pb-2 text-xs">
@@ -416,6 +435,8 @@ export function TestEditor() {
   const testId = useEditor((s) => s.testId);
   const path = useEditor((s) => s.path);
   const dirty = useEditor((s) => s.dirty);
+  const canUndo = useEditor((s) => s.past.length > 0);
+  const canRedo = useEditor((s) => s.future.length > 0);
   const errors = useEditor((s) => s.errors);
   const saving = useEditor((s) => s.saving);
   const selected = useEditor((s) => s.selected);
@@ -471,6 +492,26 @@ export function TestEditor() {
             </span>
           )}
           <Button
+            size="icon-xs"
+            variant="ghost"
+            disabled={!canUndo}
+            onClick={() => useEditor.getState().undo()}
+            title="Undo (⌘/Ctrl+Z)"
+            aria-label="Undo"
+          >
+            <Undo2 />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            disabled={!canRedo}
+            onClick={() => useEditor.getState().redo()}
+            title="Redo (⇧⌘Z / Ctrl+Y)"
+            aria-label="Redo"
+          >
+            <Redo2 />
+          </Button>
+          <Button
             size="xs"
             variant="ghost"
             disabled={!dirty}
@@ -487,16 +528,64 @@ export function TestEditor() {
           >
             <Save /> {saving ? 'Saving…' : 'Save'}
           </Button>
+          <Menu>
+            <MenuTrigger asChild>
+              <Button size="xs" variant="outline" title="Copy the steps to paste elsewhere">
+                <ClipboardCopy /> Copy steps
+              </Button>
+            </MenuTrigger>
+            <MenuContent>
+              <MenuLabel>Copy {draft.steps.length} steps as</MenuLabel>
+              {(
+                [
+                  ['text', 'Text (numbered list)'],
+                  ['table', 'Table (paste into Excel, Sheets, Jira)'],
+                  ['markdown', 'Markdown table'],
+                  ['gherkin', 'Gherkin (Given / When / Then)'],
+                ] as [CopyFormat, string][]
+              ).map(([f, label]) => (
+                <MenuItem
+                  key={f}
+                  onSelect={() =>
+                    void navigator.clipboard
+                      .writeText(copySteps(draft, f))
+                      .then(() => log('info', `Copied ${draft.steps.length} steps (${f})`))
+                      .catch((e: unknown) => log('error', `Copy failed: ${String(e)}`))
+                  }
+                >
+                  {label}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
           <Button
             size="xs"
             variant="outline"
-            onClick={() =>
-              void exportSpec([testId], draft.title.replace(/[^\w-]+/g, '-').toLowerCase())
-            }
-            title="Export as Playwright .spec.ts"
+            onClick={() => openTestDoc({ ids: [testId] })}
+            title="Test case document (Word, PDF, Excel) with steps, results and screenshots"
           >
-            <FileDown /> .spec.ts
+            <FileText /> Document
           </Button>
+          <Menu>
+            <MenuTrigger asChild>
+              <Button size="xs" variant="outline" title="Export this test as code">
+                <FileDown /> Export
+              </Button>
+            </MenuTrigger>
+            <MenuContent>
+              <MenuLabel>Export as</MenuLabel>
+              {(Object.keys(CODE_FORMATS) as CodeFormat[]).map((f) => (
+                <MenuItem
+                  key={f}
+                  onSelect={() =>
+                    void exportSpec([testId], draft.title.replace(/[^\w-]+/g, '-').toLowerCase(), f)
+                  }
+                >
+                  {CODE_FORMATS[f].label}…
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
           <Button
             size="xs"
             variant="outline"
@@ -620,6 +709,14 @@ export function TestEditor() {
               >
                 {stepLabel(s)}
               </span>
+              {s.frame?.length ? (
+                <span
+                  className="shrink-0 rounded border px-1 font-mono text-[10px] text-muted-foreground"
+                  title={`Inside iframe: ${s.frame.join(' › ')}`}
+                >
+                  iframe
+                </span>
+              ) : null}
               <label
                 className="flex items-center gap-1 text-[10px] text-muted-foreground"
                 onClick={(e) => e.stopPropagation()}

@@ -37,7 +37,8 @@ fn escape_html(s: &str) -> String {
     out
 }
 
-fn final_attempts(tests: &[TestResultDetail]) -> Vec<&TestResultDetail> {
+/// The last attempt of each test in a run (retries replace earlier attempts).
+pub fn final_attempts(tests: &[TestResultDetail]) -> Vec<&TestResultDetail> {
     let mut best: Vec<(u32, usize)> = Vec::new();
     for (idx, t) in tests.iter().enumerate() {
         if let Some(slot) = best.iter_mut().find(|(ord, _)| *ord == t.ordinal) {
@@ -70,6 +71,11 @@ pub fn to_junit_xml(detail: &RunDetail) -> String {
         "  <testsuite name=\"{}\" tests=\"{tests_count}\" failures=\"{failures}\" errors=\"{errors}\" skipped=\"{skipped}\" time=\"{total_secs:.3}\">",
         escape_xml(&detail.run.name)
     );
+    xml.push_str("    <properties>\n");
+    for (k, v) in environment(&detail.run) {
+        let _ = writeln!(xml, "      <property name=\"{}\" value=\"{}\" />", escape_xml(k), escape_xml(&v));
+    }
+    xml.push_str("    </properties>\n");
 
     for t in finals {
         let secs = t.duration_ms.unwrap_or(0.0) / 1000.0;
@@ -126,6 +132,25 @@ pub fn to_junit_xml(detail: &RunDetail) -> String {
     xml
 }
 
+/// Where and how a run happened, as label/value pairs (empty values left out).
+pub fn environment(r: &crate::store::RunSummary) -> Vec<(&'static str, String)> {
+    let browser = match &r.browser_version {
+        Some(v) if !v.is_empty() => format!("{} {v}", r.browser),
+        _ => r.browser.clone(),
+    };
+    let mut out = vec![
+        ("Browser", browser),
+        ("Viewport", format!("{}×{}", r.viewport_width, r.viewport_height)),
+        ("OS", r.os.clone().unwrap_or_default()),
+        ("Started", crate::env::local_time(r.started_at)),
+        ("Time zone", r.time_zone.clone().unwrap_or_default()),
+        ("Base URL", r.base_url.clone().unwrap_or_default()),
+        ("Run by", r.created_by.clone()),
+    ];
+    out.retain(|(_, v)| !v.is_empty());
+    out
+}
+
 fn png_data_uri(path_str: &str) -> Option<String> {
     let bytes = std::fs::read(Path::new(path_str)).ok()?;
     if bytes.len() > 2 * 1024 * 1024 {
@@ -162,6 +187,11 @@ fn step_html(s: &StepRecord) -> String {
             let _ = write!(out, "<span><b>Actual:</b> {}</span>", escape_html(a));
         }
         out.push_str("</div>");
+    }
+    let clock = crate::env::local_clock(s.started_at);
+    if !clock.is_empty() || s.url.is_some() {
+        let url = s.url.as_deref().map(|u| format!(" · {}", escape_html(u))).unwrap_or_default();
+        let _ = writeln!(out, "<div class=\"when\">{clock}{url}</div>");
     }
     if let Some(pct) = s.visual_diff_percent {
         let _ = writeln!(out, "<div class=\"meta\">Visual diff: {pct:.2}%</div>");
@@ -238,12 +268,16 @@ pub fn to_html_report(detail: &RunDetail) -> String {
   .err {{ margin: 6px 0 0 32px; background: #fef2f2; color: #991b1b; padding: 6px 10px; border-radius: 6px; font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; }}
   .kv {{ margin: 4px 0 0 32px; font-size: 12px; display: flex; gap: 16px; color: #334155; }}
   .shot {{ margin: 8px 0 4px 32px; max-width: 480px; border: 1px solid #cbd5e1; border-radius: 6px; }}
+  .when {{ margin: 2px 0 0 32px; color: #94a3b8; font-size: 11px; font-family: ui-monospace, monospace; word-break: break-all; }}
+  .env {{ display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: #475569; margin: -8px 0 18px; }}
+  .env b {{ color: #0f172a; font-weight: 600; }}
   @media print {{ body {{ background: #fff; }} details.test {{ break-inside: avoid; }} }}
 </style>
 </head>
 <body>
   <h1>{name}</h1>
-  <div class="sub">Status: <span class="badge {run_cls}">{status}</span> · Browser: {browser} ({vw}×{vh}) · Duration: {total_secs:.2}s · Trigger: {trigger} · By: {user}</div>
+  <div class="sub">Status: <span class="badge {run_cls}">{status}</span> · Duration: {total_secs:.2}s · Trigger: {trigger}</div>
+  <div class="env">{env}</div>
   <div class="kpis">
     <div class="kpi"><div class="lbl">Total</div><div class="val">{total}</div></div>
     <div class="kpi"><div class="lbl">Passed</div><div class="val" style="color:#16a34a">{passed}</div></div>
@@ -258,11 +292,11 @@ pub fn to_html_report(detail: &RunDetail) -> String {
         name = escape_html(&r.name),
         run_cls = if r.status == Status::Passed { "pass" } else { "fail" },
         status = escape_html(r.status.as_str()),
-        browser = escape_html(&r.browser),
-        vw = r.viewport_width,
-        vh = r.viewport_height,
+        env = environment(r)
+            .iter()
+            .map(|(k, v)| format!("<span>{k}: <b>{}</b></span>", escape_html(v)))
+            .collect::<String>(),
         trigger = escape_html(&r.trigger),
-        user = escape_html(&r.created_by),
         total = r.total,
         passed = r.passed,
         failed = r.failed,
@@ -314,12 +348,23 @@ pub fn to_pdf_report(detail: &RunDetail) -> Vec<u8> {
         &format!(
             "Status: {} | Browser: {} ({}x{}) | Duration: {:.2}s | Pass rate: {:.1}%",
             r.status.as_str().to_uppercase(),
-            r.browser,
+            environment(r).first().map(|(_, v)| v.clone()).unwrap_or_default(),
             r.viewport_width,
             r.viewport_height,
             r.duration_ms.unwrap_or(0.0) / 1000.0,
             pass_rate
         ),
+        90,
+    );
+    push_wrapped(
+        &mut lines,
+        false,
+        &environment(r)
+            .iter()
+            .filter(|(k, _)| *k != "Browser" && *k != "Viewport")
+            .map(|(k, v)| format!("{k}: {v}"))
+            .collect::<Vec<_>>()
+            .join(" | "),
         90,
     );
     push_wrapped(
@@ -444,6 +489,9 @@ mod tests {
                 finished_at: Some(2500.0),
                 duration_ms: Some(1500.0),
                 created_by: "ci".into(),
+                os: Some("macOS 15.2 (arm64)".into()),
+                time_zone: Some("Asia/Kolkata (UTC+05:30)".into()),
+                browser_version: Some("131.0".into()),
             },
             tests: vec![
                 TestResultDetail {
@@ -520,8 +568,13 @@ mod tests {
         assert!(xml.contains("classname=\"tests/checkout.test.yaml\""));
         assert!(xml.contains("Expected $10 but got $12"));
 
+        assert!(xml.contains("<property name=\"Browser\" value=\"chromium 131.0\" />"), "{xml}");
+        assert!(xml.contains("<property name=\"OS\" value=\"macOS 15.2 (arm64)\" />"));
+
         let html = to_html_report(&d);
         assert!(html.contains("<!doctype html>"));
+        assert!(html.contains("Time zone: <b>Asia/Kolkata (UTC+05:30)</b>"), "{html}");
+        assert!(html.contains("· http://localhost:4400/checkout</div>"));
         assert!(html.contains("Nightly Regression"));
         assert!(html.contains("50.0%"));
         assert!(html.contains("Checkout total"));

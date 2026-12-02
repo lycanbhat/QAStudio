@@ -1,0 +1,39 @@
+schemaVersion: 1
+id: TC-0011
+title: Pay inside an iframe and rate in a shadow DOM widget
+priority: medium
+tags: [frames, regression]
+type: automated
+description: >-
+  The card form lives in an iframe (steps carry `frame`), and the rating widget uses
+  shadow DOM, which locators reach into automatically.
+steps:
+  - id: open
+    action: navigate
+    value: /frames.html
+  - id: card
+    action: fill
+    frame: ['#payment']
+    target: { by: label, text: Card number }
+    value: 4111 1111 1111 1111
+  - id: holder
+    action: fill
+    frame: ['#payment']
+    target: { by: label, text: Name on card }
+    value: Ada Lovelace
+  - id: pay
+    action: click
+    frame: ['#payment']
+    target: { by: role, role: button, name: Pay now }
+  - id: paid
+    action: assert
+    frame: ['#payment']
+    target: { by: role, role: status }
+    assert: { type: textEquals, value: Payment accepted }
+  - id: rate
+    action: click
+    target: { by: role, role: button, name: 4 stars }
+  - id: rated
+    action: assert
+    target: { by: testId, testId: rating-result }
+    assert: { type: textEquals, value: You rated 4 out of 5 }

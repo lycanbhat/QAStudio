@@ -166,6 +166,12 @@ pub struct RunSummary {
     pub finished_at: Option<f64>,
     pub duration_ms: Option<f64>,
     pub created_by: String,
+    /// Machine the run happened on, e.g. "macOS 15.2 (arm64)".
+    pub os: Option<String>,
+    /// e.g. "Asia/Kolkata (UTC+05:30)".
+    pub time_zone: Option<String>,
+    /// e.g. "131.0.6778.33".
+    pub browser_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -366,6 +372,9 @@ struct RunRow {
     finished_at: Option<i64>,
     duration_ms: Option<i64>,
     created_by: String,
+    os: Option<String>,
+    time_zone: Option<String>,
+    browser_version: Option<String>,
 }
 
 fn u32_of(v: i64) -> u32 {
@@ -397,6 +406,9 @@ impl From<RunRow> for RunSummary {
             finished_at: r.finished_at.map(f64_of),
             duration_ms: r.duration_ms.map(f64_of),
             created_by: r.created_by,
+            os: r.os,
+            time_zone: r.time_zone,
+            browser_version: r.browser_version,
         }
     }
 }
@@ -528,8 +540,8 @@ impl Store {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             "INSERT INTO runs (id, name, status, trigger, browser, viewport_width, viewport_height, base_url,
-                               total, started_at, created_by, kind)
-             VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               total, started_at, created_by, kind, os, time_zone)
+             VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(run.id)
         .bind(run.name)
@@ -542,6 +554,8 @@ impl Store {
         .bind(run.started_at)
         .bind(run.created_by)
         .bind(run.kind)
+        .bind(crate::env::os_description())
+        .bind(crate::env::time_zone())
         .execute(&mut *tx)
         .await?;
         for (i, t) in tests.iter().enumerate() {
@@ -559,6 +573,28 @@ impl Store {
             .await?;
         }
         tx.commit().await?;
+        Ok(())
+    }
+
+    /// The most recent finished run that included `test_id`.
+    pub async fn latest_run_with(&self, test_id: &str) -> Result<Option<String>, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT tr.run_id FROM test_results tr JOIN runs r ON r.id = tr.run_id
+             WHERE tr.test_id = ? AND tr.status NOT IN ('queued', 'running')
+             ORDER BY r.started_at DESC LIMIT 1",
+        )
+        .bind(test_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// The browser version, once the first session of the run is open.
+    pub async fn set_browser_version(&self, run_id: &str, version: &str) -> Result<(), StoreError> {
+        sqlx::query("UPDATE runs SET browser_version = ? WHERE id = ? AND browser_version IS NULL")
+            .bind(version)
+            .bind(run_id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 

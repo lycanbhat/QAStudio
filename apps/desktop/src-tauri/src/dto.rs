@@ -415,6 +415,9 @@ pub struct RunStartRequest {
     pub debug: Option<DebugInput>,
     pub video: Option<EvidenceModeKind>,
     pub trace: Option<EvidenceModeKind>,
+    /// Step screenshots; the project's `defaults.screenshots` when not set.
+    #[serde(default)]
+    pub screenshots: Option<EvidenceModeKind>,
     pub dom_snapshot_on_failure: Option<bool>,
     #[serde(default)]
     pub mocks: Vec<MockRuleDto>,
@@ -507,6 +510,49 @@ pub struct PreviewOpenedEvent {
 /// Live progress of a test run.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct RunProgressEvent(pub qa_core::runner::RunEvent);
+
+/// TestRail connection (the API key itself stays in the keychain).
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TestRailDto {
+    pub url: String,
+    pub username: String,
+    pub project_id: u32,
+    pub suite_id: Option<u32>,
+    pub section_id: Option<u32>,
+    /// Read only: whether an API key is saved.
+    #[serde(default)]
+    pub has_key: bool,
+    /// Write only: a new API key (empty keeps the saved one).
+    #[serde(default)]
+    pub api_key: Option<String>,
+}
+
+/// Test cases sent to TestRail.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TestRailCasesSent {
+    pub created: u32,
+    pub updated: u32,
+    /// "TC-0001: reason" for cases that failed.
+    pub failed: Vec<String>,
+}
+
+/// What a test case document export produced.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TestDocSummary {
+    /// Test cases in the document (data-driven rows count separately).
+    pub tests: u32,
+    /// How many of them have results from a run.
+    pub with_results: u32,
+    /// Step screenshots included.
+    pub screenshots: u32,
+    /// Ids that are no longer in the project, left out.
+    pub missing: Vec<String>,
+    /// The screenshots ZIP, when asked for and there were screenshots.
+    pub zip_path: Option<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

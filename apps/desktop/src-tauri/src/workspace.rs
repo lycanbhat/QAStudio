@@ -246,8 +246,14 @@ impl Workspace {
     }
 
     /// Write a Playwright `.spec.ts` for the given tests.
-    pub async fn export_spec(&self, test_ids: &[String], path: &Path) -> CmdResult<()> {
-        let (tests, base_url) = {
+    /// Export tests as code: `format` is playwright (default), gherkin, cypress,
+    /// selenium-python or selenium-java.
+    pub async fn export_spec(&self, test_ids: &[String], path: &Path, format: Option<&str>) -> CmdResult<()> {
+        let format = format
+            .map(|f| serde_json::from_value(serde_json::Value::String(f.into())))
+            .transpose()
+            .map_err(|e| CommandError::msg(format!("Unknown export format: {e}")))?;
+        let (tests, base_url, name) = {
             let guard = self.open.lock().await;
             let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
             let load = |id: &str| open.project.load_test(id).ok().map(|(_, c)| c);
@@ -271,9 +277,19 @@ impl Workspace {
                 }
                 tests.push(case);
             }
-            (tests, open.project.manifest.base_url.clone())
+            (tests, open.project.manifest.base_url.clone(), open.project.manifest.name.clone())
         };
-        let r = self.sidecar.call(&qa_protocol::SpecExportParams { tests, base_url }).await.map_err(err)?;
+        // A Java class must be named like its file.
+        let name = if matches!(format, Some(qa_protocol::SpecExportParamsFormat::SeleniumJava)) {
+            path.file_stem().map_or(name, |s| s.to_string_lossy().into_owned())
+        } else {
+            name
+        };
+        let r = self
+            .sidecar
+            .call(&qa_protocol::SpecExportParams { tests, base_url, format, name: Some(name) })
+            .await
+            .map_err(err)?;
         std::fs::write(path, r.code).map_err(err)
     }
 
@@ -291,11 +307,21 @@ impl Workspace {
         let user = qa_core::runner::current_user();
         let mut created = Vec::new();
         for t in r.tests {
-            created.push(
-                open.project
-                    .create_test(&folders, &t.title, t.steps, vec!["imported".into()], &user)
-                    .map_err(err)?,
-            );
+            let mut tags = vec!["imported".to_string()];
+            tags.extend(t.tags.iter().filter(|x| !x.is_empty() && *x != "imported").cloned());
+            let entry = open.project.create_test(&folders, &t.title, t.steps, tags, &user).map_err(err)?;
+            if t.description.is_some() || t.type_.is_some() || !t.rows.is_empty() {
+                let (_, mut case, rev) = open.project.load_test_with_revision(&entry.id).map_err(err)?;
+                case.description = t.description.clone();
+                if t.type_.is_some() {
+                    case.type_ = t.type_;
+                }
+                if !t.rows.is_empty() {
+                    case.data = Some(qa_protocol::DataSource { file: None, rows: t.rows.clone() });
+                }
+                open.project.save_test(&entry.id, case, Some(&rev), &user).map_err(err)?;
+            }
+            created.push(entry);
         }
         Ok(crate::dto::ImportSummary { created, warnings: r.warnings })
     }
@@ -560,6 +586,9 @@ impl Workspace {
             if let Some(t) = req.trace {
                 r.trace = t.into();
             }
+            if let Some(s) = req.screenshots {
+                r.screenshots = s.into();
+            }
             if let Some(d) = req.dom_snapshot_on_failure {
                 r.dom_snapshot_on_failure = d;
             }
@@ -788,6 +817,221 @@ impl Workspace {
             other => return Err(CommandError::msg(format!("Unknown report format: {other}"))),
         }
         Ok(())
+    }
+
+    /// Write a test case document (`docx`, `pdf`, `xlsx` or `html`) for `ids`.
+    /// `source`: "none" (steps only), "latest" (each test's last run) or "run:<id>".
+    pub async fn testdoc_export(
+        &self,
+        ids: Vec<String>,
+        source: &str,
+        format: &str,
+        path: &str,
+        zip_screenshots: bool,
+    ) -> CmdResult<crate::dto::TestDocSummary> {
+        use qa_core::testdoc;
+        let source = testdoc::DocSource::parse(source)
+            .ok_or_else(|| CommandError::msg(format!("Unknown source: {source}")))?;
+        let (root, template, name) = {
+            let guard = self.open.lock().await;
+            let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let m = &open.project.manifest;
+            (open.project.root.clone(), m.document.clone(), m.name.clone())
+        };
+        let project = qa_core::project::Project::open(&root).map_err(err)?;
+        let store = self.store().await?;
+        let (tests, missing) =
+            testdoc::collect(&store, &source, &ids, |id| project.load_test(id).ok()).await.map_err(err)?;
+        if tests.is_empty() {
+            return Err(CommandError::msg("None of these tests are in the project any more."));
+        }
+        let dest = Path::new(path);
+        if let Some(parent) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent).map_err(err)?;
+        }
+        let tpl = template.as_ref();
+        match format.to_ascii_lowercase().as_str() {
+            "docx" => {
+                std::fs::write(dest, testdoc::to_docx(&tests, tpl, &name).map_err(err)?).map_err(err)?
+            }
+            "xlsx" => testdoc::to_xlsx(dest, &tests, tpl, &name).map_err(err)?,
+            "html" => std::fs::write(dest, testdoc::to_html(&tests, tpl, &name)).map_err(err)?,
+            "pdf" => {
+                let html = testdoc::to_html(&tests, tpl, &name);
+                self.sidecar
+                    .call(&qa_protocol::DocPdfParams { html, path: path.into(), landscape: Some(true) })
+                    .await?;
+            }
+            other => return Err(CommandError::msg(format!("Unknown document format: {other}"))),
+        }
+        let screenshots = tests
+            .iter()
+            .filter_map(|t| t.result.as_ref())
+            .flat_map(|r| &r.steps)
+            .filter(|s| s.screenshot_path.as_deref().is_some_and(|p| Path::new(p).is_file()))
+            .count();
+        let mut zip_path = None;
+        if zip_screenshots && let Some(bytes) = testdoc::screenshots_zip(&tests).map_err(err)? {
+            let stem = dest
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "document".into());
+            let zp = dest.with_file_name(format!("{stem}-screenshots.zip"));
+            std::fs::write(&zp, bytes).map_err(err)?;
+            zip_path = Some(zp.to_string_lossy().into_owned());
+        }
+        Ok(crate::dto::TestDocSummary {
+            tests: u32::try_from(tests.len()).unwrap_or(u32::MAX),
+            with_results: u32::try_from(tests.iter().filter(|t| t.result.is_some()).count())
+                .unwrap_or(u32::MAX),
+            screenshots: u32::try_from(screenshots).unwrap_or(u32::MAX),
+            missing,
+            zip_path,
+        })
+    }
+
+    fn testrail_key_name(cfg: &qa_protocol::TestRailConfig) -> String {
+        cfg.secret_name.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "testrail_api_key".into())
+    }
+
+    /// TestRail settings and the API key from the keychain.
+    async fn testrail_client(
+        &self,
+    ) -> CmdResult<(qa_protocol::TestRailConfig, qa_core::testrail::TestRail, PathBuf)> {
+        let (cfg, root) =
+            {
+                let guard = self.open.lock().await;
+                let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+                let cfg =
+                    open.project.manifest.testrail.clone().ok_or_else(|| {
+                        CommandError::msg("Set up TestRail first (Integrations → TestRail).")
+                    })?;
+                (cfg, open.project.root.clone())
+            };
+        let key_name = qa_core::secrets::secret_key(&root, "_integrations", &Self::testrail_key_name(&cfg));
+        let key = KeychainStore.get(&key_name).map_err(err)?.unwrap_or_default();
+        let client = qa_core::testrail::TestRail::new(&cfg, &key).map_err(err)?;
+        Ok((cfg, client, root))
+    }
+
+    pub async fn testrail_get(&self) -> CmdResult<Option<crate::dto::TestRailDto>> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        Ok(open.project.manifest.testrail.as_ref().map(|c| {
+            let key = qa_core::secrets::secret_key(
+                &open.project.root,
+                "_integrations",
+                &Self::testrail_key_name(c),
+            );
+            crate::dto::TestRailDto {
+                url: c.url.clone(),
+                username: c.username.clone(),
+                project_id: u32::try_from(c.project_id.get()).unwrap_or(0),
+                suite_id: c.suite_id.and_then(|v| u32::try_from(v.get()).ok()),
+                section_id: c.section_id.and_then(|v| u32::try_from(v.get()).ok()),
+                has_key: KeychainStore.get(&key).ok().flatten().is_some_and(|v| !v.is_empty()),
+                api_key: None,
+            }
+        }))
+    }
+
+    pub async fn testrail_save(
+        &self,
+        input: crate::dto::TestRailDto,
+    ) -> CmdResult<Option<crate::dto::TestRailDto>> {
+        let nz = |v: u32| std::num::NonZeroU64::new(u64::from(v));
+        let project_id =
+            nz(input.project_id).ok_or_else(|| CommandError::msg("Enter the TestRail project id"))?;
+        let cfg = qa_protocol::TestRailConfig {
+            url: input.url.trim().trim_end_matches('/').to_string(),
+            username: input.username.trim().to_string(),
+            project_id,
+            suite_id: input.suite_id.and_then(nz),
+            section_id: input.section_id.and_then(nz),
+            secret_name: None,
+        };
+        let root = {
+            let mut guard = self.open.lock().await;
+            let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+            let mut m = open.project.manifest.clone();
+            m.testrail = Some(cfg.clone());
+            open.project.save_manifest(m).map_err(err)?;
+            open.project.root.clone()
+        };
+        if let Some(k) = input.api_key.filter(|k| !k.trim().is_empty()) {
+            let key = qa_core::secrets::secret_key(&root, "_integrations", &Self::testrail_key_name(&cfg));
+            KeychainStore.set(&key, k.trim()).map_err(err)?;
+        }
+        self.testrail_get().await
+    }
+
+    /// Create or update TestRail cases for these tests; new case ids are saved in the tests.
+    pub async fn testrail_send_cases(&self, ids: Vec<String>) -> CmdResult<crate::dto::TestRailCasesSent> {
+        let (cfg, client, root) = self.testrail_client().await?;
+        let project = qa_core::project::Project::open(&root).map_err(err)?;
+        let user = qa_core::runner::current_user();
+        let (mut created, mut updated, mut failed) = (0_u32, 0_u32, Vec::new());
+        for id in ids {
+            let Ok((_, case, rev)) = project.load_test_with_revision(&id) else {
+                failed.push(format!("{id}: not found"));
+                continue;
+            };
+            let linked = case.testrail_case.is_some();
+            match client.send_case(&cfg, &case).await {
+                Ok(_) if linked => updated += 1,
+                Ok(case_id) => {
+                    created += 1;
+                    let mut guard = self.open.lock().await;
+                    if let Some(open) = guard.as_mut() {
+                        let mut c = case.clone();
+                        c.testrail_case = u64::try_from(case_id).ok().and_then(std::num::NonZeroU64::new);
+                        if let Err(e) = open.project.save_test(&id, c, Some(&rev), &user) {
+                            failed.push(format!("{id}: created C{case_id} but could not save the link: {e}"));
+                        }
+                    }
+                }
+                Err(e) => failed.push(format!("{id}: {e}")),
+            }
+        }
+        Ok(crate::dto::TestRailCasesSent { created, updated, failed })
+    }
+
+    /// Send a run's results to a new TestRail run.
+    pub async fn testrail_send_run(&self, run_id: &str) -> CmdResult<qa_core::testrail::SentRun> {
+        let (cfg, client, root) = self.testrail_client().await?;
+        let store = self.store().await?;
+        let detail = store.run_detail(run_id).await.map_err(err)?;
+        let project = qa_core::project::Project::open(&root).map_err(err)?;
+        let mut cases = std::collections::BTreeMap::new();
+        for t in &detail.tests {
+            if let Ok((_, c)) = project.load_test(&t.test_id)
+                && let Some(id) = c.testrail_case
+            {
+                cases.insert(t.test_id.clone(), i64::try_from(id.get()).unwrap_or(0));
+            }
+        }
+        client.send_run(&cfg, &detail, &cases).await.map_err(err)
+    }
+
+    /// The project's document template, as JSON ("{}" when not set).
+    pub async fn doc_template_get(&self) -> CmdResult<String> {
+        let guard = self.open.lock().await;
+        let open = guard.as_ref().ok_or_else(|| CommandError::msg("No project is open"))?;
+        match &open.project.manifest.document {
+            Some(t) => serde_json::to_string(t).map_err(err),
+            None => Ok("{}".into()),
+        }
+    }
+
+    /// Save the document template (JSON) to `qastudio.yaml`.
+    pub async fn doc_template_save(&self, json: &str) -> CmdResult<()> {
+        let tpl: qa_protocol::DocTemplate =
+            serde_json::from_str(json).map_err(|e| CommandError::msg(format!("Invalid template: {e}")))?;
+        let mut guard = self.open.lock().await;
+        let open = guard.as_mut().ok_or_else(|| CommandError::msg("No project is open"))?;
+        let mut m = open.project.manifest.clone();
+        m.document = Some(tpl);
+        open.project.save_manifest(m).map_err(err)
     }
 
     pub async fn integrations_get(&self) -> CmdResult<ProjectIntegrationsDto> {

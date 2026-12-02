@@ -1,4 +1,11 @@
-import { useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { isNotAProject } from '@/project/actions';
 import { openNewProject } from '@/project/store';
@@ -26,6 +33,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  Send,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,7 +54,13 @@ import type { Status } from '@/ipc/bindings';
 import { focusTest, openProject, reloadProject, startRun } from '@/run/actions';
 import { StatusIcon } from '@/run/StatusIcon';
 import { useWorkspace } from '@/stores/workspace';
-import { createTest, exportSpec, importSpec } from '@/editor/actions';
+import {
+  CODE_FORMATS,
+  createTest,
+  exportSpec,
+  importSpec,
+  type CodeFormat,
+} from '@/editor/actions';
 import {
   allTestIds,
   bulkUpdate,
@@ -59,9 +73,13 @@ import {
   renameFolder,
   reorderFolder,
 } from '@/manage/actions';
+import { openTestDoc } from '@/manage/testDocStore';
+import { sendCasesToTestRail } from '@/manage/testrail';
+import { PANEL_EVENT, type PanelAction } from '@/lib/menu';
 import { startManualRun } from '@/manual/actions';
 import { openHistory } from '@/manage/historyStore';
 import { cn } from '@/lib/utils';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Credit } from '@/components/Credit';
 import {
   activeFilterCount,
@@ -253,6 +271,12 @@ function TestRow({
             <MenuItem disabled={e.archived} onSelect={() => void startManualRun(e.id)}>
               <ClipboardCheck /> Run manually
             </MenuItem>
+            <MenuItem onSelect={() => openTestDoc({ ids: [e.id] })}>
+              <FileText /> Test case document…
+            </MenuItem>
+            <MenuItem onSelect={() => void sendCasesToTestRail([e.id])}>
+              <Send /> Send to TestRail
+            </MenuItem>
             <MenuSeparator />
             <MenuItem onSelect={() => void cloneTest(e.id)}>
               <Copy /> Clone
@@ -393,6 +417,18 @@ function FolderRow({
               <Trash2 /> Delete{node.children.length > 0 ? ' (not empty)' : ''}
             </MenuItem>
             <MenuSeparator />
+            <MenuItem
+              disabled={!node.testIds.length}
+              onSelect={() => openTestDoc({ ids: node.testIds })}
+            >
+              <FileText /> Test case document…
+            </MenuItem>
+            <MenuItem
+              disabled={!node.testIds.length}
+              onSelect={() => void sendCasesToTestRail(node.testIds)}
+            >
+              <Send /> Send folder to TestRail
+            </MenuItem>
             <MenuItem
               disabled={!node.testIds.length}
               onSelect={() => void exportSheet(node.testIds, 'xlsx')}
@@ -655,11 +691,17 @@ function BulkBar({ setPrompt }: { setPrompt: (p: Prompt) => void }) {
             {allArchived ? 'Unarchive' : 'Archive'}
           </MenuItem>
           <MenuSeparator />
+          <MenuItem onSelect={() => openTestDoc({ ids: selected })}>Test case document…</MenuItem>
+          <MenuItem onSelect={() => void sendCasesToTestRail(selected)}>Send to TestRail</MenuItem>
           <MenuItem onSelect={() => void exportSheet(selected, 'xlsx')}>Export to Excel</MenuItem>
           <MenuItem onSelect={() => void exportSheet(selected, 'csv')}>Export to CSV</MenuItem>
-          <MenuItem onSelect={() => void exportSpec(selected, 'tests')}>
-            Export as Playwright
-          </MenuItem>
+          <MenuSeparator />
+          <MenuLabel>Export as code</MenuLabel>
+          {(Object.keys(CODE_FORMATS) as CodeFormat[]).map((f) => (
+            <MenuItem key={f} onSelect={() => void exportSpec(selected, 'tests', f)}>
+              {CODE_FORMATS[f].label}
+            </MenuItem>
+          ))}
         </MenuContent>
       </Menu>
       <Button
@@ -705,6 +747,31 @@ export function LeftPanel() {
     const sel = useWorkspace.getState().selected;
     return sel.length ? sel : allTestIds();
   };
+  // Menu bar items that need this panel (prompts, the search box).
+  useEffect(() => {
+    const onMenu = (e: Event) => {
+      const action = (e as CustomEvent<PanelAction>).detail;
+      if (action === 'open_project') return void pickProject();
+      if (!useWorkspace.getState().project) return;
+      const folders =
+        useWorkspace.getState().project?.tests.find((t) => t.id === useWorkspace.getState().focused)
+          ?.folders ?? [];
+      if (action === 'new_test') {
+        ask({
+          label: `New test${folders.length ? ` in ${folders.join('/')}` : ''}`,
+          submit: (v) => void createTest(v, folders),
+        });
+      } else if (action === 'new_folder') {
+        ask({ label: 'New folder (under tests/)', submit: (v) => void createFolder([], v) });
+      } else if (action === 'find') {
+        const input = document.getElementById('tree-search') as HTMLInputElement | null;
+        input?.focus();
+        input?.select();
+      }
+    };
+    window.addEventListener(PANEL_EVENT, onMenu);
+    return () => window.removeEventListener(PANEL_EVENT, onMenu);
+  });
 
   return (
     <aside className="flex h-full flex-col">
@@ -757,7 +824,9 @@ export function LeftPanel() {
                 <MenuItem onSelect={() => void importSheet(focusedFolders)}>
                   From CSV / Excel…
                 </MenuItem>
-                <MenuItem onSelect={() => void importSpec()}>From Playwright .spec.ts…</MenuItem>
+                <MenuItem onSelect={() => void importSpec()}>
+                  From Playwright .spec.ts or Gherkin .feature…
+                </MenuItem>
               </MenuContent>
             </Menu>
             <Menu>
@@ -770,20 +839,30 @@ export function LeftPanel() {
               </Hint>
               <MenuContent>
                 <MenuLabel>{selectedCount ? `${selectedCount} selected` : 'All tests'}</MenuLabel>
+                <MenuItem onSelect={() => openTestDoc({ ids: exportIds() })}>
+                  Test case document (Word, PDF)…
+                </MenuItem>
+                <MenuSeparator />
                 <MenuItem onSelect={() => void exportSheet(exportIds(), 'xlsx')}>
                   To Excel (.xlsx)…
                 </MenuItem>
                 <MenuItem onSelect={() => void exportSheet(exportIds(), 'csv')}>To CSV…</MenuItem>
-                <MenuItem
-                  onSelect={() =>
-                    void exportSpec(
-                      exportIds(),
-                      project.name.replace(/[^\w-]+/g, '-').toLowerCase(),
-                    )
-                  }
-                >
-                  As Playwright .spec.ts…
-                </MenuItem>
+                <MenuSeparator />
+                <MenuLabel>As code</MenuLabel>
+                {(Object.keys(CODE_FORMATS) as CodeFormat[]).map((f) => (
+                  <MenuItem
+                    key={f}
+                    onSelect={() =>
+                      void exportSpec(
+                        exportIds(),
+                        project.name.replace(/[^\w-]+/g, '-').toLowerCase(),
+                        f,
+                      )
+                    }
+                  >
+                    {CODE_FORMATS[f].label}…
+                  </MenuItem>
+                ))}
               </MenuContent>
             </Menu>
             <Hint label="Reload test files from disk">
@@ -856,6 +935,7 @@ export function LeftPanel() {
               <Input
                 value={filters.query}
                 onChange={(e) => setQuery(e.target.value)}
+                id="tree-search"
                 placeholder="Search title, id, tag, requirement"
                 className="h-8 pl-8 text-xs"
                 aria-label="Search tests"
@@ -922,7 +1002,11 @@ export function LeftPanel() {
           </div>
         </div>
       )}
-      <div className="border-t px-3 py-1 text-[10px]" data-testid="credit">
+      <div
+        className="flex items-center justify-between gap-2 border-t px-3 py-1.5 text-[10px]"
+        data-testid="credit"
+      >
+        <BrandLogo size="sm" />
         <Credit />
       </div>
     </aside>

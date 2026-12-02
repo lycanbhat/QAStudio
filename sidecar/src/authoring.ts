@@ -1,6 +1,6 @@
 /** Element picker, locator suggestions and the recorder (sidecar side). */
 import { randomUUID } from 'node:crypto';
-import type { BrowserContext, Page } from 'playwright-core';
+import type { BrowserContext, Frame, Page } from 'playwright-core';
 import type { ElementInfo, Locator, LocatorSuggestion, ResultOf, Step } from '@qastudio/protocol';
 import { qasPageScript } from './injected/pageScript.ts';
 import { toPlaywright } from './executor/locator.ts';
@@ -21,6 +21,8 @@ interface RecordPayload {
   kind: 'click' | 'dblclick' | 'rightClick' | 'fill' | 'select' | 'check' | 'uncheck' | 'press';
   value?: string;
   candidates: Locator[];
+  /** Set by the sidecar: iframe selectors from the top page down to the frame it came from. */
+  frame?: string[];
 }
 
 const stripNth = (l: Locator): Locator => {
@@ -29,14 +31,69 @@ const stripNth = (l: Locator): Locator => {
   return copy;
 };
 
+/**
+ * A selector for an <iframe>, unique in its parent document. Runs in the parent frame.
+ * Prefers id, name and title; falls back to the iframe's position.
+ */
+function iframeSelector(el: Element): string {
+  const doc = el.ownerDocument;
+  const frames = Array.from(doc.querySelectorAll('iframe, frame'));
+  const tag = el.tagName.toLowerCase();
+  const unique = (sel: string) => {
+    try {
+      return doc.querySelectorAll(sel).length === 1;
+    } catch {
+      return false;
+    }
+  };
+  const generated = /\d{4,}|[a-f0-9]{8,}|^(:r|ember|react|mui|css-)/i;
+  const cands: string[] = [];
+  if (el.id && !generated.test(el.id)) cands.push(`#${CSS.escape(el.id)}`);
+  for (const attr of ['name', 'title', 'data-testid', 'aria-label']) {
+    const v = el.getAttribute(attr);
+    if (v && v.length <= 80 && !generated.test(v)) cands.push(`${tag}[${attr}="${CSS.escape(v)}"]`);
+  }
+  const src = el.getAttribute('src');
+  if (src) {
+    try {
+      const u = new URL(src, doc.baseURI);
+      const key = u.origin === location.origin ? u.pathname : u.host + u.pathname;
+      if (key.length > 1 && key.length <= 120) cands.push(`${tag}[src*="${CSS.escape(key)}"]`);
+    } catch {
+      /* not a URL */
+    }
+  }
+  for (const c of cands) if (unique(c)) return c;
+  return `${tag} >> nth=${Math.max(0, frames.indexOf(el))}`;
+}
+
+/** iframe selectors from the top page down to `frame`; empty for the main frame. */
+export async function framePath(frame: Frame): Promise<string[]> {
+  const path: string[] = [];
+  let f: Frame | null = frame;
+  while (f?.parentFrame()) {
+    const el = await f.frameElement();
+    path.unshift(await el.evaluate(iframeSelector));
+    await el.dispose();
+    f = f.parentFrame();
+  }
+  return path;
+}
+
 /** Install the page script and the recorder binding on a fresh context (before pages exist). */
 export async function installPageScript(
   context: BrowserContext,
   onRecord: (page: Page, p: RecordPayload) => void,
+  log?: Logger,
 ): Promise<void> {
   await context.addInitScript(PAGE_SCRIPT);
-  await context.exposeBinding('__qasRecord', (source, payload: RecordPayload) => {
-    if (source.frame === source.page.mainFrame()) onRecord(source.page, payload);
+  await context.exposeBinding('__qasRecord', async (source, payload: RecordPayload) => {
+    if (source.frame === source.page.mainFrame()) return onRecord(source.page, payload);
+    try {
+      onRecord(source.page, { ...payload, frame: await framePath(source.frame) });
+    } catch (e) {
+      log?.debug(`recorder: could not locate the iframe: ${String(e)}`);
+    }
   });
 }
 
@@ -153,8 +210,9 @@ export async function suggestAt(
 export async function countLocator(
   page: Page,
   locator: Locator,
+  frame?: string[],
 ): Promise<ResultOf<'locator.count'>> {
-  const loc = toPlaywright(page, locator);
+  const loc = toPlaywright(page, locator, frame);
   const count = await loc.count().catch(() => 0);
   const boxes = (
     await Promise.all(
@@ -169,6 +227,85 @@ export async function countLocator(
   return { count, boxes };
 }
 
+/** What a locator points at, in words: `"Email"`, `button "Save"`. */
+function nameOfTarget(l: Locator | undefined): string {
+  if (!l) return 'the page';
+  switch (l.by) {
+    case 'role':
+      return l.name !== undefined ? `"${l.name}"` : `the ${l.role}`;
+    case 'testId':
+      return `"${l.testId}"`;
+    case 'css':
+    case 'xpath':
+      return 'the element';
+    default:
+      return `"${l.text}"`;
+  }
+}
+
+const SECRET = /password|secret|token|pin\b|cvv|cvc/i;
+const isSecretTarget = (l: Locator | undefined) => !!l && SECRET.test(JSON.stringify(l));
+
+/** A short path for messages: `/dashboard.html`, or the host for another site's home page. */
+function shortUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const path = `${u.pathname}${u.search}`;
+    return path === '/' ? u.host : path.length > 60 ? `${path.slice(0, 57)}…` : path;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * The expected result recorded with a step, from simple rules (no AI, nothing leaves the
+ * machine). Clicks get one only when they lead to a new page (see `pageNavigated`).
+ */
+export function expectedFor(step: Omit<Step, 'id'>): string | undefined {
+  const t = nameOfTarget(step.target);
+  const v = step.value ?? '';
+  switch (step.action) {
+    case 'navigate':
+      return v ? `The ${shortUrl(v)} page opens` : undefined;
+    case 'fill':
+    case 'type':
+      if (!v) return `${t} is empty`;
+      return isSecretTarget(step.target) ? `${t} is filled in (hidden)` : `${t} contains "${v}"`;
+    case 'selectOption':
+      return `${t} shows "${v}"`;
+    case 'check':
+      return `${t} is checked`;
+    case 'uncheck':
+      return `${t} is not checked`;
+    default:
+      return undefined;
+  }
+}
+
+/** Unique CSS and XPath of the first element `locator` matches (in `frame`). */
+export async function selectorsOf(
+  page: Page,
+  locator: Locator,
+  frame?: string[],
+): Promise<ResultOf<'locator.selectors'>> {
+  const loc = toPlaywright(page, locator, frame);
+  const count = await loc.count().catch(() => 0);
+  if (!count) return { count };
+  await ensureScript(page);
+  const r = await loc
+    .first()
+    .evaluate((el) => {
+      const qas = (
+        window as unknown as {
+          __qas?: { selectorsFor(e: Element): { css: string; xpath: string } };
+        }
+      ).__qas;
+      return qas ? qas.selectorsFor(el) : null;
+    })
+    .catch(() => null);
+  return r ? { count, css: r.css, xpath: r.xpath } : { count };
+}
+
 /** Turns recorder payloads into steps, coalescing typing and double-clicks. */
 export class Recorder {
   active = false;
@@ -178,6 +315,10 @@ export class Recorder {
   private n = 0;
   /** Recently emitted steps (for coalescing). */
   private recent: { key: string; action: Step['action']; t: number }[] = [];
+  /** Fill in expected results while recording. */
+  private expected = true;
+  /** The last step sent, so a page change right after a click can complete it. */
+  private last: { step: Step; t: number } | null = null;
 
   constructor(sessionId: string, peer: Peer, log: Logger) {
     this.sessionId = sessionId;
@@ -185,9 +326,11 @@ export class Recorder {
     this.log = log;
   }
 
-  start(): void {
+  start(opts: { expectedResults?: boolean } = {}): void {
     this.active = true;
     this.recent = [];
+    this.last = null;
+    this.expected = opts.expectedResults ?? true;
   }
 
   stop(): void {
@@ -201,11 +344,30 @@ export class Recorder {
   private emit(step: Omit<Step, 'id'>, replaceCount = 0): void {
     if (!this.active) return;
     const full = { id: this.id(), ...step } as Step;
-    const key = step.target ? JSON.stringify(step.target) : '';
+    if (this.expected && !full.expected) {
+      const e = expectedFor(full);
+      if (e) full.expected = e;
+    }
+    this.last = { step: full, t: Date.now() };
+    const key = step.target ? JSON.stringify([step.frame ?? [], step.target]) : '';
     this.recent.splice(this.recent.length - replaceCount, replaceCount);
     this.recent.push({ key, action: step.action, t: Date.now() });
     this.recent = this.recent.slice(-5);
     this.peer.notify('recorder.step', { sessionId: this.sessionId, step: full, replaceCount });
+  }
+
+  /**
+   * The main frame moved to `url`. If the step just recorded was a click or key press, the
+   * new page is its expected result.
+   */
+  pageNavigated(url: string): void {
+    const l = this.last;
+    if (!this.active || !this.expected || !l || l.step.expected) return;
+    if (Date.now() - l.t > 3000) return;
+    if (!['click', 'dblclick', 'press'].includes(l.step.action)) return;
+    const step = { ...l.step, expected: `The ${shortUrl(url)} page opens` };
+    this.last = { step, t: l.t };
+    this.peer.notify('recorder.step', { sessionId: this.sessionId, step, replaceCount: 1 });
   }
 
   /** Navigation the user started from the app (URL bar, back/forward/reload). */
@@ -222,8 +384,13 @@ export class Recorder {
     }
     // Fallbacks: up to two other unique locators using different strategies.
     const fallbacks = rest.filter((l) => l.nth === undefined && l.by !== target?.by).slice(0, 2);
-    const base = { ...(target ? { target } : {}), ...(fallbacks.length ? { fallbacks } : {}) };
-    const key = target ? JSON.stringify(target) : '';
+    const frame = p.frame?.length ? { frame: p.frame } : {};
+    const base = {
+      ...(target ? { target } : {}),
+      ...frame,
+      ...(fallbacks.length ? { fallbacks } : {}),
+    };
+    const key = target ? JSON.stringify([p.frame ?? [], target]) : '';
     const last = this.recent.at(-1);
     const now = Date.now();
     switch (p.kind) {

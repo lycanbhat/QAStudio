@@ -3,7 +3,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { Locator, Step, TestCase } from '@qastudio/protocol';
-import { locatorCode, stepCode, stepLabel, toSpec } from '../src/index.ts';
+import {
+  cssToXPath,
+  locatorCode,
+  stepCode,
+  stepLabel,
+  toCss,
+  toSpec,
+  toXPath,
+  xpathLiteral,
+} from '../src/index.ts';
 
 const here = new URL('.', import.meta.url).pathname;
 
@@ -80,6 +89,31 @@ describe('stepCode', () => {
       `await expect(page.getByLabel('Email')).toHaveValue('a');`,
     ]);
     expect(() => s({ action: 'click' })).toThrow('needs a target');
+  });
+
+  it('reaches into iframes with frameLocator', () => {
+    expect(
+      s({
+        action: 'fill',
+        frame: ['#payment', "iframe[name='card']"],
+        target: { by: 'label', text: 'Card number' },
+        fallbacks: [{ by: 'css', selector: '#number' }],
+        value: '4111',
+      }),
+    ).toEqual([
+      `// fallbacks: page.frameLocator('#payment').frameLocator('iframe[name=\\'card\\']').locator('#number')`,
+      `await page.frameLocator('#payment').frameLocator('iframe[name=\\'card\\']').getByLabel('Card number').fill('4111');`,
+    ]);
+    expect(
+      s({
+        action: 'assert',
+        frame: ['#payment'],
+        target: { by: 'role', role: 'status' },
+        assert: { type: 'textEquals', value: 'Paid' },
+      }),
+    ).toEqual([
+      `await expect(page.frameLocator('#payment').getByRole('status')).toHaveText('Paid');`,
+    ]);
   });
 });
 
@@ -239,5 +273,28 @@ describe('variables', () => {
     expect(code).toContain(`toHaveScreenshot('dashboard.png'`);
     expect(code).toContain(`Accessibility scan (#app)`);
     expect(code).toContain(`Performance check`);
+  });
+});
+
+describe('selectors', () => {
+  it('quotes XPath literals', () => {
+    expect(xpathLiteral('a')).toBe(`'a'`);
+    expect(xpathLiteral(`it's`)).toBe(`"it's"`);
+    expect(xpathLiteral(`it's "x"`)).toBe(`concat('it', "'", 's "x"')`);
+  });
+  it('turns simple CSS into XPath and refuses the rest', () => {
+    expect(cssToXPath('#email')).toBe(`//*[@id='email']`);
+    expect(cssToXPath('form > input[name="q"].big')).toBe(
+      `//form/input[@name='q'][contains(concat(' ', normalize-space(@class), ' '), ' big ')]`,
+    );
+    expect(cssToXPath('li:nth-child(2)')).toBeNull();
+  });
+  it('gives CSS only where CSS can express the locator', () => {
+    expect(toCss({ by: 'testId', testId: 'x' })).toBe('[data-testid="x"]');
+    expect(toCss({ by: 'placeholder', text: 'Search', exact: true })).toBe(
+      '[placeholder="Search"]',
+    );
+    expect(toCss({ by: 'role', role: 'button', name: 'Go' })).toBeNull();
+    expect(toXPath({ by: 'testId', testId: 'x', nth: 1 })).toBe(`(//*[@data-testid='x'])[2]`);
   });
 });

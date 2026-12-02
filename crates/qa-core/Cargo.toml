@@ -29,6 +29,8 @@ calamine.workspace = true
 rust_xlsxwriter.workspace = true
 keyring.workspace = true
 uuid.workspace = true
+chrono.workspace = true
+iana-time-zone.workspace = true
 sqlx.workspace = true
 specta = { workspace = true, optional = true }
 

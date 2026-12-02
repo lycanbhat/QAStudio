@@ -89,6 +89,9 @@ mod tests {
             finished_at: Some(2100.0),
             duration_ms: Some(2000.0),
             created_by: "scheduler".into(),
+            os: None,
+            time_zone: None,
+            browser_version: None,
         }
     }
 

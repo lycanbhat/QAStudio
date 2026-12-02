@@ -150,7 +150,7 @@ export class Session {
     const context = await browser.newContext(ctxOpts);
     // Install before the first page exists so every document gets it.
     let session: Session | null = null;
-    await installPageScript(context, (_page, payload) => session?.recorder.onPayload(payload));
+    await installPageScript(context, (_page, payload) => session?.recorder.onPayload(payload), log);
     const page = await context.newPage();
     const cdp = type === 'chromium' ? await context.newCDPSession(page) : null;
     const s = new Session(ids, { context, page, cdp }, peer, log);
@@ -199,7 +199,9 @@ export class Session {
       });
     }
     this.page.on('framenavigated', (f) => {
-      if (f === this.page.mainFrame()) void this.emitNavigated();
+      if (f !== this.page.mainFrame()) return;
+      void this.emitNavigated();
+      if (this.recorder.active) this.recorder.pageNavigated(f.url());
     });
     this.page.on('domcontentloaded', () =>
       this.peer.notify('page.loadState', { sessionId, state: 'domcontentloaded' }),

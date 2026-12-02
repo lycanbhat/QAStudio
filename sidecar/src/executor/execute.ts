@@ -6,7 +6,7 @@ import { sendApiRequest } from '../api.ts';
 import { IMPACT_RANK, scanA11y } from '../a11y.ts';
 import { measurePerf } from '../perf.ts';
 import { StepFailure, classify, shortMessage } from './errors.ts';
-import { describeLocator, toPlaywright } from './locator.ts';
+import { describeIn, toPlaywright } from './locator.ts';
 import { runAssertion } from './assertions.ts';
 
 const HEAL_POLL_MS = 100;
@@ -63,13 +63,16 @@ interface Resolved {
  */
 async function resolveTarget(page: Page, step: Step, timeoutMs: number): Promise<Resolved | null> {
   if (!step.target) return null;
-  const primary = { loc: toPlaywright(page, step.target), label: describeLocator(step.target) };
+  const primary = {
+    loc: toPlaywright(page, step.target, step.frame),
+    label: describeIn(step.target, step.frame),
+  };
   if (!step.fallbacks?.length) return primary;
   const candidates: Array<{ loc: PwLocator; label: string; index?: number }> = [
     primary,
     ...step.fallbacks.map((l: Locator, index) => ({
-      loc: toPlaywright(page, l),
-      label: describeLocator(l),
+      loc: toPlaywright(page, l, step.frame),
+      label: describeIn(l, step.frame),
       index,
     })),
   ];
@@ -392,10 +395,10 @@ export async function executeStep(env: ExecuteEnv): Promise<StepResult> {
     let visualActualPath: string | undefined;
     if (step.assert) {
       const at = step.assert.target
-        ? toPlaywright(page, step.assert.target)
+        ? toPlaywright(page, step.assert.target, step.frame)
         : (target?.loc ?? null);
       const label = step.assert.target
-        ? describeLocator(step.assert.target)
+        ? describeIn(step.assert.target, step.frame)
         : (target?.label ?? null);
       if (step.assert.type === 'screenshotMatch' && context.artifactDir) {
         const safeId = step.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);

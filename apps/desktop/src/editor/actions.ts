@@ -3,6 +3,7 @@ import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialo
 import type { Step } from '@qastudio/protocol';
 import { commands, errorMessage } from '@/ipc';
 import { useApp } from '@/stores/app';
+import { useSettings } from '@/stores/settings';
 import { useWorkspace } from '@/stores/workspace';
 import { useEvidence } from '@/evidence/store';
 import { reloadProject } from '@/run/actions';
@@ -76,18 +77,53 @@ export async function createTest(
   }
 }
 
-export async function exportSpec(testIds: string[], suggestedName: string): Promise<void> {
+export type CodeFormat = 'playwright' | 'gherkin' | 'cypress' | 'selenium-python' | 'selenium-java';
+
+/** Export formats: label, file name for a base name, and file extension. */
+export const CODE_FORMATS: Record<
+  CodeFormat,
+  { label: string; file: (base: string) => string; ext: string }
+> = {
+  playwright: { label: 'Playwright (.spec.ts)', file: (b) => `${b}.spec.ts`, ext: 'ts' },
+  gherkin: { label: 'Gherkin / BDD (.feature)', file: (b) => `${b}.feature`, ext: 'feature' },
+  cypress: { label: 'Cypress (.cy.js)', file: (b) => `${b}.cy.js`, ext: 'js' },
+  'selenium-python': {
+    label: 'Selenium Python (pytest)',
+    file: (b) => `test_${b.replace(/-/g, '_')}.py`,
+    ext: 'py',
+  },
+  'selenium-java': {
+    label: 'Selenium Java (JUnit 5)',
+    file: (b) =>
+      `${
+        b
+          .split(/[^A-Za-z0-9]+/)
+          .filter(Boolean)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join('')
+          .replace(/^(\d)/, 'Qa$1') || 'QaStudio'
+      }Test.java`,
+    ext: 'java',
+  },
+};
+
+export async function exportSpec(
+  testIds: string[],
+  suggestedName: string,
+  format: CodeFormat = 'playwright',
+): Promise<void> {
   if (!testIds.length) return;
   if (useEditor.getState().dirty) await saveDraft();
+  const f = CODE_FORMATS[format];
   const path = await saveDialog({
-    title: 'Export Playwright test',
-    defaultPath: `${suggestedName}.spec.ts`,
-    filters: [{ name: 'Playwright test', extensions: ['ts'] }],
+    title: `Export as ${f.label}`,
+    defaultPath: f.file(suggestedName),
+    filters: [{ name: f.label, extensions: [f.ext] }],
   });
   if (!path) return;
   try {
-    await commands.specExport(testIds, path);
-    log('info', `Exported ${testIds.length} test(s) to ${path}`);
+    await commands.specExport(testIds, path, format);
+    log('info', `Exported ${testIds.length} test(s) as ${f.label} to ${path}`);
   } catch (e) {
     log('error', `Export failed: ${errorMessage(e)}`);
   }
@@ -95,8 +131,10 @@ export async function exportSpec(testIds: string[], suggestedName: string): Prom
 
 export async function importSpec(): Promise<void> {
   const path = await openDialog({
-    title: 'Import Playwright test',
-    filters: [{ name: 'Playwright test', extensions: ['ts', 'js', 'mjs'] }],
+    title: 'Import Playwright test or Gherkin feature',
+    filters: [
+      { name: 'Playwright test or Gherkin feature', extensions: ['ts', 'js', 'mjs', 'feature'] },
+    ],
   });
   if (typeof path !== 'string') return;
   try {
@@ -153,10 +191,20 @@ export async function startRecording(): Promise<void> {
     if (ed.draft && ed.draft.steps.length === 0) {
       const url = useApp.getState().preview.url || baseUrl || '';
       if (url && url !== 'about:blank') {
-        ed.applyRecorded({ id: 'start', action: 'navigate', value: url } as Step, 0, baseUrl);
+        const expected = useSettings.getState().recordExpected ? pageOpens(url) : undefined;
+        ed.applyRecorded(
+          {
+            id: 'start',
+            action: 'navigate',
+            value: url,
+            ...(expected ? { expected } : {}),
+          } as Step,
+          0,
+          baseUrl,
+        );
       }
     }
-    await commands.recorderStart();
+    await commands.recorderStart(useSettings.getState().recordExpected);
     useEditor.getState().setRecording(true);
     useWorkspace.getState().setBottomTab('steps');
     log('info', 'Recording: interact with the preview. Use the picker to add assertions.');
@@ -168,4 +216,15 @@ export async function startRecording(): Promise<void> {
 export async function stopRecording(): Promise<void> {
   await commands.recorderStop().catch(() => undefined);
   useEditor.getState().setRecording(false);
+}
+
+/** "The /login page opens": same wording as the recorder's expected results. */
+function pageOpens(url: string): string {
+  try {
+    const u = new URL(url);
+    const path = `${u.pathname}${u.search}`;
+    return `The ${path === '/' ? u.host : path} page opens`;
+  } catch {
+    return `The ${url} page opens`;
+  }
 }

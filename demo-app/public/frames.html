@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QA Demo — Frames</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <script src="/nav.js"></script>
+    <main>
+      <section class="card">
+        <h1>Checkout</h1>
+        <p>The card form is in an iframe, like most payment providers.</p>
+        <iframe
+          id="payment"
+          title="Payment"
+          src="/frame-card.html"
+          style="width: 100%; height: 260px; border: 1px solid #ccd; border-radius: 8px"
+        ></iframe>
+      </section>
+      <section class="card">
+        <h2>Rate your order</h2>
+        <p>This widget uses shadow DOM.</p>
+        <qa-rating></qa-rating>
+      </section>
+    </main>
+    <script>
+      customElements.define(
+        'qa-rating',
+        class extends HTMLElement {
+          connectedCallback() {
+            const root = this.attachShadow({ mode: 'open' });
+            root.innerHTML = `
+              <style>button { margin-right: 6px; padding: 6px 10px; }</style>
+              <div role="group" aria-label="Rating">
+                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}">${n} star${n > 1 ? 's' : ''}</button>`).join('')}
+              </div>
+              <p role="status" data-testid="rating-result"></p>`;
+            root.querySelector('[role=group]').addEventListener('click', (e) => {
+              const n = e.target.closest('button')?.dataset.n;
+              if (n) root.querySelector('[role=status]').textContent = `You rated ${n} out of 5`;
+            });
+          }
+        },
+      );
+    </script>
+  </body>
+</html>

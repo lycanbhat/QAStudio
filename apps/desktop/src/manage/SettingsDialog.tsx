@@ -30,6 +30,7 @@ export function SettingsDialog() {
   const tab = useSettings((s) => s.tab);
   const theme = useSettings((s) => s.theme);
   const autosave = useSettings((s) => s.autosave);
+  const recordExpected = useSettings((s) => s.recordExpected);
   const browser = useApp((s) => s.browser);
   const sidecar = useApp((s) => s.sidecar);
 
@@ -139,6 +140,19 @@ export function SettingsDialog() {
                     onChange={(e) => useSettings.getState().setAutosave(e.target.checked)}
                   />
                   Auto-save valid test edits after idle (crash-safe recovery always active)
+                </label>
+              </div>
+
+              <div className="rounded-md border p-3">
+                <div className="mb-1.5 font-medium">Recording</div>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={recordExpected}
+                    onChange={(e) => useSettings.getState().setRecordExpected(e.target.checked)}
+                  />
+                  Fill in an expected result for each recorded step (e.g. "Email" contains
+                  "ada@example.com", or the page that opens after a click)
                 </label>
               </div>
 
