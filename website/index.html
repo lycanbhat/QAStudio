@@ -960,6 +960,16 @@
       }
 
       /* Compare */
+      .tag-new {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 6px;
+        border: 1px solid var(--accent);
+        border-radius: 999px;
+        color: var(--accent);
+        font: 400 10px/16px var(--mono);
+        vertical-align: 1px;
+      }
       .tbl {
         overflow-x: auto;
         border-top: 1px solid var(--line-2);
@@ -1879,8 +1889,9 @@
         <div>
           <h2>How it <em>compares.</em></h2>
           <p>
-            Each of these is a great tool for what it does. Most specialise in either authoring
-            automation or managing test cases. QA Studio does both in one free desktop app.
+            Each of these is a great tool for what it does. Most specialise in authoring automation,
+            documenting test cases or managing them. QA Studio does all three in one free desktop
+            app, and 1.2 adds test case documents, TestRail, iframes and more.
           </p>
         </div>
       </div>
@@ -1895,6 +1906,7 @@
               <th>Playwright Test<small>code-first</small></th>
               <th>Katalon Studio<small>low-code</small></th>
               <th>TestRail<small>management</small></th>
+              <th>TestCase Studio<small>step recorder</small></th>
             </tr>
           </thead>
           <tbody>
@@ -1906,6 +1918,7 @@
               <td><i class="h"></i></td>
               <td><i class="y"></i></td>
               <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
             </tr>
             <tr>
               <td>Edit steps visually (no code)</td>
@@ -1915,6 +1928,7 @@
               <td><i class="o"></i></td>
               <td><i class="y"></i></td>
               <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
             </tr>
             <tr>
               <td>Live browser preview inside the tool</td>
@@ -1922,6 +1936,7 @@
               <td><i class="o"></i></td>
               <td><i class="y"></i></td>
               <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
               <td><i class="o"></i></td>
               <td><i class="o"></i></td>
             </tr>
@@ -1933,6 +1948,7 @@
               <td><i class="o"></i></td>
               <td><i class="h"></i></td>
               <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
             </tr>
             <tr>
               <td>Test case management &amp; requirement coverage</td>
@@ -1942,6 +1958,7 @@
               <td><i class="o"></i></td>
               <td><i class="h"></i></td>
               <td><i class="y"></i></td>
+              <td><i class="o"></i></td>
             </tr>
             <tr>
               <td>Chromium, Firefox &amp; WebKit</td>
@@ -1951,6 +1968,7 @@
               <td><i class="y"></i></td>
               <td><i class="y"></i></td>
               <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
             </tr>
             <tr>
               <td>Video, trace, network &amp; console evidence</td>
@@ -1960,6 +1978,7 @@
               <td><i class="y"></i></td>
               <td><i class="h"></i></td>
               <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
             </tr>
             <tr>
               <td>Built-in API, accessibility &amp; performance checks</td>
@@ -1968,6 +1987,7 @@
               <td><i class="h"></i></td>
               <td><i class="h"></i></td>
               <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
               <td><i class="o"></i></td>
             </tr>
             <tr>
@@ -1978,6 +1998,7 @@
               <td><i class="h"></i></td>
               <td><i class="h"></i></td>
               <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
             </tr>
             <tr>
               <td>Tests as readable files in your Git repo</td>
@@ -1986,6 +2007,7 @@
               <td><i class="y"></i></td>
               <td><i class="y"></i></td>
               <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
               <td><i class="o"></i></td>
             </tr>
             <tr>
@@ -1996,6 +2018,7 @@
               <td><i class="y"></i></td>
               <td><i class="o"></i></td>
               <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
             </tr>
             <tr>
               <td>CI command line &amp; JUnit reports</td>
@@ -2005,6 +2028,7 @@
               <td><i class="y"></i></td>
               <td><i class="h"></i></td>
               <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
             </tr>
             <tr>
               <td>One-click bug reports (Jira, GitHub, Azure, Linear)</td>
@@ -2012,6 +2036,80 @@
               <td><i class="o"></i></td>
               <td><i class="h"></i></td>
               <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
+            </tr>
+            <tr class="new">
+              <td>Record inside iframes &amp; shadow DOM <span class="tag-new">1.2</span></td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+            </tr>
+            <tr class="new">
+              <td>Expected results filled in while recording <span class="tag-new">1.2</span></td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
+            </tr>
+            <tr class="new">
+              <td>CSS &amp; XPath for every step <span class="tag-new">1.2</span></td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="y"></i></td>
+            </tr>
+            <tr class="new">
+              <td>
+                Test case documents (Word, PDF, Excel) with step screenshots
+                <span class="tag-new">1.2</span>
+              </td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+            </tr>
+            <tr class="new">
+              <td>Export to Selenium, Cypress &amp; Gherkin <span class="tag-new">1.2</span></td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+            </tr>
+            <tr class="new">
+              <td>Gherkin / BDD support <span class="tag-new">1.2</span></td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="y"></i></td>
+              <td><i class="h"></i></td>
+            </tr>
+            <tr class="new">
+              <td>TestRail integration <span class="tag-new">1.2</span></td>
+              <td class="me"><i class="y"></i></td>
+              <td><i class="o"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="h"></i></td>
+              <td><i class="y"></i></td>
               <td><i class="y"></i></td>
               <td><i class="y"></i></td>
             </tr>
@@ -2023,6 +2121,7 @@
               <td class="t">TS, JS, Python, Java, .NET</td>
               <td class="t">Optional</td>
               <td class="t">n/a</td>
+              <td class="t">None</td>
             </tr>
             <tr>
               <td>Price</td>
@@ -2032,6 +2131,7 @@
               <td class="t">Free</td>
               <td class="t">Free tier + paid</td>
               <td class="t">Paid</td>
+              <td class="t">Free + paid Premium</td>
             </tr>
           </tbody>
         </table>
@@ -2041,7 +2141,7 @@
         <span><i class="h"></i>Partial, via plugins, add-ons or paid tiers</span>
         <span><i class="o"></i>Not available</span>
         <span class="note"
-          >Based on each product's public documentation as of November 2026. Products change often,
+          >Based on each product's public documentation as of December 2026. Products change often,
           so check the vendor's site for the latest. All trademarks belong to their owners.</span
         >
       </div>
