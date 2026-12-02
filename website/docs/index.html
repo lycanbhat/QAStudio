@@ -906,8 +906,10 @@
                 <tr>
                   <td>Top bar</td>
                   <td>
-                    Environment, browser and device pickers, <b>Run</b>, <b>Record</b>, your app's
-                    start button, plans, variables, integrations and settings.
+                    Environment, variables (<b>{ }</b>), browser and device pickers, <b>Run</b>,
+                    <b>Record</b>, your app's start button, plans, integrations and settings. On
+                    macOS it sits in the title bar, next to the window buttons, and every action is
+                    also in the menu bar.
                   </td>
                 </tr>
                 <tr>
@@ -1918,6 +1920,12 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
               </tbody>
             </table>
           </div>
+          <div class="callout">
+            <b>Elements inside iframes</b>
+            Add <code>frame</code> to the step with the selector of each iframe, from the top page
+            down, for example <code>frame: ['#payment']</code>. Recording fills it in. Elements
+            inside web components (open shadow DOM) need nothing extra.
+          </div>
         </article>
 
         <article id="ref-assertions">
@@ -1985,12 +1993,87 @@ qastudio report &lt;run-id&gt; --pdf report.pdf   <span class="c"># report on an
                   <td>Open Settings</td>
                 </tr>
                 <tr>
+                  <td><kbd>⌘/Ctrl</kbd> + <kbd>Z</kbd></td>
+                  <td>Undo a step change (outside text fields)</td>
+                </tr>
+                <tr>
+                  <td>
+                    <kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>Z</kbd> · <kbd>Ctrl</kbd> + <kbd>Y</kbd>
+                  </td>
+                  <td>Redo</td>
+                </tr>
+                <tr>
                   <td><kbd>Esc</kbd></td>
                   <td>Cancel the element picker</td>
                 </tr>
                 <tr>
                   <td><kbd>⌘/Ctrl</kbd>-click · <kbd>Shift</kbd>-click</td>
                   <td>Select several tests</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>macOS menu bar</h3>
+          <p>
+            On macOS every action is also in the menu bar (File, Edit, Test, Run, View, Tools,
+            Window, Help), with these shortcuts:
+          </p>
+          <div class="tbl">
+            <table>
+              <tbody>
+                <tr>
+                  <td><kbd>⌘</kbd> + <kbd>N</kbd></td>
+                  <td>New test</td>
+                </tr>
+                <tr>
+                  <td><kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>N</kbd></td>
+                  <td>New project</td>
+                </tr>
+                <tr>
+                  <td><kbd>⌘</kbd> + <kbd>O</kbd></td>
+                  <td>Open project</td>
+                </tr>
+                <tr>
+                  <td><kbd>⌘</kbd> + <kbd>F</kbd></td>
+                  <td>Find tests</td>
+                </tr>
+                <tr>
+                  <td><kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>R</kbd></td>
+                  <td>Record / stop recording</td>
+                </tr>
+                <tr>
+                  <td><kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>P</kbd></td>
+                  <td>Add a step from the page</td>
+                </tr>
+                <tr>
+                  <td><kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>D</kbd></td>
+                  <td>Debug the open test</td>
+                </tr>
+                <tr>
+                  <td><kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>M</kbd></td>
+                  <td>Run the open test manually</td>
+                </tr>
+                <tr>
+                  <td><kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>Enter</kbd></td>
+                  <td>Run all tests</td>
+                </tr>
+                <tr>
+                  <td><kbd>⇧</kbd> + <kbd>⌘</kbd> + <kbd>E</kbd></td>
+                  <td>Test case document</td>
+                </tr>
+                <tr>
+                  <td><kbd>⌘</kbd> + <kbd>1</kbd> … <kbd>⌘</kbd> + <kbd>8</kbd></td>
+                  <td>
+                    Bottom tabs: Steps, Code, Runs, Dashboard, Console, Network, Errors, Engine log
+                  </td>
+                </tr>
+                <tr>
+                  <td><kbd>⌘</kbd> + <kbd>.</kbd></td>
+                  <td>Stop the run</td>
+                </tr>
+                <tr>
+                  <td><kbd>⌘</kbd> + <kbd>/</kbd></td>
+                  <td>Keyboard shortcuts</td>
                 </tr>
               </tbody>
             </table>
