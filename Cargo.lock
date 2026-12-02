@@ -3742,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "qa-cli"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "qa-core",
  "qa-protocol",
@@ -3756,7 +3756,7 @@ dependencies = [
 
 [[package]]
 name = "qa-core"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "calamine",
@@ -3788,7 +3788,7 @@ dependencies = [
 
 [[package]]
 name = "qa-protocol"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3798,7 +3798,7 @@ dependencies = [
 
 [[package]]
 name = "qa-studio"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "dunce",

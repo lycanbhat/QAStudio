@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/qa-protocol", "crates/qa-core", "crates/qa-cli", "apps/desktop/src-tauri"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.2.0"
 license = "MIT"
 repository = "https://github.com/lycanbhat/QAStudio"
 edition = "2024"
